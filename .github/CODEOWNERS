@@ -1,0 +1,22 @@
+# Dueños de cada carpeta. Completar con los usuarios de GitHub de cada pareja
+# y activar "Require review from Code Owners" en la protección de main y dev.
+#
+# /services/jugadores/   @usuario1 @usuario2
+# /gateway/              @usuario1 @usuario2
+# /docs/jugadores/       @usuario1 @usuario2
+# /docs/gateway/         @usuario1 @usuario2
+#
+# /services/clubes/      @usuario3 @usuario4
+# /infra/pricing/        @usuario3 @usuario4
+# /docs/clubes/          @usuario3 @usuario4
+#
+# /services/reservas/    @usuario5 @usuario6
+# /infra/rabbitmq/       @usuario5 @usuario6
+# /docs/reservas/        @usuario5 @usuario6
+#
+# /services/partidos/    @usuario7 @usuario8
+# /services/ranking/     @usuario7 @usuario8
+# /infra/docker-compose.yml @usuario7 @usuario8
+# /infra/monitoring/     @usuario7 @usuario8
+# /docs/partidos/        @usuario7 @usuario8
+# /docs/ranking/         @usuario7 @usuario8
