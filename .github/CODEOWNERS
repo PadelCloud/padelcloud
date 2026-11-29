@@ -5,6 +5,9 @@
 # /gateway/              @usuario1 @usuario2
 # /docs/jugadores/       @usuario1 @usuario2
 # /docs/gateway/         @usuario1 @usuario2
+# /infra/docker-compose.yml @usuario1 @usuario2
+# /.github/workflows/integration.yml @usuario1 @usuario2
+# /.github/workflows/deploy.yml      @usuario1 @usuario2
 #
 # /services/clubes/      @usuario3 @usuario4
 # /infra/pricing/        @usuario3 @usuario4
@@ -16,7 +19,6 @@
 #
 # /services/partidos/    @usuario7 @usuario8
 # /services/ranking/     @usuario7 @usuario8
-# /infra/docker-compose.yml @usuario7 @usuario8
 # /infra/monitoring/     @usuario7 @usuario8
 # /docs/partidos/        @usuario7 @usuario8
 # /docs/ranking/         @usuario7 @usuario8
