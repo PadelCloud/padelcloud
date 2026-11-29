@@ -1,6 +1,6 @@
 # Jugadores · decisiones de diseño
 
-> **Pareja dueña:** P1 · **Integrantes:** _por completar_
+> **Pareja dueña:** P1 · Jesús Pons Moris y Esteban López Pérez
 >
 > Esta carpeta la mantiene solo la pareja dueña. Lo que se decida aquí **prevalece** sobre la propuesta inicial de [CLAUDE.md](../../CLAUDE.md#p1--jugadores).
 

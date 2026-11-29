@@ -1,6 +1,6 @@
 # Partidos/Torneos · decisiones de diseño
 
-> **Pareja dueña:** P4 · **Integrantes:** _por completar_
+> **Pareja dueña:** P4 · Jesús Villalba y Juan Ramírez
 >
 > Esta carpeta la mantiene solo la pareja dueña. Lo que se decida aquí **prevalece** sobre la propuesta inicial de [CLAUDE.md](../../CLAUDE.md#p4--partidostorneos--ranking).
 

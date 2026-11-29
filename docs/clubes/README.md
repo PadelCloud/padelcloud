@@ -1,6 +1,6 @@
 # Clubes/Pistas · decisiones de diseño
 
-> **Pareja dueña:** P2 · **Integrantes:** _por completar_
+> **Pareja dueña:** P2 · Ángel Manuel Ferrer Álvarez y Miguel Regidor García
 >
 > Esta carpeta la mantiene solo la pareja dueña. Lo que se decida aquí **prevalece** sobre la propuesta inicial de [CLAUDE.md](../../CLAUDE.md#p2--clubespistas).
 

@@ -1,24 +1,42 @@
-# Dueños de cada carpeta. Completar con los usuarios de GitHub de cada pareja
-# y activar "Require review from Code Owners" en la protección de main y dev.
-#
-# /services/jugadores/   @usuario1 @usuario2
-# /gateway/              @usuario1 @usuario2
-# /docs/jugadores/       @usuario1 @usuario2
-# /docs/gateway/         @usuario1 @usuario2
-# /infra/docker-compose.yml @usuario1 @usuario2
-# /.github/workflows/integration.yml @usuario1 @usuario2
-# /.github/workflows/deploy.yml      @usuario1 @usuario2
-#
-# /services/clubes/      @usuario3 @usuario4
-# /infra/pricing/        @usuario3 @usuario4
-# /docs/clubes/          @usuario3 @usuario4
-#
-# /services/reservas/    @usuario5 @usuario6
-# /infra/rabbitmq/       @usuario5 @usuario6
-# /docs/reservas/        @usuario5 @usuario6
-#
-# /services/partidos/    @usuario7 @usuario8
-# /services/ranking/     @usuario7 @usuario8
-# /infra/monitoring/     @usuario7 @usuario8
-# /docs/partidos/        @usuario7 @usuario8
-# /docs/ranking/         @usuario7 @usuario8
+# Dueños de cada carpeta (docs/entregas/01-diseno/reparto.md §6).
+# Para que GitHub exija su aprobación hay que activar "Require review from Code Owners"
+# en la protección de main y dev (requiere repo público, GitHub Pro u organización).
+
+# Por defecto (parte común: frontend/src, docs/frontend, docs/entregas, README, CLAUDE.md): cualquiera del equipo
+*                                   @Jesus-Pons @estlopper @angelmanuelferrer @mregidorgarcia @AlbertoValenzuelaMunoz1 @jRodSal @jesvii @Juanramire
+
+# P1 · Jesús Pons Moris, Esteban López Pérez
+/services/jugadores/                @Jesus-Pons @estlopper
+/gateway/                           @Jesus-Pons @estlopper
+/infra/docker-compose.yml           @Jesus-Pons @estlopper
+/.github/workflows/integration.yml  @Jesus-Pons @estlopper
+/.github/workflows/deploy.yml       @Jesus-Pons @estlopper
+/.github/workflows/jugadores.yml    @Jesus-Pons @estlopper
+/.github/workflows/gateway.yml      @Jesus-Pons @estlopper
+/frontend/src/features/jugadores/   @Jesus-Pons @estlopper
+/docs/jugadores/                    @Jesus-Pons @estlopper
+/docs/gateway/                      @Jesus-Pons @estlopper
+
+# P2 · Ángel Manuel Ferrer Álvarez, Miguel Regidor García
+/services/clubes/                   @angelmanuelferrer @mregidorgarcia
+/infra/pricing/                     @angelmanuelferrer @mregidorgarcia
+/.github/workflows/clubes.yml       @angelmanuelferrer @mregidorgarcia
+/frontend/src/features/clubes/      @angelmanuelferrer @mregidorgarcia
+/docs/clubes/                       @angelmanuelferrer @mregidorgarcia
+
+# P3 · Alberto Valenzuela Muñoz, Juan Rodríguez Salvador
+/services/reservas/                 @AlbertoValenzuelaMunoz1 @jRodSal
+/infra/rabbitmq/                    @AlbertoValenzuelaMunoz1 @jRodSal
+/.github/workflows/reservas.yml     @AlbertoValenzuelaMunoz1 @jRodSal
+/frontend/src/features/reservas/    @AlbertoValenzuelaMunoz1 @jRodSal
+/docs/reservas/                     @AlbertoValenzuelaMunoz1 @jRodSal
+
+# P4 · Jesús Villalba, Juan Ramírez
+/services/partidos/                 @jesvii @Juanramire
+/services/ranking/                  @jesvii @Juanramire
+/infra/monitoring/                  @jesvii @Juanramire
+/.github/workflows/partidos.yml     @jesvii @Juanramire
+/.github/workflows/ranking.yml      @jesvii @Juanramire
+/frontend/src/features/partidos/    @jesvii @Juanramire
+/docs/partidos/                     @jesvii @Juanramire
+/docs/ranking/                      @jesvii @Juanramire

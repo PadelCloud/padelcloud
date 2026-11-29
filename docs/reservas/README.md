@@ -1,6 +1,6 @@
 # Reservas · decisiones de diseño
 
-> **Pareja dueña:** P3 · **Integrantes:** _por completar_
+> **Pareja dueña:** P3 · Alberto Valenzuela Muñoz y Juan Rodríguez Salvador
 >
 > Esta carpeta la mantiene solo la pareja dueña. Lo que se decida aquí **prevalece** sobre la propuesta inicial de [CLAUDE.md](../../CLAUDE.md#p3--reservas).
 
