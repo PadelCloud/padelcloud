@@ -4,6 +4,7 @@ const { requestId } = require('./middlewares/requestId');
 const { metricsMiddleware, metricsHandler } = require('./middlewares/metrics');
 const { notFound, errorHandler } = require('./middlewares/errorHandler');
 const healthRouter = require('./routes/health');
+const reservasRouter = require('./routes/v1/reservas');
 
 function createApp() {
   const app = express();
@@ -14,9 +15,10 @@ function createApp() {
   app.use(metricsMiddleware);
   app.use(express.json());
 
-  // 2. Rutas. Las de negocio irán en /api/v1/reservas.
+  // 2. Rutas.
   app.use('/health', healthRouter);
   app.get('/metrics', metricsHandler);
+  app.use('/api/v1/reservas', reservasRouter);
 
   // 3. Si nadie ha respondido: 404. Y al final, el manejador de errores.
   app.use(notFound);
