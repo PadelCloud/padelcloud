@@ -64,6 +64,45 @@ describe('enrutado por prefijo', () => {
   });
 });
 
+describe('documentación (/api/v1/docs)', () => {
+  test('/api/v1/docs/<servicio>/… llega al /api/v1/docs/… del servicio sin token', async () => {
+    const res = await request(app).get('/api/v1/docs/jugadores/openapi.json');
+    expect(res.status).toBe(200);
+    expect(mocks.jugadores.requests.at(-1)).toMatchObject({ url: '/api/v1/docs/openapi.json', authorization: null });
+
+    await request(app).get('/api/v1/docs/clubes/');
+    expect(mocks.clubes.requests.at(-1).url).toBe('/api/v1/docs/');
+  });
+
+  test('sin barra final redirige a la página del servicio, no a la del gateway', async () => {
+    const res = await request(app).get('/api/v1/docs/reservas');
+    expect(res.status).toBe(301);
+    expect(res.headers.location).toBe('/api/v1/docs/reservas/');
+  });
+
+  test('/api/v1/docs/ sirve Swagger UI con un desplegable de todos los servicios', async () => {
+    const page = await request(app).get('/api/v1/docs/');
+    expect(page.status).toBe(200);
+    expect(page.text).toContain('swagger-ui');
+
+    const init = await request(app).get('/api/v1/docs/swagger-ui-init.js');
+    for (const name of ['jugadores', 'clubes', 'reservas', 'partidos', 'ranking']) {
+      expect(init.text).toContain(`"url": "/api/v1/docs/${name}/openapi.json"`);
+    }
+  });
+
+  test('el swagger-ui-init.js de un servicio es el suyo, no el del gateway', async () => {
+    await request(app).get('/api/v1/docs/jugadores/swagger-ui-init.js');
+    expect(mocks.jugadores.requests.at(-1).url).toBe('/api/v1/docs/swagger-ui-init.js');
+  });
+
+  test('/api/v1/docs sin barra redirige a /api/v1/docs/', async () => {
+    const res = await request(app).get('/api/v1/docs');
+    expect(res.status).toBe(301);
+    expect(res.headers.location).toBe('/api/v1/docs/');
+  });
+});
+
 describe('cabeceras', () => {
   test('reenvía Authorization y X-Request-Id al servicio de destino', async () => {
     const t = bearer({ rol: 'admin_club', clubId: '6751a0c2e4b0a1b2c3d4e5f6' });

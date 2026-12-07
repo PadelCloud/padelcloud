@@ -10,8 +10,9 @@ function errorBody(service, req) {
   };
 }
 
-function matches(prefixes, path) {
-  return prefixes.some((p) => path === p || path.startsWith(`${p}/`));
+function handles(service, path) {
+  const isApi = service.prefixes.some((p) => path === p || path.startsWith(`${p}/`));
+  return isApi || path.startsWith(`${service.docsPrefix}/`);
 }
 
 function mountProxies(app) {
@@ -19,7 +20,8 @@ function mountProxies(app) {
     const handler = service.url
       ? createProxyMiddleware({
           target: service.url,
-          pathFilter: (pathname) => matches(service.prefixes, pathname),
+          pathFilter: (pathname) => handles(service, pathname),
+          pathRewrite: { [`^${service.docsPrefix}`]: '/api/v1/docs' },
           changeOrigin: true,
           xfwd: true,
           proxyTimeout: service.timeout,
@@ -32,8 +34,7 @@ function mountProxies(app) {
             },
           },
         })
-      : (req, res, next) =>
-          matches(service.prefixes, req.path) ? res.status(503).json(errorBody(service.name, req)) : next();
+      : (req, res, next) => (handles(service, req.path) ? res.status(503).json(errorBody(service.name, req)) : next());
     app.use(handler);
   }
 }
