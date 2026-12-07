@@ -15,6 +15,20 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p1--jugadores). Resume aquí lo qu
 | 2026-12-07 | El par RS256 **de desarrollo** va en `services/jugadores/.env.example` (privada y pública) | Repartir la privada fuera del repo | Que cualquier pareja pueda validar y generar tokens en local sin pedir nada. En producción se usa otro par, solo como secreto del servidor |
 | 2026-12-07 | Las claves se leen solo de variables de entorno, en PEM de una línea con `\n` | Ficheros `.pem` montados | Encaja con `.env`, docker compose y los secretos del despliegue sin cambiar código |
 | 2026-12-07 | CommonJS + Express 5 + Jest 30 | ESM | Jest con ESM necesita flags experimentales |
+| 2026-12-07 | Contraseñas con **scrypt** de `node:crypto` (sal aleatoria de 16 bytes, guardado como `scrypt$<sal>$<hash>`; comparación con `timingSafeEqual`). Mínimo 8 caracteres | bcrypt / bcryptjs | Sin dependencias nativas que compilar en la imagen alpine; scrypt es uno de los algoritmos que recomienda OWASP |
+| 2026-12-07 | En el registro (`POST /jugadores`, público) se elige `rol`: `jugador` (por defecto) o `admin_club`. El `clubId` **nunca** viene del cuerpo: lo asigna el evento `club.creado` | Solo registrar jugadores | El administrador se registra antes de dar de alta su club (flujo «Alta de club» de comunicacion.md) |
+| 2026-12-07 | `elo`, `rol`, `clubId`, `id` y fechas se ignoran si vienen en el cuerpo (en `PUT` tampoco se puede cambiar el `rol`) | Rechazarlos con 400 | comunicacion.md §2: los campos que calcula el servidor se ignoran. Cambiar de rol con un `PUT` sería una escalada de privilegios |
+| 2026-12-07 | `PUT` reemplaza los campos editables (`nombre`, `email`, `nivel`, `posicion`, `ciudad`, `disponibilidad`): los opcionales que no se envían vuelven a su valor por defecto. `password` es opcional en el `PUT`: si viene, se cambia | Actualización parcial | Semántica REST estricta (CLAUDE.md §9). No hay que reenviar la contraseña en cada edición del perfil |
+| 2026-12-07 | Solo el propio jugador edita o borra su perfil (`403 FORBIDDEN`). Orden de comprobación: token (401) → formato del id (400) → propietario (403) → existencia (404) | 404 antes que 403 | No se consulta la BD para peticiones sobre perfiles ajenos |
+| 2026-12-07 | El `email` solo aparece en las respuestas sobre el propio perfil; en el listado y en los perfiles de otros se omite. `passwordHash` no sale nunca | Devolverlo siempre | Es un dato personal y no lo necesita nadie más |
+| 2026-12-07 | `GET /jugadores`: `nivel` exacto, `ciudad` sin distinguir mayúsculas ni tildes (collation `es`, fuerza 1), orden por nombre, `limit`/`offset` con `X-Total-Count` | Filtros por rango de nivel | El contrato de CLAUDE.md §5 solo pide `nivel` y `ciudad`. «cadiz» encuentra «Cádiz» |
+| 2026-12-07 | `disponibilidad`: franjas `{ dias: [1..7], apertura: "HH:MM", cierre: "HH:MM" }` (1 = lunes), con `cierre` posterior a `apertura` | Texto libre | El mismo formato que el `horario` de Clubes ([docs/clubes](../clubes/README.md)) |
+| 2026-12-07 | En los errores de validación, `details[].field` es la ruta completa del campo (`disponibilidad.0.cierre`) | Solo el nombre (`cierre`) | El frontend sabe qué franja marcar |
+| 2026-12-07 | Login: misma respuesta `401 INVALID_CREDENTIALS` si el email no existe o la contraseña es incorrecta, y en ambos casos se calcula un scrypt (contra un hash de relleno si no hay cuenta). `email` y `password` tienen que ser texto | Mensajes distintos | No se puede averiguar qué emails están registrados ni por el mensaje ni por el tiempo de respuesta. Exigir texto evita inyecciones NoSQL como `{ "$ne": null }` |
+| 2026-12-07 | Límite de **5 intentos fallidos por minuto e IP** en `POST /auth/login` (express-rate-limit, cabeceras draft-6 como el gateway); los logins correctos no cuentan | Contar todos los intentos | Frena la fuerza bruta igual y no bloquea a quien entra varias veces bien (p. ej. los tests de integración desde la misma IP del CI) |
+| 2026-12-07 | El contador del límite vive en memoria del proceso | Redis | Jugadores se despliega con **una sola réplica** en Kubero (decisión de P1), así que el contador es único |
+| 2026-12-07 | `TRUST_PROXY` como en el gateway (**en Kubero: `TRUST_PROXY=loopback, uniquelocal`**) y el gateway reenvía `X-Forwarded-For` (`xfwd`) | Limitar por la IP de la conexión | Detrás del gateway todas las peticiones llegan desde su IP: sin esto, todos los usuarios compartirían los 5 intentos |
+| 2026-12-07 | `openapi.yaml` en la raíz del servicio, servido con Swagger UI en `/api/v1/docs` y en JSON en `/api/v1/docs/openapi.json`. Un test comprueba que documenta exactamente los endpoints implementados | Generarlo desde el código | El contrato se lee y se revisa como un documento; el test evita que se desfase |
 
 ## Claves y tokens de desarrollo (para todas las parejas)
 
@@ -33,6 +47,15 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p1--jugadores). Resume aquí lo qu
 ## 3. Desarrollo final
 
 Qué se ha implementado al final (endpoints, modelos, eventos, características avanzadas), con enlaces al código.
+
+Estado actual (diciembre 2026):
+
+- Modelo `Jugador` con validación Mongoose ([src/models/jugador.js](../../services/jugadores/src/models/jugador.js)): email único, `nivel` 1–7, `elo` 1500 inicial, franjas de disponibilidad.
+- CRUD de `/api/v1/jugadores` ([rutas](../../services/jugadores/src/routes/v1/jugadores.js) · [controlador](../../services/jugadores/src/controllers/jugadores.js) · [lógica](../../services/jugadores/src/services/jugadores.js)): `POST` público (201 + `Location`, 409 `EMAIL_ALREADY_EXISTS`), `GET` con filtros y paginación, `GET /{id}`, `PUT` y `DELETE` con JWT.
+- `POST /api/v1/auth/login` ([lógica](../../services/jugadores/src/services/auth.js)): JWT RS256 de 2 h con `sub`, `rol`, `nombre` y el `clubId` de un `admin_club`. Límite de intentos fallidos en [loginThrottle.js](../../services/jugadores/src/middlewares/loginThrottle.js) (avanzada i).
+- Documentación OpenAPI en [openapi.yaml](../../services/jugadores/openapi.yaml), servida en `/api/v1/docs` y, a través del gateway, en `/api/v1/docs/jugadores/`.
+- Tests de componente en [tests/component/](../../services/jugadores/tests/component/): CRUD, login y límite de intentos, documentación, JWT y endpoints técnicos.
+- **Pendiente:** publicar `jugador.*` al crear, editar y borrar (cuando P3 tenga RabbitMQ en el compose).
 
 ## 4. Cambios en contratos compartidos
 

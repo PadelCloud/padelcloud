@@ -56,6 +56,12 @@ describe('Enrutado sin servicios configurados', () => {
     expect(res.body.requestId).toEqual(expect.any(String));
   });
 
+  test('la documentación de un servicio sin URL devuelve 503 con la dependencia', async () => {
+    const res = await request(app).get('/api/v1/docs/clubes/');
+    expect(res.status).toBe(503);
+    expect(res.body.details).toEqual([{ field: 'dependency', message: 'clubes' }]);
+  });
+
   test('la autenticación se aplica antes de enrutar', async () => {
     const res = await request(app).get('/api/v1/reservas');
     expect(res.status).toBe(401);

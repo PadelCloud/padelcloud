@@ -4,7 +4,7 @@ const config = require('../config');
 const register = new client.Registry();
 client.collectDefaultMetrics({ register });
 
-const PREFIXES = config.services.flatMap((s) => s.prefixes);
+const PREFIXES = config.services.flatMap((s) => [...s.prefixes, s.docsPrefix]);
 
 function routeLabel(req) {
   if (req.route) return req.baseUrl + req.route.path;

@@ -19,6 +19,8 @@ const PUBLIC_CALLS = [
   ['get', '/api/v1/clubes/6751a0c2e4b0a1b2c3d4e5f6'],
   ['get', '/api/v1/clubes/6751a0c2e4b0a1b2c3d4e5f6/pistas'],
   ['get', '/api/v1/ranking'],
+  ['get', '/api/v1/docs'],
+  ['get', '/api/v1/docs/jugadores/openapi.json'],
 ];
 
 describe('rutas públicas (comunicacion.md §5)', () => {

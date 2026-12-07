@@ -7,6 +7,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 COPY services/jugadores/src ./src
 COPY services/jugadores/scripts ./scripts
+COPY services/jugadores/openapi.yaml ./
 
 USER node
 EXPOSE 3000

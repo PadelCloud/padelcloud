@@ -11,6 +11,7 @@ function startMockBackend({ hang = false } = {}) {
         url: req.url,
         authorization: req.headers.authorization ?? null,
         requestId: req.headers['x-request-id'] ?? null,
+        forwardedFor: req.headers['x-forwarded-for'] ?? null,
         body: Buffer.concat(chunks).toString() || null,
       };
       requests.push(record);

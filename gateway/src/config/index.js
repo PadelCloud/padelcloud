@@ -24,5 +24,10 @@ module.exports = {
   port: Number(process.env.PORT) || 8080,
   trustProxy: trustProxy(process.env.TRUST_PROXY),
   jwtPublicKey: pem(process.env.JWT_PUBLIC_KEY),
-  services: SERVICES.map((s) => ({ ...s, url: url(s.url), timeout: s.timeout ?? 3000 })),
+  services: SERVICES.map((s) => ({
+    ...s,
+    url: url(s.url),
+    timeout: s.timeout ?? 3000,
+    docsPrefix: `/api/v1/docs/${s.name}`,
+  })),
 };
