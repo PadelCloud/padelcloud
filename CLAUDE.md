@@ -453,7 +453,8 @@ Scripts estándar en todos los `package.json`: `npm run dev` (nodemon), `npm sta
 
 - Un solo fichero: `npx jest tests/component/reservas.test.js`
 - Un solo test por nombre: `npx jest -t "devuelve 409 si la pista está ocupada"`
-- Servicio aislado: `docker compose up --build` · Imagen: `docker build -t <servicio> .`
+- Servicio aislado: `docker compose up --build` · Imagen (**desde la raíz**): `docker build -f services/<servicio>/Dockerfile -t <servicio> .`
+- **Dockerfiles con la raíz del repo como contexto** (lo exige Kubero): rutas `COPY services/<servicio>/…`, sin `.dockerignore` propio (vale el de la raíz) y el compose con `build.context` en la raíz. Plantilla en [docs/infra/README.md](docs/infra/README.md#dockerfile-para-todas-las-parejas-kubero).
 - Entorno completo (desde la raíz): `docker compose -f infra/docker-compose.yml up --build`
 
 ---
@@ -572,5 +573,5 @@ Ejemplos: `reservas/feat/job-lluvia`, `jugadores/fix/login-401`, `infra/feat/gra
 - Cada endpoint nuevo va acompañado de: validación, tests positivos y negativos, actualización de `openapi.yaml` y métricas.
 - Las llamadas a otros servicios o APIs externas van siempre en `src/clients/`, con circuit breaker o rate limit según corresponda.
 - Las comprobaciones de plan usan el cliente de SPACE **propio del servicio** y los nombres de funcionalidades y límites documentados por P2 en `infra/pricing/`. El plan siempre es el **del club** implicado, nunca del jugador.
-- Antes de dar algo por terminado: `npm test` en verde y `docker build` correcto, ejecutados desde la carpeta del servicio.
+- Antes de dar algo por terminado: `npm test` en verde (desde la carpeta del servicio) y `docker build -f services/<servicio>/Dockerfile .` correcto (desde la raíz).
 - Si un cambio afecta al contrato de eventos o de la API, avisa: hay que coordinarlo con la pareja que lo consume.

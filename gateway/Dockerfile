@@ -2,10 +2,10 @@ FROM node:24-alpine
 ENV NODE_ENV=production
 WORKDIR /app
 
-COPY package.json package-lock.json ./
+COPY gateway/package.json gateway/package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-COPY src ./src
+COPY gateway/src ./src
 
 USER node
 EXPOSE 8080

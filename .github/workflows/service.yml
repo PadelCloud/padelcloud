@@ -55,4 +55,5 @@ jobs:
         run: npm test
       - name: Imagen Docker
         if: steps.changes.outputs.changed == 'true'
-        run: docker build -t padelcloud/${{ inputs.image }} .
+        working-directory: .
+        run: docker build -f "${{ inputs.working-directory }}/Dockerfile" -t "padelcloud/${{ inputs.image }}" .
