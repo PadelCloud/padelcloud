@@ -436,7 +436,7 @@ src/
   middlewares/        # auth JWT, plan SPACE, errores, métricas
   clients/            # otros servicios y APIs externas (CB, rate limit, caché)
   events/             # publishers y consumers
-openapi.yaml          # documentación de la API (servida en /api/v1/docs)
+openapi.yaml          # documentación de la API (servida en /api/v1/docs y en JSON en /api/v1/docs/openapi.json; el gateway la publica en /api/v1/docs/<servicio>/)
 tests/
   component/          # in-process: supertest + mongodb-memory-server, con mocks de clientes
   outofprocess/       # contra el contenedor levantado con docker compose

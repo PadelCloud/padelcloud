@@ -12,7 +12,7 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#8-estructura-del-monorepo). Resume
 
 | Fecha | Decisión | Alternativas consideradas | Motivo |
 |---|---|---|---|
-| 2026-12-07 (P1) | El compose global toma las variables de cada servicio de su `.env.example` (`env_file`) y solo sobrescribe lo propio del entorno (URLs internas, `MONGO_URL`) | Copiar las claves en el compose | Una sola copia del par de desarrollo. El compose es solo para local y CI: **producción** se despliega con Kubero, que construye cada servicio con su `Dockerfile` (las imágenes no incluyen `.env*`) y le pasa sus variables: el par JWT de producción y, en el gateway, `TRUST_PROXY=loopback, uniquelocal` |
+| 2026-12-07 (P1) | El compose global toma las variables de cada servicio de su `.env.example` (`env_file`) y solo sobrescribe lo propio del entorno (URLs internas, `MONGO_URL`) | Copiar las claves en el compose | Una sola copia del par de desarrollo. El compose es solo para local y CI: **producción** se despliega con Kubero, que construye cada servicio con su `Dockerfile` (las imágenes no incluyen `.env*`) y le pasa sus variables: el par JWT de producción y, en el gateway y en Jugadores, `TRUST_PROXY=loopback, uniquelocal` |
 | 2026-12-07 (P1) | Cada pareja añade su pieza al compose por PR: RabbitMQ (P3), SPACE (P2), Prometheus y Grafana (P4) y sus servicios | P1 deja contenedores provisionales | Lo asigna [reparto.md](../entregas/01-diseno/reparto.md) a cada pareja |
 | 2026-12-07 (P1) | Los workflows `<servicio>.yml` se ejecutan **en todos los PR y pushes** a `dev`/`main`, y `service.yml` salta lint, tests y build si no ha cambiado la carpeta del servicio (ni `.github/workflows/`) | Filtro `paths` en el `on:` | Con `paths`, un check obligatorio de un servicio que el PR no toca se queda «pendiente» para siempre y bloquea el PR. Así el check siempre informa y se puede marcar como obligatorio |
 | 2026-12-07 (P1) | El CD no se programa (`deploy.yml`): Kubero despliega con un webhook de GitHub + deploy keys, y las variables de entorno de cada microservicio se configuran en Kubero | CD desde GitHub Actions | Kubero despliega al recibir el push sin mirar GitHub Actions; la protección de ramas con checks obligatorios garantiza que solo llegue a `main` código en verde |
@@ -88,6 +88,23 @@ jobs:
 Requisitos del servicio: `package-lock.json`, los scripts `lint` y `test` y su `Dockerfile` en la carpeta del servicio con rutas desde la raíz (sección anterior): la CI ejecuta `docker build -f <carpeta>/Dockerfile .` desde la raíz.
 
 **Protección de `main` y `dev`** (*Settings → Branches*): PR obligatorio, aprobación del code owner, sin push directo ni force-push y como checks obligatorios `jugadores / build`, `gateway / build`, `frontend / build` y el `<servicio> / build` de cada pareja cuando exista.
+
+## Documentación de la API (para todas las parejas)
+
+El gateway publica la documentación de cada servicio en `/api/v1/docs/<servicio>/` y la de todos en una sola página, `/api/v1/docs/`, con un desplegable. Para que la vuestra aparezca:
+
+1. Servid Swagger UI en **`/api/v1/docs`** desde vuestro `openapi.yaml` (comunicacion.md §9) y la especificación en JSON en **`/api/v1/docs/openapi.json`**. Ejemplo en [services/jugadores/src/routes/docs.js](../../services/jugadores/src/routes/docs.js):
+
+   ```js
+   router.get('/openapi.json', (req, res) => res.json(spec));
+   router.use(swaggerUi.serve, swaggerUi.setup(spec));
+   // en app.js: app.use('/api/v1/docs', docs);
+   ```
+
+2. En `openapi.yaml`, `servers: - url: /` y las rutas completas (`/api/v1/reservas/{id}`): así «Try it out» funciona igual en el puerto del servicio que a través del gateway.
+3. Si el `Dockerfile` no copia ya el `openapi.yaml`, añadid `COPY services/<servicio>/openapi.yaml ./`.
+
+No hace falta tocar el gateway: cada servicio con URL configurada aparece en el desplegable.
 
 ## 3. Desarrollo final
 
