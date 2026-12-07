@@ -12,7 +12,7 @@ class AppError extends Error {
 function toAppError(err) {
   if (err instanceof AppError) return err;
   if (err instanceof mongoose.Error.ValidationError) {
-    const details = Object.values(err.errors).map((e) => ({ field: e.path, message: e.message }));
+    const details = Object.entries(err.errors).map(([field, e]) => ({ field, message: e.message }));
     return new AppError(400, 'VALIDATION_ERROR', 'Los datos no son válidos', details);
   }
   if (err instanceof mongoose.Error.CastError && err.kind === 'ObjectId') {
@@ -22,6 +22,11 @@ function toAppError(err) {
   }
   if (err instanceof mongoose.Error.CastError) {
     return new AppError(400, 'VALIDATION_ERROR', 'Los datos no son válidos', [{ field: err.path, message: err.message }]);
+  }
+  if (err.code === 11000 && err.keyPattern?.email) {
+    return new AppError(409, 'EMAIL_ALREADY_EXISTS', 'Ya existe un jugador con ese email', [
+      { field: 'email', message: 'Ya está registrado' },
+    ]);
   }
   if (err.type === 'entity.parse.failed') {
     return new AppError(400, 'VALIDATION_ERROR', 'El cuerpo de la petición no es JSON válido');
