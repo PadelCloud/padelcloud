@@ -12,7 +12,6 @@ const PUBLIC_ROUTES = [
   ['GET', /^\/api\/v1\/clubes\/[^/]+$/],
   ['GET', /^\/api\/v1\/clubes\/[^/]+\/pistas$/],
   ['GET', /^\/api\/v1\/ranking$/],
-  ['GET', /^\/api\/v1\/docs(\/|$)/],
 ];
 
 function isPublic(req) {
