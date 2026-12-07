@@ -24,6 +24,11 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p1--jugadores). Resume aquí lo qu
 | 2026-12-07 | `GET /jugadores`: `nivel` exacto, `ciudad` sin distinguir mayúsculas ni tildes (collation `es`, fuerza 1), orden por nombre, `limit`/`offset` con `X-Total-Count` | Filtros por rango de nivel | El contrato de CLAUDE.md §5 solo pide `nivel` y `ciudad`. «cadiz» encuentra «Cádiz» |
 | 2026-12-07 | `disponibilidad`: franjas `{ dias: [1..7], apertura: "HH:MM", cierre: "HH:MM" }` (1 = lunes), con `cierre` posterior a `apertura` | Texto libre | El mismo formato que el `horario` de Clubes ([docs/clubes](../clubes/README.md)) |
 | 2026-12-07 | En los errores de validación, `details[].field` es la ruta completa del campo (`disponibilidad.0.cierre`) | Solo el nombre (`cierre`) | El frontend sabe qué franja marcar |
+| 2026-12-07 | Login: misma respuesta `401 INVALID_CREDENTIALS` si el email no existe o la contraseña es incorrecta, y en ambos casos se calcula un scrypt (contra un hash de relleno si no hay cuenta). `email` y `password` tienen que ser texto | Mensajes distintos | No se puede averiguar qué emails están registrados ni por el mensaje ni por el tiempo de respuesta. Exigir texto evita inyecciones NoSQL como `{ "$ne": null }` |
+| 2026-12-07 | Límite de **5 intentos fallidos por minuto e IP** en `POST /auth/login` (express-rate-limit, cabeceras draft-6 como el gateway); los logins correctos no cuentan | Contar todos los intentos | Frena la fuerza bruta igual y no bloquea a quien entra varias veces bien (p. ej. los tests de integración desde la misma IP del CI) |
+| 2026-12-07 | El contador del límite vive en memoria del proceso | Redis | Jugadores se despliega con **una sola réplica** en Kubero (decisión de P1), así que el contador es único |
+| 2026-12-07 | `TRUST_PROXY` como en el gateway (**en Kubero: `TRUST_PROXY=loopback, uniquelocal`**) y el gateway reenvía `X-Forwarded-For` (`xfwd`) | Limitar por la IP de la conexión | Detrás del gateway todas las peticiones llegan desde su IP: sin esto, todos los usuarios compartirían los 5 intentos |
+| 2026-12-07 | `openapi.yaml` en la raíz del servicio, servido con Swagger UI en `/api/v1/docs` y en JSON en `/api/v1/docs/openapi.json`. Un test comprueba que documenta exactamente los endpoints implementados | Generarlo desde el código | El contrato se lee y se revisa como un documento; el test evita que se desfase |
 
 ## Claves y tokens de desarrollo (para todas las parejas)
 
@@ -47,8 +52,10 @@ Estado actual (diciembre 2026):
 
 - Modelo `Jugador` con validación Mongoose ([src/models/jugador.js](../../services/jugadores/src/models/jugador.js)): email único, `nivel` 1–7, `elo` 1500 inicial, franjas de disponibilidad.
 - CRUD de `/api/v1/jugadores` ([rutas](../../services/jugadores/src/routes/v1/jugadores.js) · [controlador](../../services/jugadores/src/controllers/jugadores.js) · [lógica](../../services/jugadores/src/services/jugadores.js)): `POST` público (201 + `Location`, 409 `EMAIL_ALREADY_EXISTS`), `GET` con filtros y paginación, `GET /{id}`, `PUT` y `DELETE` con JWT.
-- Tests de componente en [tests/component/jugadores.test.js](../../services/jugadores/tests/component/jugadores.test.js).
-- **Pendiente:** `POST /auth/login`, `openapi.yaml` + `/api/v1/docs`, publicar `jugador.*` al crear, editar y borrar (cuando P3 tenga RabbitMQ en el compose).
+- `POST /api/v1/auth/login` ([lógica](../../services/jugadores/src/services/auth.js)): JWT RS256 de 2 h con `sub`, `rol`, `nombre` y el `clubId` de un `admin_club`. Límite de intentos fallidos en [loginThrottle.js](../../services/jugadores/src/middlewares/loginThrottle.js) (avanzada i).
+- Documentación OpenAPI en [openapi.yaml](../../services/jugadores/openapi.yaml), servida en `/api/v1/docs` y, a través del gateway, en `/api/v1/docs/jugadores/`.
+- Tests de componente en [tests/component/](../../services/jugadores/tests/component/): CRUD, login y límite de intentos, documentación, JWT y endpoints técnicos.
+- **Pendiente:** publicar `jugador.*` al crear, editar y borrar (cuando P3 tenga RabbitMQ en el compose).
 
 ## 4. Cambios en contratos compartidos
 
