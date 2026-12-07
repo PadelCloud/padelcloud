@@ -4,6 +4,7 @@ const requestId = require('./middlewares/requestId');
 const { metricsMiddleware, metricsHandler } = require('./middlewares/metrics');
 const { notFound, errorHandler } = require('./middlewares/errors');
 const health = require('./routes/health');
+const docs = require('./routes/docs');
 const auth = require('./routes/v1/auth');
 const jugadores = require('./routes/v1/jugadores');
 
@@ -17,6 +18,7 @@ app.use(express.json());
 
 app.use(health);
 app.get('/metrics', metricsHandler);
+app.use('/api/v1/docs', docs);
 app.use('/api/v1/auth', auth);
 app.use('/api/v1/jugadores', jugadores);
 
