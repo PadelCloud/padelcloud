@@ -1,0 +1,34 @@
+{
+  "users": [
+    { "name": "__PLACEHOLDER_RABBITMQ_USER__", "password": "__PLACEHOLDER_RABBITMQ_PASS__", "tags": [ "administrator" ] }
+  ],
+  "vhosts": [
+    { "name": "/" }
+  ],
+  "permissions": [
+    { "user": "__PLACEHOLDER_RABBITMQ_USER__", "vhost": "/", "configure": ".*", "write": ".*", "read": ".*" }
+  ],
+  "exchanges": [
+    { "name": "padelcloud.events", "vhost": "/", "type": "topic", "durable": true, "auto_delete": false, "internal": false, "arguments": {} },
+    { "name": "padelcloud.dlx", "vhost": "/", "type": "fanout", "durable": true, "auto_delete": false, "internal": false, "arguments": {} }
+  ],
+  "queues": [
+    { "name": "jugadores.events", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-dead-letter-exchange": "padelcloud.dlx" }
+    },
+    { "name": "reservas.events", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-dead-letter-exchange": "padelcloud.dlx" }
+    },
+    { "name": "partidos.events", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-dead-letter-exchange": "padelcloud.dlx" }
+    },
+    { "name": "padelcloud.dlq", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {} }
+  ],
+  "bindings": [
+    { "source": "padelcloud.events", "vhost": "/", "destination": "jugadores.events", "destination_type": "queue", "routing_key": "club.creado", "arguments": {} },
+    { "source": "padelcloud.events", "vhost": "/", "destination": "jugadores.events", "destination_type": "queue", "routing_key": "club.eliminado", "arguments": {} },
+    { "source": "padelcloud.events", "vhost": "/", "destination": "jugadores.events", "destination_type": "queue", "routing_key": "reserva.cancelada", "arguments": {} },
+    { "source": "padelcloud.events", "vhost": "/", "destination": "jugadores.events", "destination_type": "queue", "routing_key": "elo.actualizado", "arguments": {} },
+    { "source": "padelcloud.events", "vhost": "/", "destination": "reservas.events", "destination_type": "queue", "routing_key": "pista.*", "arguments": {} },
+    { "source": "padelcloud.events", "vhost": "/", "destination": "partidos.events", "destination_type": "queue", "routing_key": "jugador.*", "arguments": {} },
+    { "source": "padelcloud.events", "vhost": "/", "destination": "partidos.events", "destination_type": "queue", "routing_key": "reserva.cancelada", "arguments": {} },
+    { "source": "padelcloud.dlx", "vhost": "/", "destination": "padelcloud.dlq", "destination_type": "queue", "routing_key": "", "arguments": {} }
+  ]
+}
