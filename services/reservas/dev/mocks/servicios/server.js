@@ -1,5 +1,6 @@
-// Mock de los servicios de otras parejas para desarrollar Reservas sin depender de ellas.
-// Lo usan el frontend (a través del mini-gateway) y el propio backend de Reservas (CLUBES_URL).
+// MOCK de los servicios de otras parejas, solo para el entorno de desarrollo de Reservas.
+// No es Jugadores ni Clubes: lo usan el frontend (a través de mock-gateway) y el propio
+// backend de Reservas (CLUBES_URL).
 //   - Login: firma un JWT RS256 real con la clave de desarrollo de P1, para que Reservas lo valide.
 //   - Clubes y pistas: solo lectura, con los datos fijos de fixtures/.
 // Cualquier otra ruta responde 404 con el formato de error común.
@@ -61,7 +62,7 @@ app.get('/api/v1/clubes/:id/suscripcion', (req, res) => {
 });
 
 /* ---------- Lo que no está simulado ---------- */
-app.get('/health', (req, res) => res.json({ status: 'ok', service: 'mocks' }));
+app.get('/health', (req, res) => res.json({ status: 'ok', service: 'mock-servicios' }));
 app.use((req, res) => fail(res, 404, 'NOT_FOUND', `Sin mock para ${req.method} ${req.originalUrl}`));
 
 if (!PRIVATE_KEY) console.warn('Falta JWT_PRIVATE_KEY: el login no podrá firmar tokens');

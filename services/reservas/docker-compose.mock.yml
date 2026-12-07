@@ -1,0 +1,99 @@
+# Entorno de desarrollo AISLADO de Reservas: el servicio real + sus dependencias + MOCKS del
+# resto de servicios. Lo que empieza por mock- es falso: no son el gateway ni los servicios
+# de las otras parejas. El entorno con todos los servicios reales es infra/docker-compose.yml.
+#
+#   docker compose -f docker-compose.mock.yml up --build                  Reservas, Mongo, RabbitMQ y los mocks
+#   docker compose -f docker-compose.mock.yml --profile front up --build  además, el frontend en http://localhost:8081
+#   docker compose -f docker-compose.mock.yml down                        parar y borrar los contenedores (-v: también los datos)
+#
+# Puertos en tu máquina:
+#   3000  Reservas (directo)              8080  mock-gateway: /api/v1/reservas → Reservas, resto → mocks
+#   4000  mock-servicios                  8081  frontend (perfil front)
+#   27017 MongoDB                         15672 panel de RabbitMQ (guest / guest)
+#
+# Frontend con recarga en caliente: en frontend/ ejecuta `npm run dev`, que ya apunta al
+# gateway en http://localhost:8080. Cuentas de prueba: lucia@, carmen@ y pablo@padelcloud.test
+# con la contraseña padel1234.
+
+services:
+  reservas:
+    build:
+      context: ../..                           # la raíz del repo, como en Kubero
+      dockerfile: services/reservas/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Dentro de la red de Docker se llega a cada contenedor por su nombre, no por localhost.
+      MONGO_URL: mongodb://mongo:27017/reservas
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      CLUBES_URL: http://mock-servicios:4000
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  mongo:
+    image: mongo:8
+    ports:
+      - "27017:27017"   # para conectarse desde npm run dev o desde MongoDB Compass
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    ports:
+      - "5672:5672"     # AMQP
+      - "15672:15672"   # panel web
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # MOCK de Jugadores (login con un JWT RS256 de verdad) y de Clubes (datos fijos). Ver dev/mocks/servicios/.
+  mock-servicios:
+    build: ./dev/mocks/servicios
+    # La clave privada de desarrollo se lee del .env.example de Jugadores (P1): así hay una
+    # sola copia del par y Reservas nunca la recibe.
+    env_file: ../jugadores/.env.example
+    environment:
+      PORT: 4000
+    ports:
+      - "4000:4000"
+
+  # MOCK del API Gateway: solo reparte (sin JWT ni throttling). El real es gateway/ (P1).
+  mock-gateway:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./dev/mocks/gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "8080:8080"
+    depends_on:
+      - reservas
+      - mock-servicios
+
+  # Frontend común, con su propio Dockerfile (build de producción servido por nginx).
+  frontend:
+    profiles: [front]
+    build:
+      context: ../..
+      dockerfile: frontend/Dockerfile
+    environment:
+      GATEWAY_URL: http://mock-gateway:8080
+    ports:
+      - "8081:80"
+    depends_on:
+      - mock-gateway
+
+volumes:
+  mongo-data:

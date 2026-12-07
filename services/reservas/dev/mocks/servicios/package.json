@@ -1,5 +1,5 @@
 {
-  "name": "reservas-dev-mocks",
+  "name": "reservas-mock-servicios",
   "version": "0.1.0",
   "description": "Mocks de los servicios de otras parejas para el entorno de desarrollo de Reservas",
   "private": true,

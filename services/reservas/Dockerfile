@@ -1,3 +1,5 @@
+# Se construye con la raíz del repo como contexto (lo exige Kubero, ver docs/infra/README.md):
+#   docker build -f services/reservas/Dockerfile -t reservas .
 FROM node:24-alpine
 
 ENV NODE_ENV=production
@@ -5,10 +7,10 @@ WORKDIR /app
 
 # Primero solo las dependencias: si no cambia package*.json, Docker reutiliza esta capa
 # y no vuelve a instalar nada al cambiar el código.
-COPY package.json package-lock.json ./
+COPY services/reservas/package.json services/reservas/package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-COPY src ./src
+COPY services/reservas/src ./src
 
 # No ejecutar como root dentro del contenedor.
 USER node
