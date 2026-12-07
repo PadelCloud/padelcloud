@@ -27,8 +27,10 @@ Variables en [.env.example](.env.example). Todo lo que empieza por `VITE_` acaba
 
 ### Docker
 
+Desde la **raíz del repo** (Kubero construye con la raíz como contexto, ver [docs/infra](../docs/infra/README.md#dockerfile-para-todas-las-parejas-kubero)):
+
 ```bash
-docker build -t padelcloud-frontend .
+docker build -f frontend/Dockerfile -t padelcloud-frontend .
 docker run -p 8081:80 -e GATEWAY_URL=http://gateway:8080 padelcloud-frontend
 ```
 

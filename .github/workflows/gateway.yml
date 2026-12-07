@@ -1,0 +1,16 @@
+name: gateway
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gateway:
+    uses: ./.github/workflows/service.yml
+    with:
+      working-directory: gateway
+      image: gateway
