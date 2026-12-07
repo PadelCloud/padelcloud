@@ -1,5 +1,8 @@
 name: padelcloud
 
+include:
+  - rabbitmq/docker-compose.yml   # P3: broker con exchange, colas, enlaces y DLQ (infra/rabbitmq/README.md)
+
 services:
   frontend:
     build:
