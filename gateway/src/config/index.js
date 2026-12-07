@@ -7,6 +7,10 @@ if (missing.length) {
 
 const pem = (value) => value.replace(/\\n/g, '\n');
 const url = (value) => (value ? value.replace(/\/+$/, '') : null);
+const trustProxy = (value) => {
+  if (!value) return false;
+  return /^\d+$/.test(value) ? Number(value) : value;
+};
 
 // comunicacion.md §7: 3 s por llamada; 5 s a la Lambda por el arranque en frío.
 const SERVICES = [
@@ -19,6 +23,7 @@ const SERVICES = [
 
 module.exports = {
   port: Number(process.env.PORT) || 8080,
+  trustProxy: trustProxy(process.env.TRUST_PROXY),
   jwtPublicKey: pem(process.env.JWT_PUBLIC_KEY),
   services: SERVICES.map((s) => ({ ...s, url: url(s.url), timeout: s.timeout ?? 3000 })),
 };

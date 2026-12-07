@@ -1,4 +1,5 @@
 const express = require('express');
+const config = require('./config');
 const requestId = require('./middlewares/requestId');
 const { metricsMiddleware, metricsHandler } = require('./middlewares/metrics');
 const { auth } = require('./middlewares/auth');
@@ -9,6 +10,7 @@ const { mountProxies } = require('./proxy');
 
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', config.trustProxy);
 
 app.use(requestId);
 app.use(metricsMiddleware);

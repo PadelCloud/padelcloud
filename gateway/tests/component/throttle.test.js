@@ -21,9 +21,9 @@ function buildApp() {
   return app;
 }
 
-async function sendN(app, n, headers = {}) {
+async function sendN(app, n, headers = {}, path = '/test') {
   let res;
-  for (let i = 0; i < n; i++) res = await request(app).get('/test').set(headers);
+  for (let i = 0; i < n; i++) res = await request(app).get(path).set(headers);
   return res;
 }
 
@@ -57,6 +57,43 @@ describe('throttling del gateway (comunicacion.md §6)', () => {
       await sendN(app, 120, a);
       expect((await request(app).get('/test').set(a)).status).toBe(429);
       expect((await request(app).get('/test').set(b)).status).toBe(200);
+    },
+    30_000
+  );
+
+  const RANKING = '/api/v1/ranking';
+  const fromIp = (app, xff) => request(app).get(RANKING).set('X-Forwarded-For', xff);
+
+  function buildGateway(trustProxy) {
+    jest.resetModules();
+    process.env.TRUST_PROXY = trustProxy;
+    const app = require('../../src/app');
+    delete process.env.TRUST_PROXY;
+    return app;
+  }
+
+  test.each([
+    ['1', 503],
+    ['', 429],
+  ])(
+    'con TRUST_PROXY="%s" otra IP en X-Forwarded-For recibe %i tras agotar la primera',
+    async (trustProxy, expected) => {
+      const app = buildGateway(trustProxy);
+      await sendN(app, 120, { 'X-Forwarded-For': '203.0.113.1' }, RANKING);
+      expect((await fromIp(app, '203.0.113.1')).status).toBe(429);
+      expect((await fromIp(app, '203.0.113.2')).status).toBe(expected);
+    },
+    30_000
+  );
+
+  test(
+    'con TRUST_PROXY por redes cada cliente detrás del ingress tiene su bolsa y no puede falsear su IP',
+    async () => {
+      const app = buildGateway('loopback, uniquelocal');
+      await sendN(app, 120, { 'X-Forwarded-For': '203.0.113.1, 10.0.0.5' }, RANKING);
+      expect((await fromIp(app, '203.0.113.1, 10.0.0.5')).status).toBe(429);
+      expect((await fromIp(app, '203.0.113.2, 10.0.0.5')).status).toBe(503);
+      expect((await fromIp(app, '198.51.100.9, 203.0.113.1, 10.0.0.5')).status).toBe(429);
     },
     30_000
   );
