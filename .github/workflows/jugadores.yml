@@ -1,0 +1,16 @@
+name: jugadores
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  jugadores:
+    uses: ./.github/workflows/service.yml
+    with:
+      working-directory: services/jugadores
+      image: jugadores

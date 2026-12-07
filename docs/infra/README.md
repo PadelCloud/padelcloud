@@ -12,7 +12,82 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#8-estructura-del-monorepo). Resume
 
 | Fecha | Decisión | Alternativas consideradas | Motivo |
 |---|---|---|---|
-| | | | |
+| 2026-12-07 (P1) | El compose global toma las variables de cada servicio de su `.env.example` (`env_file`) y solo sobrescribe lo propio del entorno (URLs internas, `MONGO_URL`) | Copiar las claves en el compose | Una sola copia del par de desarrollo. El compose es solo para local y CI: **producción** se despliega con Kubero, que construye cada servicio con su `Dockerfile` (las imágenes no incluyen `.env*`) y le pasa sus variables: el par JWT de producción y, en el gateway, `TRUST_PROXY=loopback, uniquelocal` |
+| 2026-12-07 (P1) | Cada pareja añade su pieza al compose por PR: RabbitMQ (P3), SPACE (P2), Prometheus y Grafana (P4) y sus servicios | P1 deja contenedores provisionales | Lo asigna [reparto.md](../entregas/01-diseno/reparto.md) a cada pareja |
+| 2026-12-07 (P1) | Los workflows `<servicio>.yml` se ejecutan **en todos los PR y pushes** a `dev`/`main`, y `service.yml` salta lint, tests y build si no ha cambiado la carpeta del servicio (ni `.github/workflows/`) | Filtro `paths` en el `on:` | Con `paths`, un check obligatorio de un servicio que el PR no toca se queda «pendiente» para siempre y bloquea el PR. Así el check siempre informa y se puede marcar como obligatorio |
+| 2026-12-07 (P1) | El CD no se programa (`deploy.yml`): Kubero despliega con un webhook de GitHub + deploy keys, y las variables de entorno de cada microservicio se configuran en Kubero | CD desde GitHub Actions | Kubero despliega al recibir el push sin mirar GitHub Actions; la protección de ramas con checks obligatorios garantiza que solo llegue a `main` código en verde |
+| 2026-12-07 (P1) | **Todos los Dockerfile se construyen con la raíz del repo como contexto**: rutas `COPY <carpeta del servicio>/…`, un único `.dockerignore` en la raíz, y compose y CI con `context` en la raíz y `dockerfile` apuntando al del servicio | Dos Dockerfile por servicio (uno para Kubero y otro para compose) | Kubero usa la raíz como contexto. Con `build.context` + `build.dockerfile` el compose usa el mismo Dockerfile, así que basta con uno |
+
+## Entorno local completo
+
+Desde la raíz: `docker compose -f infra/docker-compose.yml up --build`
+
+| Servicio | URL en el host |
+|---|---|
+| Frontend (nginx: SPA + `/api` → gateway) | http://localhost:8081 |
+| Gateway | http://localhost:8080 |
+| Jugadores | http://localhost:3000 |
+
+El gateway lleva `TRUST_PROXY=loopback, uniquelocal`, igual que en Kubero, porque las peticiones del navegador le llegan a través del nginx del frontend.
+
+## Dockerfile para todas las parejas (Kubero)
+
+Kubero construye cada servicio con **la raíz del repositorio como contexto**, así que todas las rutas del Dockerfile son desde la raíz. Esto aplica también al frontend. El mismo Dockerfile sirve para Kubero, el compose y la CI.
+
+**Dockerfile** (`services/reservas/Dockerfile`; ejemplo completo en [services/jugadores/Dockerfile](../../services/jugadores/Dockerfile)):
+
+```dockerfile
+FROM node:24-alpine
+ENV NODE_ENV=production
+WORKDIR /app
+COPY services/reservas/package.json services/reservas/package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY services/reservas/src ./src
+USER node
+EXPOSE 3000
+CMD ["node", "src/server.js"]
+```
+
+- **Nunca `COPY . .`**: copiaría todo el monorepo. Copiad solo lo que necesita vuestro servicio.
+- **No pongáis `.dockerignore` en vuestra carpeta**: con el contexto en la raíz no se lee. Vale el de la raíz ([.dockerignore](../../.dockerignore)), que excluye `node_modules`, `dist`, `.env*`, `tests`, `coverage`, `docs` y `.git`.
+- **Frontend** ([frontend/Dockerfile](../../frontend/Dockerfile)): ya adaptado (`COPY frontend/…`). En Kubero necesita la variable `GATEWAY_URL` (URL interna del gateway). Su CI pasa a ser `frontend.yml` sobre `service.yml`. Si necesitáis excluir algo más, añadidlo ahí por PR.
+
+**Compose del servicio** (`services/reservas/docker-compose.yml`) y **compose global** (`infra/docker-compose.yml`):
+
+```yaml
+reservas:
+  build:
+    context: ../..                            # en infra/docker-compose.yml: ..
+    dockerfile: services/reservas/Dockerfile
+```
+
+**Build a mano**, siempre desde la raíz: `docker build -f services/reservas/Dockerfile -t reservas .`
+
+**En Kubero**: la ruta del Dockerfile es `services/<servicio>/Dockerfile`, y las variables de entorno de cada servicio se configuran en su app de Kubero (nunca salen de los `.env`).
+
+## CI para todas las parejas
+
+Vuestro `.github/workflows/<servicio>.yml` (sin filtro `paths`; el id del job da nombre al check):
+
+```yaml
+name: reservas
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  reservas:
+    uses: ./.github/workflows/service.yml
+    with:
+      working-directory: services/reservas
+      image: reservas
+```
+
+Requisitos del servicio: `package-lock.json`, los scripts `lint` y `test` y su `Dockerfile` en la carpeta del servicio con rutas desde la raíz (sección anterior): la CI ejecuta `docker build -f <carpeta>/Dockerfile .` desde la raíz.
+
+**Protección de `main` y `dev`** (*Settings → Branches*): PR obligatorio, aprobación del code owner, sin push directo ni force-push y como checks obligatorios `jugadores / build`, `gateway / build`, `frontend / build` y el `<servicio> / build` de cada pareja cuando exista.
 
 ## 3. Desarrollo final
 

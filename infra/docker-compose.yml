@@ -1,0 +1,51 @@
+name: padelcloud
+
+services:
+  frontend:
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "8081:80"
+    environment:
+      GATEWAY_URL: http://gateway:8080
+    depends_on:
+      gateway:
+        condition: service_healthy
+
+  gateway:
+    build:
+      context: ..
+      dockerfile: gateway/Dockerfile
+    ports:
+      - "8080:8080"
+    env_file: ../gateway/.env.example
+    environment:
+      TRUST_PROXY: loopback, uniquelocal
+      JUGADORES_URL: http://jugadores:3000
+      CLUBES_URL: http://clubes:3000
+      RESERVAS_URL: http://reservas:3000
+      PARTIDOS_URL: http://partidos:3000
+    depends_on:
+      jugadores:
+        condition: service_healthy
+
+  jugadores:
+    build:
+      context: ..
+      dockerfile: services/jugadores/Dockerfile
+    ports:
+      - "3000:3000"
+    env_file: ../services/jugadores/.env.example
+    environment:
+      MONGO_URL: mongodb://mongo:27017/jugadores
+    depends_on:
+      - mongo
+
+  mongo:
+    image: mongo:7
+    volumes:
+      - mongo-data:/data/db
+
+volumes:
+  mongo-data:

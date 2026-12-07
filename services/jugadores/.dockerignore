@@ -1,8 +1,0 @@
-node_modules
-tests
-coverage
-.env
-.env.*
-Dockerfile
-docker-compose.yml
-*.log
