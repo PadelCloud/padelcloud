@@ -1,5 +1,5 @@
 # RabbitMQ de PadelCloud ya configurado (usuario, exchange, colas, enlaces y DLQ).
-#   docker compose -f infra/rabbitmq/docker-compose.yml up
+#   docker compose -f infra/rabbitmq/docker-compose.yml up --build
 # El compose global (infra/docker-compose.yml, de P1) y los de desarrollo de cada servicio
 # lo reutilizan con `include:` en vez de copiarlo (ver README.md).
 #
@@ -8,20 +8,12 @@
 
 services:
   rabbitmq:
-    image: rabbitmq:4-management
-    entrypoint: ["sh", "/etc/rabbitmq/entrypoint.sh"]
+    build:
+      context: ../..                         # la raíz del repo, como en Kubero
+      dockerfile: infra/rabbitmq/Dockerfile
     environment:
       RABBITMQ_USER: ${RABBITMQ_USER:-guest}
       RABBITMQ_PASS: ${RABBITMQ_PASS:-guest}
     ports:
       - "5672:5672"     # AMQP
       - "15672:15672"   # panel web: http://localhost:15672
-    volumes:
-      - ./definitions.template.json:/etc/rabbitmq/definitions.template.json:ro
-      - ./20-padelcloud.conf:/etc/rabbitmq/conf.d/20-padelcloud.conf:ro
-      - ./entrypoint.sh:/etc/rabbitmq/entrypoint.sh:ro
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 10

@@ -6,6 +6,7 @@ RabbitMQ arranca **ya configurado**: el usuario, el exchange, las colas, los enl
 
 | Fichero | Para qué |
 |---|---|
+| [`Dockerfile`](Dockerfile) | La imagen oficial `rabbitmq:4-management` con los tres ficheros siguientes dentro. Se construye desde la raíz del repo, igual en local, en la CI y en Kubero |
 | [`definitions.template.json`](definitions.template.json) | Usuario, exchanges, colas, enlaces y DLQ. El usuario y la contraseña son huecos (`__PLACEHOLDER_RABBITMQ_USER__`, `__PLACEHOLDER_RABBITMQ_PASS__`) |
 | [`entrypoint.sh`](entrypoint.sh) | Al arrancar el contenedor rellena los huecos con `RABBITMQ_USER` y `RABBITMQ_PASS` y arranca RabbitMQ |
 | [`20-padelcloud.conf`](20-padelcloud.conf) | Hace que RabbitMQ cargue el `definitions.json` generado |
@@ -14,8 +15,10 @@ RabbitMQ arranca **ya configurado**: el usuario, el exchange, las colas, los enl
 ## Arrancar
 
 ```bash
-docker compose -f infra/rabbitmq/docker-compose.yml up
+docker compose -f infra/rabbitmq/docker-compose.yml up --build
 ```
+
+Si cambias algún fichero de esta carpeta, vuelve a construir la imagen (`--build`): los ficheros van dentro de ella.
 
 - AMQP: `amqp://guest:guest@localhost:5672` (desde otro contenedor: `amqp://guest:guest@rabbitmq:5672`). Pásala en la variable `RABBITMQ_URL`.
 - Panel web: http://localhost:15672 (guest / guest). Ahí se ven las colas y sus mensajes, y se pueden publicar eventos a mano (Exchanges → `padelcloud.events` → Publish message).
@@ -37,7 +40,7 @@ services:
         condition: service_healthy
 ```
 
-- Las rutas de los volúmenes se resuelven desde `infra/rabbitmq/`, da igual desde dónde se incluya.
+- Las rutas del `build` se resuelven desde `infra/rabbitmq/`, da igual desde dónde se incluya.
 - Tu compose **no puede tener otro servicio llamado `rabbitmq`**: quita el que tuvieras.
 - `RABBITMQ_USER` y `RABBITMQ_PASS` se leen del entorno de la terminal o del CI, no del `.env` de tu servicio.
 - Para cambiar algo solo en tu entorno (por ejemplo, los puertos), pasa una lista con un fichero de ajustes: `path: [../../infra/rabbitmq/docker-compose.yml, ./rabbitmq.override.yml]`.
@@ -72,12 +75,17 @@ Un evento sin consumidores (por ejemplo, `partido.jugado` o `reserva.creada`) se
 
 ## Credenciales
 
-El usuario sale de las variables de entorno **`RABBITMQ_USER`** y **`RABBITMQ_PASS`**, que lee el compose. Si no se definen, es `guest` / `guest`, válido **solo para desarrollo**.
+El usuario sale de las variables de entorno **`RABBITMQ_USER`** y **`RABBITMQ_PASS`**. Si no se definen, es `guest` / `guest`, válido **solo para desarrollo**.
 
-En el despliegue:
-- Definid `RABBITMQ_USER` y `RABBITMQ_PASS` como secretos, igual que `JWT_PRIVATE_KEY`. Con ellas, `guest` deja de existir.
-- Los servicios usan esas mismas credenciales en su `RABBITMQ_URL`: `amqp://<usuario>:<contraseña>@rabbitmq:5672`.
-- No publiquéis los puertos 5672 y 15672 a internet: los servicios llegan por la red interna de Docker.
+## Despliegue en Kubero
+
+Como el resto de servicios ([docs/infra/README.md](../../docs/infra/README.md#dockerfile-para-todas-las-parejas-kubero)), RabbitMQ es una app de Kubero construida con su Dockerfile:
+
+- **Dockerfile:** `infra/rabbitmq/Dockerfile`, con la raíz del repo como contexto.
+- **Variables:** `RABBITMQ_USER` y `RABBITMQ_PASS` con las credenciales de producción. Con ellas, `guest` deja de existir.
+- **Puertos:** 5672 (AMQP) solo en la red interna. El panel (15672), si se expone, mejor protegido; nunca el 5672 a internet.
+- **Servicios:** su `RABBITMQ_URL` es `amqp://<usuario>:<contraseña>@<host interno de rabbitmq>:5672`.
+- **Persistencia:** los mensajes viven en `/var/lib/rabbitmq`. Si Kubero no le da un volumen, un reinicio pierde los mensajes pendientes (la topología no, porque se vuelve a cargar al arrancar).
 
 > ¿Por qué no basta con `RABBITMQ_DEFAULT_USER` / `RABBITMQ_DEFAULT_PASS` de la imagen? Porque RabbitMQ las ignora cuando carga definiciones al arrancar: sin un usuario en el fichero, nadie podría conectarse. Por eso el usuario va en la plantilla y `entrypoint.sh` lo rellena.
 
@@ -87,6 +95,7 @@ En el despliegue:
 |---|---|---|
 | Topología en un fichero de definiciones cargado al arrancar | Que cada servicio declare sus colas | Una sola fuente de verdad; ningún servicio depende de que otro haya arrancado antes |
 | Usuario en una plantilla rellenada con variables de entorno al arrancar | Usuario fijo en el fichero · `RABBITMQ_DEFAULT_USER` | Sin contraseñas en el repositorio; las variables de la imagen no funcionan con definiciones |
+| Imagen propia (`Dockerfile` desde la raíz) con los ficheros dentro | Montarlos con volúmenes en el compose · addon de Kubero | Kubero no usa compose: solo construye Dockerfiles. Así la misma imagen sirve en local, en la CI y en producción |
 | Configuración en `conf.d/20-padelcloud.conf` | Sustituir `rabbitmq.conf` | Se conserva la configuración de la imagen, que permite a `guest` conectarse desde otros contenedores |
 | `padelcloud.dlx` de tipo `fanout` | `topic` | Todos los fallidos van a la misma cola, sin enlaces por evento; la routing key original se conserva en el mensaje |
 | Colas clásicas durables | Colas quorum | Un único nodo: las quorum no aportan nada aquí y su límite de entregas interferiría con los reintentos propios (`x-retries`) |

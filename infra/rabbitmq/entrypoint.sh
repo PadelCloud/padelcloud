@@ -1,7 +1,7 @@
 #!/bin/sh
 # Genera /etc/rabbitmq/definitions.json a partir de la plantilla, con el usuario y la
 # contraseña de las variables RABBITMQ_USER y RABBITMQ_PASS (guest/guest si no vienen),
-# y arranca RabbitMQ con el entrypoint normal de la imagen.
+# y arranca RabbitMQ con el entrypoint normal de la imagen. Lo usa infra/rabbitmq/Dockerfile.
 # Así ninguna contraseña real vive en el repositorio.
 set -eu
 
