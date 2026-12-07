@@ -1,6 +1,18 @@
 name: padelcloud
 
 services:
+  frontend:
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "8081:80"
+    environment:
+      GATEWAY_URL: http://gateway:8080
+    depends_on:
+      gateway:
+        condition: service_healthy
+
   gateway:
     build:
       context: ..
@@ -9,6 +21,7 @@ services:
       - "8080:8080"
     env_file: ../gateway/.env.example
     environment:
+      TRUST_PROXY: loopback, uniquelocal
       JUGADORES_URL: http://jugadores:3000
       CLUBES_URL: http://clubes:3000
       RESERVAS_URL: http://reservas:3000
