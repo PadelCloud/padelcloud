@@ -1,7 +1,5 @@
 const http = require('node:http');
 
-// Simula un servicio de destino: responde 200 con lo que ha recibido
-// (método, URL, Authorization, X-Request-Id y cuerpo en bruto).
 function startMockBackend({ hang = false } = {}) {
   const requests = [];
   const server = http.createServer((req, res) => {

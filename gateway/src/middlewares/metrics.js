@@ -6,8 +6,6 @@ client.collectDefaultMetrics({ register });
 
 const PREFIXES = config.services.flatMap((s) => s.prefixes);
 
-// Las peticiones proxy no tienen req.route: se etiqueta por el prefijo de servicio
-// para que la cardinalidad de las etiquetas no dependa de la URL del cliente.
 function routeLabel(req) {
   if (req.route) return req.baseUrl + req.route.path;
   return PREFIXES.find((p) => req.path === p || req.path.startsWith(`${p}/`)) || 'unmatched';

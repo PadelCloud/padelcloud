@@ -4,7 +4,6 @@ const { AppError } = require('./errors');
 
 const ISSUER = 'padelcloud-jugadores';
 
-// Rutas públicas de comunicacion.md §5. El resto de /api/v1 exige JWT.
 const PUBLIC_ROUTES = [
   ['POST', /^\/api\/v1\/auth\/login$/],
   ['POST', /^\/api\/v1\/jugadores$/],

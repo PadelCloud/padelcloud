@@ -12,7 +12,6 @@ const trustProxy = (value) => {
   return /^\d+$/.test(value) ? Number(value) : value;
 };
 
-// comunicacion.md §7: 3 s por llamada; 5 s a la Lambda por el arranque en frío.
 const SERVICES = [
   { name: 'jugadores', url: process.env.JUGADORES_URL, prefixes: ['/api/v1/jugadores', '/api/v1/auth'] },
   { name: 'clubes', url: process.env.CLUBES_URL, prefixes: ['/api/v1/clubes'] },

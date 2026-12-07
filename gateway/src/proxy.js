@@ -16,7 +16,6 @@ function matches(prefixes, path) {
 
 function mountProxies(app) {
   for (const service of config.services) {
-    // Sin URL configurada el servicio aún no está desplegado: 503 con la dependencia.
     const handler = service.url
       ? createProxyMiddleware({
           target: service.url,

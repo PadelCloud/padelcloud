@@ -3,9 +3,6 @@ const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const { token } = require('../helpers/token');
 
-// El limiter es un singleton del módulo: cada test reconstruye la app con jest.resetModules
-// para empezar con el contador a cero. El middleware intermedio imita al gateway real:
-// sin token req.user no existe y la clave es la IP.
 function buildApp() {
   jest.resetModules();
   const app = express();

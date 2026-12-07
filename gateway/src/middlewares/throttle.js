@@ -1,8 +1,5 @@
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 
-// Throttling fijo inicial del gateway (comunicacion.md §6): 120/min por sub o IP.
-// Cuando P2 publique infra/pricing/, los admin_club pasarán al límite peticionesMinuto
-// del plan de su club en SPACE (clave clubId).
 const limiter = rateLimit({
   windowMs: 60_000,
   limit: 120,
