@@ -1,38 +1,58 @@
-# CI común para los servicios Node del monorepo (la llama cada .github/workflows/<servicio>.yml).
-# Puede reutilizarla cualquier pareja: uses: ./.github/workflows/service.yml
 name: Servicio Node
 
 on:
   workflow_call:
     inputs:
       working-directory:
-        description: Carpeta del servicio (p. ej. services/jugadores o gateway)
         required: true
         type: string
       image:
-        description: Nombre de la imagen Docker (p. ej. jugadores)
         required: true
         type: string
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Cambios en el servicio
+        id: changes
+        working-directory: .
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          DIR: ${{ inputs.working-directory }}
+        run: |
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$BASE" HEAD -- "$DIR" .github/workflows; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Sin cambios en $DIR: se omiten lint, tests y build."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
+        if: steps.changes.outputs.changed == 'true'
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
       - name: Instalar dependencias
+        if: steps.changes.outputs.changed == 'true'
         run: npm ci
-        working-directory: ${{ inputs.working-directory }}
       - name: Lint
+        if: steps.changes.outputs.changed == 'true'
         run: npm run lint
-        working-directory: ${{ inputs.working-directory }}
       - name: Tests
+        if: steps.changes.outputs.changed == 'true'
         run: npm test
-        working-directory: ${{ inputs.working-directory }}
       - name: Imagen Docker
+        if: steps.changes.outputs.changed == 'true'
         run: docker build -t padelcloud/${{ inputs.image }} .
-        working-directory: ${{ inputs.working-directory }}
