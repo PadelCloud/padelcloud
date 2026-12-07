@@ -1,0 +1,38 @@
+# CI común para los servicios Node del monorepo (la llama cada .github/workflows/<servicio>.yml).
+# Puede reutilizarla cualquier pareja: uses: ./.github/workflows/service.yml
+name: Servicio Node
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Carpeta del servicio (p. ej. services/jugadores o gateway)
+        required: true
+        type: string
+      image:
+        description: Nombre de la imagen Docker (p. ej. jugadores)
+        required: true
+        type: string
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+      - name: Instalar dependencias
+        run: npm ci
+        working-directory: ${{ inputs.working-directory }}
+      - name: Lint
+        run: npm run lint
+        working-directory: ${{ inputs.working-directory }}
+      - name: Tests
+        run: npm test
+        working-directory: ${{ inputs.working-directory }}
+      - name: Imagen Docker
+        run: docker build -t padelcloud/${{ inputs.image }} .
+        working-directory: ${{ inputs.working-directory }}

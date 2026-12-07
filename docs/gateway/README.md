@@ -6,18 +6,40 @@
 
 ## 1. Propuesta inicial
 
-Punto de partida: [CLAUDE.md](../../CLAUDE.md#3-stack-y-decisiones-técnicas). Resume aquí lo que se acepta tal cual y lo que se quiere cambiar.
+Punto de partida: [CLAUDE.md](../../CLAUDE.md#3-stack-y-decisiones-técnicas). Servicio Node propio con `http-proxy-middleware`, validación JWT, throttling por plan y enrutado por prefijo a los cinco destinos. Se acepta tal cual; abajo las decisiones de implementación.
 
 ## 2. Decisiones tomadas
 
 | Fecha | Decisión | Alternativas consideradas | Motivo |
 |---|---|---|---|
-| | | | |
+| 2026-12-07 | `http-proxy-middleware` **v3** (3.0.11) | v4 (última) | v4 es solo ESM y este proyecto es CommonJS con Jest sin modo ESM (decisión de Jugadores): Jest no puede `require` un paquete ESM-only. v3 es dual CJS/ESM y mantiene la misma API (`on.error`, `pathFilter`) |
+| 2026-12-07 | Destino caído o sin respuesta → **503 `SERVICE_UNAVAILABLE`** con `details: [{ field: "dependency" }]`, no 502 | 502 Bad Gateway | El catálogo de errores de [comunicacion.md §4](../entregas/01-diseno/comunicacion.md#4-errores) no define 502: "un servicio del que depende no responde" es 503 |
+| 2026-12-07 | Las URLs de destino son **opcionales**: un prefijo sin URL responde 503 con su dependencia | Obligar a las 5 variables al arrancar | El compose global levanta con el gateway aunque Clubes/Reservas/Partidos/Ranking aún no existan; el 503 indica cuál falta |
+| 2026-12-07 | Orden del pipeline: `X-Request-Id` → métricas → `/health` y `/metrics` → **JWT → throttling → proxy** | Throttling antes del JWT | La clave del throttling es el `sub` del token (comunicacion.md §6), así que el JWT hay que validarlo antes. Las rutas públicas de §5 pasan sin token |
+| 2026-12-07 | Throttling fijo de **120/min** por `sub` o IP con cabeceras `RateLimit-Limit/Remaining/Reset` (`standardHeaders: 'draft-6'` de express-rate-limit v8) | draft-7/draft-8 | El ejemplo de §6 usa las cabeceras separadas, que son el formato draft-6; draft-7 y draft-8 las empaquetan en una sola `RateLimit` |
+| 2026-12-07 | El gateway **no parsea el cuerpo** de las peticiones | `express.json()` global | El proxy reenvía el stream tal cual al servicio de destino; sin body parser no hay que reescribir `Content-Length` ni el cuerpo (nada de `fixRequestBody`) |
+| 2026-12-07 | `proxyTimeout` de 3 s (5 s para la Lambda de Ranking) | Sin timeout | Mismos valores que las llamadas entre servicios (comunicacion.md §7). Al vencer, el proxy emite error y el gateway responde su 503 |
+| 2026-12-07 | `GET /health` del gateway responde siempre `200 ok` | Comprobar los destinos en el health | El gateway no tiene dependencias con estado (ni BD ni broker); la disponibilidad de cada servicio se comprueba al enrutar |
+| 2026-12-07 | En métricas, las peticiones proxy se etiquetan por **prefijo de servicio** (`/api/v1/reservas`), no por la URL completa | Etiquetar `unmatched` todo lo proxy | Un cliente con URLs aleatorias no puede inflar la cardinalidad de Prometheus; los valores posibles son los 7 prefijos + `/health` + `/metrics` + `unmatched` |
+| 2026-12-07 | CI con un **workflow reutilizable** (`.github/workflows/service.yml`, `workflow_call`): `npm ci` → lint → tests → `docker build` | Un workflow copiado por servicio | Las demás parejas solo escriben 10 líneas en su `<servicio>.yml` con su carpeta y su imagen |
+| 2026-12-07 | El **CD no se programa** (`deploy.yml`): despliegue con webhook de GitHub + deploy keys en el servidor | CD desde GitHub Actions | Decisión de P1: el webhook salta con cualquier push a `main`, así que la protección de ramas (checks obligatorios en `main` y `dev`) es lo que garantiza que solo se despliegue código en verde |
 
 ## 3. Desarrollo final
 
 Qué se ha implementado al final (endpoints, modelos, eventos, características avanzadas), con enlaces al código.
 
+Estado actual (esqueleto del gateway, diciembre 2026):
+
+- Enrutado por prefijo con `http-proxy-middleware` ([src/proxy.js](../../gateway/src/proxy.js)): `/jugadores` y `/auth` → Jugadores · `/clubes` → Clubes · `/reservas` → Reservas · `/partidos` y `/torneos` → Partidos · `/ranking` → Lambda de Ranking. El path y la query llegan intactos al destino.
+- Validación JWT RS256 (`iss: padelcloud-jugadores`) con `JWT_PUBLIC_KEY` antes de enrutar ([src/middlewares/auth.js](../../gateway/src/middlewares/auth.js)); rutas públicas las de comunicacion.md §5.
+- Throttling 120/min por `sub` o IP con la respuesta 429 de §6 ([src/middlewares/throttle.js](../../gateway/src/middlewares/throttle.js)). **Pendiente:** al publicar P2 `infra/pricing/`, los `admin_club` pasan al límite `peticionesMinuto` del plan de su club en SPACE.
+- `X-Request-Id` generado/reenviado al destino; errores con el formato de §4; `/health` y `/metrics` con `prom-client`.
+- 40 tests de componente ([tests/component/](../../gateway/tests/component/)): enrutado con backends simulados, 401/404/503/429 y el formato de errores.
+- Compose global del monorepo en [infra/docker-compose.yml](../../infra/docker-compose.yml) (gateway + jugadores + mongo; RabbitMQ con profile hasta que P3 lo adopte).
+- CI: [jugadores.yml](../../.github/workflows/jugadores.yml) y [gateway.yml](../../.github/workflows/gateway.yml) sobre el workflow reutilizable [service.yml](../../.github/workflows/service.yml).
+
 ## 4. Cambios en contratos compartidos
 
 Cambios que afectan a otras parejas (API, eventos, pricing): qué cambia, con quién se acordó y cuándo. Recuerda actualizar también CLAUDE.md.
+
+Ninguno. El gateway cumple comunicacion.md tal cual. Recordatorio para todas las parejas: los servicios siguen validando el JWT aunque el gateway ya lo haya validado (§5), y el enrutado de `/api/v1/torneos` hacia Partidos y `/api/v1/ranking` hacia la Lambda sigue el reparto de CLAUDE.md §5.

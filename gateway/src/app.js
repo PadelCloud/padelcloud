@@ -1,0 +1,26 @@
+const express = require('express');
+const requestId = require('./middlewares/requestId');
+const { metricsMiddleware, metricsHandler } = require('./middlewares/metrics');
+const { auth } = require('./middlewares/auth');
+const throttle = require('./middlewares/throttle');
+const { notFound, errorHandler } = require('./middlewares/errors');
+const health = require('./routes/health');
+const { mountProxies } = require('./proxy');
+
+const app = express();
+app.disable('x-powered-by');
+
+app.use(requestId);
+app.use(metricsMiddleware);
+
+app.use(health);
+app.get('/metrics', metricsHandler);
+
+app.use(auth);
+app.use(throttle);
+mountProxies(app);
+
+app.use(notFound);
+app.use(errorHandler);
+
+module.exports = app;
