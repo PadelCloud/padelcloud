@@ -73,6 +73,14 @@ describe('cabeceras', () => {
     expect(mocks.clubes.requests.at(-1)).toMatchObject({ authorization: t, requestId: 'req-xyz' });
   });
 
+  test('añade la IP del cliente a X-Forwarded-For para el límite de login de Jugadores', async () => {
+    await request(app).post('/api/v1/auth/login').send({});
+    expect(mocks.jugadores.requests.at(-1).forwardedFor).toMatch(/127\.0\.0\.1$/);
+
+    await request(app).post('/api/v1/auth/login').set('X-Forwarded-For', '203.0.113.7').send({});
+    expect(mocks.jugadores.requests.at(-1).forwardedFor).toMatch(/^203\.0\.113\.7,\s*(::ffff:)?127\.0\.0\.1$/);
+  });
+
   test('genera un X-Request-Id para el destino si el cliente no lo envía', async () => {
     await request(app).get('/api/v1/clubes');
     expect(mocks.clubes.requests.at(-1).requestId).toMatch(/^[0-9a-f-]{36}$/);

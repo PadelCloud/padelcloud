@@ -21,6 +21,7 @@ function mountProxies(app) {
           target: service.url,
           pathFilter: (pathname) => matches(service.prefixes, pathname),
           changeOrigin: true,
+          xfwd: true,
           proxyTimeout: service.timeout,
           on: {
             proxyReq: (proxyReq, req) => proxyReq.setHeader('x-request-id', req.id),
