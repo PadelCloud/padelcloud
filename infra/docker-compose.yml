@@ -39,6 +39,7 @@ services:
     env_file: ../services/jugadores/.env.example
     environment:
       MONGO_URL: mongodb://mongo:27017/jugadores
+      TRUST_PROXY: loopback, uniquelocal
     depends_on:
       - mongo
 
