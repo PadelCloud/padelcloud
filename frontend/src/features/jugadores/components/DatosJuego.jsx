@@ -1,13 +1,6 @@
 import Field from '../../../components/Field.jsx';
 import Segmented from '../../../components/Segmented.jsx';
-
-const NIVELES = Array.from({ length: 13 }, (_, i) => String(1 + i / 2));
-
-const POSICIONES = [
-  { value: 'indiferente', label: 'Me da igual' },
-  { value: 'drive', label: 'Drive' },
-  { value: 'reves', label: 'Revés' },
-];
+import { formatNivel, NIVELES, POSICIONES } from '../jugador.js';
 
 export default function DatosJuego({ form, set, fieldError }) {
   const niveles = NIVELES.includes(form.nivel) ? NIVELES : [...NIVELES, form.nivel].sort((a, b) => a - b);
@@ -18,7 +11,7 @@ export default function DatosJuego({ form, set, fieldError }) {
           {(p) => (
             <select {...p} className="select" value={form.nivel} onChange={set('nivel')} required>
               {niveles.map((n) => (
-                <option key={n} value={n}>{n.replace('.', ',')}</option>
+                <option key={n} value={n}>{formatNivel(n)}</option>
               ))}
             </select>
           )}
