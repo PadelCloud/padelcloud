@@ -59,7 +59,7 @@ Estado actual (diciembre 2026):
 - Documentación OpenAPI en [openapi.yaml](../../services/jugadores/openapi.yaml), servida en `/api/v1/docs` y, a través del gateway, en `/api/v1/docs/jugadores/`.
 - Tests de componente en [tests/component/](../../services/jugadores/tests/component/): CRUD, login y límite de intentos, documentación, JWT y endpoints técnicos.
 - `POST /api/v1/auth/refresh`: token nuevo con los datos actuales de la cuenta.
-- Frontend ([features/jugadores/](../../frontend/src/features/jugadores/)): `/registro` crea la cuenta (jugador o gestor de club, este sin datos de juego) e inicia sesión; `/perfil` edita el perfil propio (con la disponibilidad por franjas y el cambio de contraseña) y borra la cuenta.
+- Frontend ([features/jugadores/](../../frontend/src/features/jugadores/)): `/registro` crea la cuenta (jugador o gestor de club, este sin datos de juego) e inicia sesión; `/perfil` edita el perfil propio (con la disponibilidad por franjas y el cambio de contraseña) y borra la cuenta; `/jugadores` busca jugadores por ciudad y nivel, con paginación, y `/jugadores/{id}` muestra la ficha de otro jugador (sin su email).
 - **Pendiente:** publicar `jugador.*` al crear, editar y borrar cuentas `jugador` (cuando P3 tenga RabbitMQ en el compose).
 
 ## 4. Cambios en contratos compartidos
