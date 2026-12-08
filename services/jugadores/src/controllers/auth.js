@@ -16,4 +16,10 @@ async function login(req, res) {
   res.json({ token });
 }
 
-module.exports = { login };
+async function refresh(req, res) {
+  const token = await service.refresh(req.user.id);
+  if (!token) throw new AppError(401, 'UNAUTHORIZED', 'La cuenta ya no existe');
+  res.json({ token });
+}
+
+module.exports = { login, refresh };

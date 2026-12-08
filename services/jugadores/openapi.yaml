@@ -50,6 +50,26 @@ paths:
               example: { error: INVALID_CREDENTIALS, message: Email o contraseña incorrectos, requestId: 0f8b3c1e-... }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
+  /api/v1/auth/refresh:
+    post:
+      tags: [auth]
+      operationId: refrescarToken
+      summary: Devuelve un JWT nuevo de 2 horas con los datos actuales de la cuenta
+      description: |
+        Para que el token recoja cambios hechos después del login (`nombre` editado o `clubId` asignado a un `admin_club`).
+        Si la cuenta se ha borrado, responde 401.
+      responses:
+        '200':
+          description: Token nuevo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token]
+                properties:
+                  token: { type: string, example: eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9... }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
   /api/v1/jugadores:
     post:
       tags: [jugadores]
