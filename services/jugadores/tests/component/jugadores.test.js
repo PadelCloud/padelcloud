@@ -127,6 +127,11 @@ describe('POST /api/v1/jugadores', () => {
     ['posición desconocida', { posicion: 'portero' }, 'posicion'],
     ['rol desconocido', { rol: 'superadmin' }, 'rol'],
     ['rol con nombre de propiedad de Object', { rol: 'constructor' }, 'rol'],
+    ['nombre con etiquetas HTML', { nombre: '<p id="estado"></p>' }, 'nombre'],
+    ['nombre de más de 30 caracteres', { nombre: 'A'.repeat(31) }, 'nombre'],
+    ['ciudad con números', { ciudad: 'Sevilla 2' }, 'ciudad'],
+    ['ciudad de más de 30 caracteres', { ciudad: 'A'.repeat(31) }, 'ciudad'],
+    ['ciudad de una letra', { ciudad: 'A' }, 'ciudad'],
     ['contraseña corta', { password: '1234567' }, 'password'],
     ['contraseña no textual', { password: 12345678 }, 'password'],
   ])('400 por %s', async (_caso, overrides, field) => {
@@ -135,6 +140,29 @@ describe('POST /api/v1/jugadores', () => {
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('VALIDATION_ERROR');
     expect(fields(res)).toEqual([field]);
+  });
+
+  test('admite nombres y ciudades con tildes, guiones, apóstrofos y puntos', async () => {
+    const res = await request(app)
+      .post(BASE)
+      .send(datos({ nombre: "María-José O'Neill Jr.", ciudad: "L'Hospitalet de Llobregat" }));
+    expect(res.status).toBe(201);
+  });
+
+  test('los mensajes de validación son legibles y en castellano', async () => {
+    const res = await request(app).post(BASE).send({ ...datos({ nivel: 7.5555 }), nombre: undefined, ciudad: 'A'.repeat(31) });
+    const messages = Object.fromEntries(res.body.details.map((d) => [d.field, d.message]));
+
+    expect(messages).toEqual({
+      nivel: 'Debe estar entre 1 y 7',
+      nombre: 'Es obligatorio',
+      ciudad: 'Debe tener como máximo 30 caracteres',
+    });
+  });
+
+  test('un valor con un tipo imposible da un mensaje legible', async () => {
+    const res = await request(app).post(BASE).send(datos({ nivel: 'alto' }));
+    expect(res.body.details).toEqual([{ field: 'nivel', message: 'No tiene un formato válido' }]);
   });
 
   test.each([

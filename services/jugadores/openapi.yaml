@@ -234,12 +234,24 @@ components:
       description: '`nivel` y `ciudad` son obligatorios para un `jugador`; en un `admin_club` los datos de juego se ignoran'
       required: [nombre, email]
       properties:
-        nombre: { type: string, minLength: 2, maxLength: 80, example: Ana López }
-        email: { type: string, format: email, example: ana@example.com }
+        nombre:
+          type: string
+          minLength: 2
+          maxLength: 30
+          pattern: "^\\p{L}[\\p{L}\\p{M}'’. -]*$"
+          description: Letras, espacios, guiones, apóstrofos y puntos
+          example: Ana López
+        email: { type: string, format: email, maxLength: 254, example: ana@example.com }
         password: { type: string, format: password, minLength: 8 }
         nivel: { type: number, minimum: 1, maximum: 7, example: 3.5, description: Obligatorio para un `jugador` }
         posicion: { type: string, enum: [drive, reves, indiferente], default: indiferente }
-        ciudad: { type: string, maxLength: 80, example: Sevilla, description: Obligatoria para un `jugador` }
+        ciudad:
+          type: string
+          minLength: 2
+          maxLength: 30
+          pattern: "^\\p{L}[\\p{L}\\p{M}'’. -]*$"
+          description: Obligatoria para un `jugador`. Letras, espacios, guiones, apóstrofos y puntos
+          example: Sevilla
         disponibilidad:
           type: array
           default: []

@@ -9,10 +9,12 @@ class AppError extends Error {
   }
 }
 
+const fieldMessage = (e) => (e instanceof mongoose.Error.CastError ? 'No tiene un formato válido' : e.message);
+
 function toAppError(err) {
   if (err instanceof AppError) return err;
   if (err instanceof mongoose.Error.ValidationError) {
-    const details = Object.entries(err.errors).map(([field, e]) => ({ field, message: e.message }));
+    const details = Object.entries(err.errors).map(([field, e]) => ({ field, message: fieldMessage(e) }));
     return new AppError(400, 'VALIDATION_ERROR', 'Los datos no son válidos', details);
   }
   if (err instanceof mongoose.Error.CastError && err.kind === 'ObjectId') {
@@ -21,7 +23,7 @@ function toAppError(err) {
     ]);
   }
   if (err instanceof mongoose.Error.CastError) {
-    return new AppError(400, 'VALIDATION_ERROR', 'Los datos no son válidos', [{ field: err.path, message: err.message }]);
+    return new AppError(400, 'VALIDATION_ERROR', 'Los datos no son válidos', [{ field: err.path, message: fieldMessage(err) }]);
   }
   if (err.code === 11000 && err.keyPattern?.email) {
     return new AppError(409, 'EMAIL_ALREADY_EXISTS', 'Ya existe un jugador con ese email', [
