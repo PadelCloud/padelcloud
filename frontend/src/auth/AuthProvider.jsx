@@ -44,8 +44,7 @@ export function AuthProvider({ children }) {
     return () => clearTimeout(id);
   }, [user, logout]);
 
-  const login = useCallback(async (email, password) => {
-    const { token } = await api.post('/auth/login', { email, password }, { auth: false });
+  const startSession = useCallback((token) => {
     const claims = decodeToken(token);
     if (!claims) throw new Error('El servidor devolvió un token no válido');
     setToken(token);
@@ -54,6 +53,13 @@ export function AuthProvider({ children }) {
     return claims;
   }, []);
 
+  const login = useCallback(
+    async (email, password) => startSession((await api.post('/auth/login', { email, password }, { auth: false })).token),
+    [startSession],
+  );
+
+  const refresh = useCallback(async () => startSession((await api.post('/auth/refresh')).token), [startSession]);
+
   const value = useMemo(
     () => ({
       user,
@@ -61,9 +67,10 @@ export function AuthProvider({ children }) {
       isAdmin: user?.rol === 'admin_club',
       clubId: user?.clubId ?? null,
       login,
+      refresh,
       logout,
     }),
-    [user, expired, login, logout],
+    [user, expired, login, refresh, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
