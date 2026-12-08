@@ -77,10 +77,31 @@ describe('POST /api/v1/jugadores', () => {
     expect(res.body).toMatchObject({ elo: 1500, clubId: null });
   });
 
-  test('admite el registro de un admin_club, todavía sin club', async () => {
-    const res = await request(app).post(BASE).send(datos({ rol: 'admin_club' }));
+  test('registra un admin_club, todavía sin club, solo con nombre, email y contraseña', async () => {
+    const res = await request(app)
+      .post(BASE)
+      .send({ rol: 'admin_club', nombre: 'Gestor', email: 'gestor@example.com', password: 'secreta123' });
+
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ rol: 'admin_club', clubId: null });
+    expect(res.body).toEqual({
+      id: expect.any(String),
+      nombre: 'Gestor',
+      email: 'gestor@example.com',
+      rol: 'admin_club',
+      clubId: null,
+      creadoEn: expect.any(String),
+      actualizadoEn: expect.any(String),
+    });
+  });
+
+  test('ignora los datos de juego (nivel, ciudad, posición, disponibilidad) de un admin_club', async () => {
+    const disponibilidad = [{ dias: [1], apertura: '18:00', cierre: '20:00' }];
+    const res = await request(app)
+      .post(BASE)
+      .send(datos({ rol: 'admin_club', nivel: 99, posicion: 'drive', disponibilidad }));
+
+    expect(res.status).toBe(201);
+    for (const field of ['nivel', 'elo', 'ciudad', 'posicion', 'disponibilidad']) expect(res.body).not.toHaveProperty(field);
   });
 
   test('guarda la disponibilidad por franjas', async () => {
@@ -105,6 +126,7 @@ describe('POST /api/v1/jugadores', () => {
     ['email inválido', { email: 'ana@' }, 'email'],
     ['posición desconocida', { posicion: 'portero' }, 'posicion'],
     ['rol desconocido', { rol: 'superadmin' }, 'rol'],
+    ['rol con nombre de propiedad de Object', { rol: 'constructor' }, 'rol'],
     ['contraseña corta', { password: '1234567' }, 'password'],
     ['contraseña no textual', { password: 12345678 }, 'password'],
   ])('400 por %s', async (_caso, overrides, field) => {
@@ -165,6 +187,16 @@ describe('GET /api/v1/jugadores', () => {
     expect(res.status).toBe(200);
     expect(res.headers['x-total-count']).toBe('3');
     expect(res.body.map((j) => j.nombre)).toEqual(['Berta', 'Carla']);
+  });
+
+  test('no incluye a los admin_club', async () => {
+    const ana = await registrar({ nombre: 'Ana', email: 'ana@example.com' });
+    await registrar({ nombre: 'Gestor', email: 'gestor@example.com', rol: 'admin_club' });
+
+    const res = await request(app).get(BASE).set(ana.auth);
+
+    expect(res.headers['x-total-count']).toBe('1');
+    expect(res.body.map((j) => j.nombre)).toEqual(['Ana']);
   });
 
   test('solo muestra el email del propio jugador', async () => {
@@ -271,6 +303,18 @@ describe('PUT /api/v1/jugadores/{id}', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ elo: 1500, rol: 'jugador', clubId: null });
+  });
+
+  test('un admin_club solo edita nombre y email: no exige ni guarda datos de juego', async () => {
+    const gestor = await registrar({ rol: 'admin_club', email: 'gestor@example.com' });
+    const res = await request(app)
+      .put(`${BASE}/${gestor.id}`)
+      .set(gestor.auth)
+      .send({ nombre: 'Gestor Nuevo', email: 'gestor2@example.com', nivel: 4 });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ nombre: 'Gestor Nuevo', email: 'gestor2@example.com', rol: 'admin_club' });
+    expect(res.body).not.toHaveProperty('nivel');
   });
 
   test('cambia la contraseña si se envía', async () => {

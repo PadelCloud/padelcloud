@@ -2,14 +2,18 @@ const Jugador = require('../models/jugador');
 const { hashPassword } = require('./password');
 
 const MIN_PASSWORD = 8;
-const EDITABLE = ['nombre', 'email', 'nivel', 'posicion', 'ciudad', 'disponibilidad'];
-const CREATABLE = [...EDITABLE, 'rol'];
+const EDITABLE = {
+  jugador: ['nombre', 'email', 'nivel', 'posicion', 'ciudad', 'disponibilidad'],
+  admin_club: ['nombre', 'email'],
+};
 const CIUDAD_COLLATION = { locale: 'es', strength: 1 };
 
 const pick = (data, fields) =>
   Object.fromEntries(fields.filter((field) => data?.[field] !== undefined).map((field) => [field, data[field]]));
 
-const DEFAULTS = pick(new Jugador().toObject(), EDITABLE);
+const editableFor = (rol) => (Object.hasOwn(EDITABLE, rol) ? EDITABLE[rol] : EDITABLE.jugador);
+
+const DEFAULTS = pick(new Jugador().toObject(), EDITABLE.jugador);
 
 async function setPassword(jugador, password) {
   if (typeof password !== 'string' || password.length < MIN_PASSWORD) {
@@ -20,13 +24,13 @@ async function setPassword(jugador, password) {
 }
 
 async function create(data) {
-  const jugador = new Jugador(pick(data, CREATABLE));
+  const jugador = new Jugador(pick(data, [...editableFor(data?.rol), 'rol']));
   await setPassword(jugador, data?.password);
   return jugador.save();
 }
 
 async function list({ nivel, ciudad, limit, offset }) {
-  const filter = pick({ nivel, ciudad }, ['nivel', 'ciudad']);
+  const filter = { ...pick({ nivel, ciudad }, ['nivel', 'ciudad']), rol: 'jugador' };
   const [items, total] = await Promise.all([
     Jugador.find(filter).collation(CIUDAD_COLLATION).sort({ nombre: 1, _id: 1 }).skip(offset).limit(limit),
     Jugador.countDocuments(filter).collation(CIUDAD_COLLATION),
@@ -41,7 +45,7 @@ function findById(id) {
 async function update(id, data) {
   const jugador = await Jugador.findById(id);
   if (!jugador) return null;
-  for (const field of EDITABLE) jugador.set(field, data?.[field] ?? DEFAULTS[field]);
+  for (const field of editableFor(jugador.rol)) jugador.set(field, data?.[field] ?? DEFAULTS[field]);
   if (data?.password !== undefined) await setPassword(jugador, data.password);
   return jugador.save();
 }

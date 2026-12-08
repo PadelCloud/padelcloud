@@ -28,6 +28,14 @@ const franjaSchema = new mongoose.Schema(
   { _id: false }
 );
 
+function esJugador() {
+  return this.rol === 'jugador';
+}
+const soloJugador = (make) =>
+  function () {
+    return this.rol === 'jugador' ? make() : undefined;
+  };
+
 const jugadorSchema = new mongoose.Schema(
   {
     nombre: { type: String, required: true, trim: true, minlength: 2, maxlength: 80 },
@@ -40,11 +48,11 @@ const jugadorSchema = new mongoose.Schema(
       match: [EMAIL, 'No es un email válido'],
     },
     passwordHash: { type: String, select: false },
-    nivel: { type: Number, required: true, min: 1, max: 7 },
-    elo: { type: Number, default: 1500 },
-    posicion: { type: String, enum: ['drive', 'reves', 'indiferente'], default: 'indiferente' },
-    ciudad: { type: String, required: true, trim: true, maxlength: 80 },
-    disponibilidad: { type: [franjaSchema], default: [] },
+    nivel: { type: Number, required: esJugador, min: 1, max: 7 },
+    elo: { type: Number, default: soloJugador(() => 1500) },
+    posicion: { type: String, enum: ['drive', 'reves', 'indiferente'], default: soloJugador(() => 'indiferente') },
+    ciudad: { type: String, required: esJugador, trim: true, maxlength: 80 },
+    disponibilidad: { type: [franjaSchema], default: soloJugador(() => []) },
     rol: { type: String, enum: ['jugador', 'admin_club'], default: 'jugador' },
     clubId: { type: mongoose.Schema.Types.ObjectId, default: null },
   },

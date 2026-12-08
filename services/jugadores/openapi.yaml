@@ -58,7 +58,8 @@ paths:
       summary: Registra un jugador (público)
       description: |
         `id`, `elo`, `clubId` y las fechas los calcula el servidor y se ignoran si vienen en el cuerpo.
-        El `clubId` de un `admin_club` lo asigna el evento `club.creado`.
+        Un `admin_club` solo envía `nombre`, `email` y `password`: los datos de juego (`nivel`, `ciudad`,
+        `posicion`, `disponibilidad`) se ignoran. Su `clubId` lo asigna el evento `club.creado`.
       requestBody:
         required: true
         content:
@@ -83,7 +84,7 @@ paths:
       tags: [jugadores]
       operationId: listarJugadores
       summary: Lista jugadores
-      description: El `email` solo aparece en el jugador del token.
+      description: Solo cuentas con `rol` `jugador` (los `admin_club` no aparecen). El `email` solo aparece en el jugador del token.
       parameters:
         - name: nivel
           in: query
@@ -133,6 +134,7 @@ paths:
       description: |
         Se envían todos los campos editables; los opcionales que falten vuelven a su valor por defecto.
         `password` es opcional: si viene, se cambia. `rol`, `elo` y `clubId` no se pueden cambiar.
+        Un `admin_club` solo edita `nombre` y `email` (y `password`).
       requestBody:
         required: true
         content:
@@ -209,14 +211,15 @@ components:
 
     JugadorEdicion:
       type: object
-      required: [nombre, email, nivel, ciudad]
+      description: '`nivel` y `ciudad` son obligatorios para un `jugador`; en un `admin_club` los datos de juego se ignoran'
+      required: [nombre, email]
       properties:
         nombre: { type: string, minLength: 2, maxLength: 80, example: Ana López }
         email: { type: string, format: email, example: ana@example.com }
         password: { type: string, format: password, minLength: 8 }
-        nivel: { type: number, minimum: 1, maximum: 7, example: 3.5 }
+        nivel: { type: number, minimum: 1, maximum: 7, example: 3.5, description: Obligatorio para un `jugador` }
         posicion: { type: string, enum: [drive, reves, indiferente], default: indiferente }
-        ciudad: { type: string, maxLength: 80, example: Sevilla }
+        ciudad: { type: string, maxLength: 80, example: Sevilla, description: Obligatoria para un `jugador` }
         disponibilidad:
           type: array
           default: []
@@ -232,6 +235,7 @@ components:
 
     Jugador:
       type: object
+      description: Un `admin_club` no tiene `nivel`, `elo`, `posicion`, `ciudad` ni `disponibilidad`
       properties:
         id: { type: string, example: 6751a0c2e4b0a1b2c3d4e600 }
         nombre: { type: string, example: Ana López }
