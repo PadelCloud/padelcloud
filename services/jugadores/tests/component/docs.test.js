@@ -3,6 +3,7 @@ const app = require('../../src/app');
 
 const IMPLEMENTED = [
   ['post', '/api/v1/auth/login'],
+  ['post', '/api/v1/auth/refresh'],
   ['post', '/api/v1/jugadores'],
   ['get', '/api/v1/jugadores'],
   ['get', '/api/v1/jugadores/{id}'],

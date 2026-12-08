@@ -111,6 +111,49 @@ describe('POST /api/v1/auth/login', () => {
   });
 });
 
+describe('POST /api/v1/auth/refresh', () => {
+  const REFRESH = '/api/v1/auth/refresh';
+  const tokenDe = async (email = 'ana@example.com') => (await login({ email, password: 'secreta123' })).body.token;
+
+  test('200 con un token nuevo que recoge el nombre cambiado después del login', async () => {
+    const ana = await registrar();
+    const token = await tokenDe();
+    await Jugador.updateOne({ _id: ana.id }, { nombre: 'Ana María' });
+
+    const res = await request(app).post(REFRESH).set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(verifyToken(res.body.token)).toMatchObject({ sub: ana.id, nombre: 'Ana María', rol: 'jugador' });
+  });
+
+  test('recoge el clubId asignado a un admin_club después del login', async () => {
+    const gestor = await registrar({ rol: 'admin_club' });
+    const token = await tokenDe();
+    await Jugador.updateOne({ _id: gestor.id }, { clubId: CLUB_ID });
+
+    const res = await request(app).post(REFRESH).set('Authorization', `Bearer ${token}`);
+
+    expect(verifyToken(res.body.token)).toMatchObject({ rol: 'admin_club', clubId: CLUB_ID });
+  });
+
+  test('401 sin token', async () => {
+    const res = await request(app).post(REFRESH);
+    expect(res.status).toBe(401);
+    expect(res.body.error).toBe('UNAUTHORIZED');
+  });
+
+  test('401 si la cuenta ya no existe', async () => {
+    await registrar();
+    const token = await tokenDe();
+    await Jugador.deleteMany({});
+
+    const res = await request(app).post(REFRESH).set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(401);
+    expect(res.body).toMatchObject({ error: 'UNAUTHORIZED', message: 'La cuenta ya no existe' });
+  });
+});
+
 describe('Límite de intentos de login', () => {
   test('429 al sexto intento fallido en un minuto desde la misma IP', async () => {
     await registrar();
