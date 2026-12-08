@@ -6,6 +6,14 @@
 .dias .chip { cursor: pointer; min-width: 34px; justify-content: center; }
 .dias .chip[aria-pressed='true'] { background: var(--court); color: #fff; border-color: transparent; }
 
+.page-head .filtro-nivel { width: auto; }
+
+.pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.pager > span { margin-right: auto; }
+
+.jugador-ficha { display: flex; gap: 22px; align-items: flex-start; max-width: 620px; }
+.jugador-ficha .kv { flex: 1; }
+
 @media (max-width: 860px) {
   .perfil-grid { grid-template-columns: minmax(0, 1fr); }
 }
