@@ -6,19 +6,14 @@ import CourtArt from '../../../components/CourtArt.jsx';
 import Button from '../../../components/Button.jsx';
 import Field from '../../../components/Field.jsx';
 import Segmented from '../../../components/Segmented.jsx';
-import ErrorNotice from '../../../components/ErrorNotice.jsx';
 import { homeFor, useAuth } from '../../../auth/AuthProvider.jsx';
 import { jugadoresApi } from '../api.js';
+import DatosJuego from '../components/DatosJuego.jsx';
+import FormError from '../components/FormError.jsx';
 
 const ROLES = [
   { value: 'jugador', label: 'Juego al pádel' },
   { value: 'admin_club', label: 'Gestiono un club' },
-];
-
-const POSICIONES = [
-  { value: 'indiferente', label: 'Me da igual' },
-  { value: 'drive', label: 'Drive' },
-  { value: 'reves', label: 'Revés' },
 ];
 
 export default function RegistroPage() {
@@ -69,33 +64,18 @@ export default function RegistroPage() {
       <div className="login-form-wrap">
         <form className="login-form" onSubmit={submit} noValidate>
           <h2 className="h2">Crea tu cuenta</h2>
-          <ErrorNotice error={error} />
+          <FormError error={error} />
           <Segmented label="Tipo de cuenta" options={ROLES} value={form.rol} onChange={set('rol')} block />
           <Field label="Nombre" error={fieldError('nombre')}>
-            {(p) => <input {...p} className="input" value={form.nombre} onChange={set('nombre')} autoComplete="name" required minLength={2} maxLength={80} />}
+            {(p) => <input {...p} className="input" value={form.nombre} onChange={set('nombre')} autoComplete="name" required minLength={2} maxLength={30} />}
           </Field>
           <Field label="Email" error={fieldError('email')}>
-            {(p) => <input {...p} className="input" type="email" value={form.email} onChange={set('email')} placeholder="tu@email.com" autoComplete="email" required />}
+            {(p) => <input {...p} className="input" type="email" value={form.email} onChange={set('email')} placeholder="tu@email.com" autoComplete="email" required maxLength={254} />}
           </Field>
           <Field label="Contraseña" error={fieldError('password')} help="Al menos 8 caracteres.">
             {(p) => <input {...p} className="input" type="password" value={form.password} onChange={set('password')} autoComplete="new-password" required minLength={8} />}
           </Field>
-          {esJugador && (
-            <>
-              <div className="field-grid">
-                <Field label="Nivel" error={fieldError('nivel')} help="De 1 (empiezas) a 7.">
-                  {(p) => <input {...p} className="input" type="number" min={1} max={7} step={0.5} value={form.nivel} onChange={set('nivel')} required />}
-                </Field>
-                <Field label="Ciudad" error={fieldError('ciudad')}>
-                  {(p) => <input {...p} className="input" value={form.ciudad} onChange={set('ciudad')} placeholder="Sevilla" autoComplete="address-level2" required maxLength={80} />}
-                </Field>
-              </div>
-              <div className="field">
-                <label>Posición</label>
-                <Segmented label="Posición" options={POSICIONES} value={form.posicion} onChange={set('posicion')} block />
-              </div>
-            </>
-          )}
+          {esJugador && <DatosJuego form={form} set={set} fieldError={fieldError} />}
 
           <Button type="submit" variant="court" block loading={saving} icon={UserPlus} disabled={!ready}>
             Crear cuenta
