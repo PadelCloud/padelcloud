@@ -17,6 +17,7 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p1--jugadores). Resume aquí lo qu
 | 2026-12-07 | CommonJS + Express 5 + Jest 30 | ESM | Jest con ESM necesita flags experimentales |
 | 2026-12-07 | Contraseñas con **scrypt** de `node:crypto` (sal aleatoria de 16 bytes, guardado como `scrypt$<sal>$<hash>`; comparación con `timingSafeEqual`). Mínimo 8 caracteres | bcrypt / bcryptjs | Sin dependencias nativas que compilar en la imagen alpine; scrypt es uno de los algoritmos que recomienda OWASP |
 | 2026-12-07 | En el registro (`POST /jugadores`, público) se elige `rol`: `jugador` (por defecto) o `admin_club`. El `clubId` **nunca** viene del cuerpo: lo asigna el evento `club.creado` | Solo registrar jugadores | El administrador se registra antes de dar de alta su club (flujo «Alta de club» de comunicacion.md) |
+| 2026-12-08 | Un `admin_club` **no tiene datos de juego**: se registra y edita solo con `nombre`, `email` y `password`; `nivel`, `ciudad`, `posicion`, `disponibilidad` y `elo` no se guardan (se ignoran si vienen). `GET /jugadores` solo lista cuentas `jugador` | Pedir a todos los mismos datos | Quien gestiona un club no tiene por qué jugar: un nivel inventado ensuciaría la búsqueda de jugadores y, con los eventos `jugador.*`, la `JugadorMV` de Partidos. Quien gestione y juegue usa dos cuentas (el rol es único por cuenta y el JWT no cambia). **Avisar a P4** (consume `jugador.*` y la lista) |
 | 2026-12-07 | `elo`, `rol`, `clubId`, `id` y fechas se ignoran si vienen en el cuerpo (en `PUT` tampoco se puede cambiar el `rol`) | Rechazarlos con 400 | comunicacion.md §2: los campos que calcula el servidor se ignoran. Cambiar de rol con un `PUT` sería una escalada de privilegios |
 | 2026-12-07 | `PUT` reemplaza los campos editables (`nombre`, `email`, `nivel`, `posicion`, `ciudad`, `disponibilidad`): los opcionales que no se envían vuelven a su valor por defecto. `password` es opcional en el `PUT`: si viene, se cambia | Actualización parcial | Semántica REST estricta (CLAUDE.md §9). No hay que reenviar la contraseña en cada edición del perfil |
 | 2026-12-07 | Solo el propio jugador edita o borra su perfil (`403 FORBIDDEN`). Orden de comprobación: token (401) → formato del id (400) → propietario (403) → existencia (404) | 404 antes que 403 | No se consulta la BD para peticiones sobre perfiles ajenos |
@@ -55,8 +56,11 @@ Estado actual (diciembre 2026):
 - `POST /api/v1/auth/login` ([lógica](../../services/jugadores/src/services/auth.js)): JWT RS256 de 2 h con `sub`, `rol`, `nombre` y el `clubId` de un `admin_club`. Límite de intentos fallidos en [loginThrottle.js](../../services/jugadores/src/middlewares/loginThrottle.js) (avanzada i).
 - Documentación OpenAPI en [openapi.yaml](../../services/jugadores/openapi.yaml), servida en `/api/v1/docs` y, a través del gateway, en `/api/v1/docs/jugadores/`.
 - Tests de componente en [tests/component/](../../services/jugadores/tests/component/): CRUD, login y límite de intentos, documentación, JWT y endpoints técnicos.
-- **Pendiente:** publicar `jugador.*` al crear, editar y borrar (cuando P3 tenga RabbitMQ en el compose).
+- Registro en el frontend ([features/jugadores/](../../frontend/src/features/jugadores/)): `/registro` crea la cuenta (jugador o gestor de club, este sin datos de juego) e inicia sesión.
+- **Pendiente:** publicar `jugador.*` al crear, editar y borrar cuentas `jugador` (cuando P3 tenga RabbitMQ en el compose).
 
 ## 4. Cambios en contratos compartidos
 
 Cambios que afectan a otras parejas (API, eventos, pricing): qué cambia, con quién se acordó y cuándo. Recuerda actualizar también CLAUDE.md.
+
+**2026-12-08 · Cuentas `admin_club` sin datos de juego** (afecta a P4): `GET /api/v1/jugadores` solo devuelve cuentas `jugador`, y un `admin_club` no tiene `nivel`, `elo`, `posicion`, `ciudad` ni `disponibilidad`. Los eventos `jugador.*` se publicarán solo para cuentas `jugador`. Pendiente de avisar a P4.
