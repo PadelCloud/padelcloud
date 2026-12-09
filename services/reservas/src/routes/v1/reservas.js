@@ -1,11 +1,15 @@
-// Rutas de /api/v1/reservas: solo el mapa URL + verbo → controlador, sin lógica.
+// Rutas de /api/v1/reservas: URL + verbo → validación, permisos y controlador, sin lógica.
+// Todas exigen token: el middleware de autenticación se aplica en app.js.
 const { Router } = require('express');
 const controller = require('../../controllers/reservas');
+const { validar, cargarReserva, autorizar } = require('../../middlewares/autorizacion');
+const { puede } = require('../../policies/reservas');
+const { reglas } = require('../../validators/reservas');
 
 const router = Router();
+const RESERVA = { message: 'La reserva no es válida' };
 
-// EJEMPLO del patrón, borrar al implementar la primera ruta real.
-// GET /api/v1/reservas/ejemplo?nombre=Ana → 200 { "mensaje": "Hola, Ana" }
-router.get('/ejemplo', controller.ejemplo);
+router.post('/', validar(reglas.crear, RESERVA), autorizar(puede.crear), controller.crear);
+router.delete('/:id', cargarReserva, autorizar(puede.eliminar), controller.eliminar);
 
 module.exports = router;
