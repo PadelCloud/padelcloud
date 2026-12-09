@@ -2,10 +2,31 @@
 // req.reserva), llama al servicio y elige el código y la respuesta. Sin lógica de negocio.
 const reservasService = require('../services/reservas');
 
+// GET /api/v1/reservas → 200 [reservas] + X-Total-Count
+async function listar(req, res) {
+  const { items, total } = await reservasService.listar(req.datos, req.user);
+  res.set('X-Total-Count', String(total)).json(items);
+}
+
+// GET /api/v1/reservas/ocupacion → 200 [{ pistaId, inicio, fin, tuya }]
+async function ocupacion(req, res) {
+  res.json(await reservasService.ocupacion(req.datos, req.user));
+}
+
+// GET /api/v1/reservas/:id → 200
+function obtener(req, res) {
+  res.json(req.reserva);
+}
+
 // POST /api/v1/reservas → 201 + Location
 async function crear(req, res) {
   const reserva = await reservasService.crear(req.datos, req.user);
   res.status(201).location(`${req.baseUrl}/${reserva.id}`).json(reserva);
+}
+
+// PUT /api/v1/reservas/:id → 200 (cancelar = estado "cancelada")
+async function actualizar(req, res) {
+  res.json(await reservasService.actualizar(req.reserva, req.datos));
 }
 
 // DELETE /api/v1/reservas/:id → 204
@@ -14,4 +35,4 @@ async function eliminar(req, res) {
   res.status(204).end();
 }
 
-module.exports = { crear, eliminar };
+module.exports = { listar, ocupacion, obtener, crear, actualizar, eliminar };

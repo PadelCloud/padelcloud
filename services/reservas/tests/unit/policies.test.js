@@ -12,6 +12,8 @@ const permite = (regla, user, ctx = { reserva }) => regla.permite(user, ctx);
 
 describe('Políticas de reservas', () => {
   it.each([
+    ['ver', [CREADOR, AÑADIDO, ADMIN], [OTRO, ADMIN_OTRO_CLUB]],
+    ['modificar', [CREADOR, ADMIN], [AÑADIDO, OTRO, ADMIN_OTRO_CLUB]],
     ['eliminar', [CREADOR, ADMIN], [AÑADIDO, OTRO, ADMIN_OTRO_CLUB]],
   ])('%s', (accion, si, no) => {
     si.forEach((user) => expect(permite(puede[accion], user)).toBe(true));

@@ -42,6 +42,10 @@ function cliente(app) {
   const url = (id = '') => `/api/v1/reservas${id && `/${id}`}`;
   return {
     crear: (body, token) => auth(request(app).post(url()).send(body), token),
+    listar: (query, token) => auth(request(app).get(url()).query(query || {}), token),
+    obtener: (id, token) => auth(request(app).get(url(id)), token),
+    ocupacion: (query, token) => auth(request(app).get(url('ocupacion')).query(query), token),
+    actualizar: (id, body, token) => auth(request(app).put(url(id)).send(body), token),
     eliminar: (id, token) => auth(request(app).delete(url(id)), token),
   };
 }
