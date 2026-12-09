@@ -1,21 +1,8 @@
-// Lee y valida las variables de entorno al arrancar. Si falta una obligatoria,
-// el servicio no arranca: mejor fallar aquí que en mitad de una petición.
+// Configuración del servicio, leída UNA vez de las variables de entorno (y del .env en
+// local) al cargar este módulo. Si falta una obligatoria, el servicio no arranca: mejor
+// fallar aquí que en mitad de una petición. Cada componente importa lo que necesita:
+//   const config = require('../config');   config.jwtPublicKey
 require('dotenv').config({ quiet: true });
+const { loadConfig } = require('./load');
 
-const REQUIRED = ['MONGO_URL'];
-
-function loadConfig(env = process.env) {
-  const missing = REQUIRED.filter((name) => !env[name]);
-  if (missing.length > 0) {
-    throw new Error(`Faltan variables de entorno: ${missing.join(', ')}`);
-  }
-
-  return Object.freeze({
-    serviceName: 'reservas',
-    env: env.NODE_ENV || 'development',
-    port: Number(env.PORT) || 3000,
-    mongoUrl: env.MONGO_URL,
-  });
-}
-
-module.exports = { loadConfig };
+module.exports = loadConfig(process.env);

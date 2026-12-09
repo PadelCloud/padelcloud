@@ -20,7 +20,9 @@ services:
     build:
       context: ../..                           # la raíz del repo, como en Kubero
       dockerfile: services/reservas/Dockerfile
+    # Como en el compose global: las variables del .env.example y, si existe, tu .env encima.
     env_file:
+      - .env.example
       - path: .env
         required: false
     environment:

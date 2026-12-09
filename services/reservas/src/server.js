@@ -1,11 +1,9 @@
 // Punto de entrada: conecta las dependencias, arranca el servidor y lo apaga con orden.
 const mongoose = require('mongoose');
-const { loadConfig } = require('./config');
+const config = require('./config');
 const { createApp } = require('./app');
 
 async function start() {
-  const config = loadConfig();
-
   await mongoose.connect(config.mongoUrl);
   console.log('Conectado a MongoDB');
 

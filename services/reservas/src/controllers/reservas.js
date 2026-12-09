@@ -3,8 +3,9 @@
 const reservasService = require('../services/reservas');
 
 // EJEMPLO del patrón, borrar al implementar la primera función real.
+// req.user lo rellena el middleware de autenticación con los datos del token.
 async function ejemplo(req, res) {
-  const resultado = await reservasService.ejemplo(req.query.nombre || 'mundo');
+  const resultado = await reservasService.ejemplo(req.query.nombre || req.user.nombre);
   res.status(200).json(resultado);
 }
 
