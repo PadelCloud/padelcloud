@@ -50,7 +50,7 @@ Leyenda de lo que cubre cada tarea:
 Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo primero.
 
 - [x] **T00** Unirse a un partido con subrecurso: `POST /partidos/{id}/jugadores` (201) y `DELETE /partidos/{id}/jugadores/{jugadorId}` (204), no `PUT` con la lista entera. Acordado con Jesús el 10 dic. · **B (semántica REST, evita el 4)** · Ambos
-- [ ] **T00b** Apuntar la decisión de T00 en `docs/partidos/README.md` §2; decidir el almacenamiento de la Lambda (Atlas, ya lo usamos, o DynamoDB) y los tramos de `categoria` por `nivel` en `docs/ranking/`. · **B** · Ambos
+- [x] **T00b** Decisiones apuntadas en `docs/partidos/README.md` §2 (subrecurso, 403 a `admin_club`, categoría de torneo) y `docs/ranking/README.md` §2 (Atlas con base `ranking` propia, tramos de `categoria`, ELO inicial 1500). · **B** · Ambos
 - [ ] **T01** Prometheus + Grafana en `infra/docker-compose.yml` (PR aparte), `infra/monitoring/prometheus.yml` con scraping de todos los `/metrics`. · **compromiso de equipo** · **Jesús**
 - [ ] **T02** Esqueleto de `services/partidos/`: Express, `routes/v1` → `controllers` → `services` → `models`, `/health`, middleware de errores con el formato de comunicacion.md §4, ESLint, Jest + Supertest + `mongodb-memory-server`, `npm test` en verde con 1 test. · **B, base de N5+ (calidad de código)** · **Juan**
 - [ ] **T03** `Dockerfile` (contexto raíz, `COPY services/partidos/…`) + `.github/workflows/partidos.yml` (lint, test, build de la imagen en cada push). · **B (Docker + CI)** · **Juan**
@@ -62,7 +62,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 - [ ] **T10** Modelo `Partido` con validación Mongoose (estados `abierto`, `completo`, `jugado`, `aplazado`, `cancelado`; 4 jugadores máx.; `reservaId`, `clubId`). · **B (persistencia + validación)**
 - [ ] **T11** `POST /partidos` (crea la reserva vía Reservas §7.1, 201 + `Location`), `GET` lista con paginación + `X-Total-Count`, `GET /{id}`, `DELETE` 204. · **B (GET/POST/DELETE + códigos)**
 - [ ] **T12** `PUT /partidos/{id}` reemplazo completo, incluido el resultado; **idempotente**: solo al **pasar** a `jugado` llama a Ranking y publica eventos. · **B (PUT) + riesgo del 4 si se hace mal**
-- [ ] **T13** Subrecurso de jugadores (según T00) con 409 si está completo y 403 si el nivel no encaja. · **B**
+- [ ] **T13** Subrecurso de jugadores (según T00) con 409 si está completo, 403 si el nivel no encaja y 403 si es un `admin_club`. · **B**
 - [ ] **T14** Matchmaking: `GET /partidos?abiertos=true&nivel=` restringido por la feature `matchmaking` del plan del club (SPACE, cliente propio en `src/clients/space.js`). · **App (pricing autoadaptable, N5)**
 - [ ] **T15** Tests de componente de partidos: ≥ 15 (crear OK/sin token/datos inválidos/Reservas 409, PUT idempotente, unirse completo, matchmaking sin plan → 403…). · **N9 (30 tests)**
 
@@ -125,3 +125,4 @@ Cada uno tiene **código propio en backend, frontend y tests** para que quede ev
 | 10 dic | Creado el plan | — |
 | 10 dic | Unirse a partido = subrecurso `POST`/`DELETE /partidos/{id}/jugadores` (T00) | Acordado Juan + Jesús |
 | 10 dic | Reparto de tareas aceptado | Acordado Juan + Jesús |
+| 10 dic | Ranking en Atlas (base `ranking` propia), tramos de `categoria`, ELO inicial 1500, 403 a `admin_club` al unirse (T00b) | `docs/partidos/README.md` y `docs/ranking/README.md` §2 · PR #9 |
