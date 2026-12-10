@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { ChevronLeft, MapPin } from 'lucide-react';
+import { CalendarX, ChevronLeft, MapPin } from 'lucide-react';
 import { turfFor } from '../../../components/CourtArt.jsx';
 import EmptyState from '../../../components/EmptyState.jsx';
 import ErrorNotice from '../../../components/ErrorNotice.jsx';
@@ -8,19 +8,25 @@ import PageHeader from '../../../components/PageHeader.jsx';
 import Skeleton from '../../../components/Skeleton.jsx';
 import { useToast } from '../../../components/Toaster.jsx';
 import { useAuth } from '../../../auth/AuthProvider.jsx';
+import NotFoundPage from '../../../pages/NotFoundPage.jsx';
 import useAsync from '../../../hooks/useAsync.js';
 import { planOf } from '../../../plan/plans.js';
 import { formatTime } from '../../../utils/format.js';
 import { clubesLectura, reservasApi } from '../api.js';
-import { dayBounds, diaLargo, DURACION_MIN, nextDays } from '../horario.js';
+import { dayBounds, diaLargo, DURACION_MIN, franjasReservables, nextDays } from '../horario.js';
 import BookingDrawer from '../components/BookingDrawer.jsx';
 import DayPicker from '../components/DayPicker.jsx';
-import SlotGrid, { Legend } from '../components/SlotGrid.jsx';
+import SlotGrid, { Legend, PistaResumen } from '../components/SlotGrid.jsx';
 
 const DIAS_VISIBLES = 15;
 
-/** La pista elegida en la ficha del club va primero */
-const ordenarPistas = (pistas, pistaId) => [...pistas].sort((a, b) => (b.id === pistaId) - (a.id === pistaId));
+/** La pista elegida en la ficha del club; undefined si no es de este club */
+const pistaElegida = (pistas, pistaId) => pistas.find((p) => p.id === pistaId);
+
+/** Primer día con horas libres dentro de la antelación (si no hay ninguno, hoy) */
+function primerDiaAbierto(days, horario, antelacion) {
+  return days.find((d) => d.i <= antelacion && franjasReservables(horario, d.date).length > 0)?.i ?? 0;
+}
 
 /** Reservar pista: se llega desde la ficha del club (/reservas/nueva?clubId=&pistaId=) */
 export default function NuevaReservaPage() {
@@ -31,26 +37,32 @@ export default function NuevaReservaPage() {
   const toast = useToast();
   const navigate = useNavigate();
   const days = useMemo(() => nextDays(DIAS_VISIBLES), []);
-  const [dia, setDia] = useState(0);
+  const [diaElegido, setDia] = useState(null);
   const [seleccion, setSeleccion] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
 
   const lugar = useAsync(async () => {
     const [club, pistas] = await Promise.all([clubesLectura.club(clubId), clubesLectura.pistas(clubId)]);
-    return { club, pistas: ordenarPistas(pistas, pistaId) };
+    return { club, pista: pistaElegida(pistas, pistaId) };
   }, [clubId, pistaId]);
+  const club = lugar.data?.club;
+  const antelacion = club ? planOf(club.plan).limits.antelacionDias : 0;
+  // Hasta que el usuario elige, se muestra el primer día que abre el club.
+  const dia = diaElegido ?? (club ? primerDiaAbierto(days, club.horario, antelacion) : 0);
   const ocupacion = useAsync(() => reservasApi.ocupacion({ clubId, ...dayBounds(days[dia].date) }), [clubId, dia]);
 
-  if (!clubId) {
+  if (!clubId || !pistaId) {
     return (
       <div className="card">
-        <EmptyState icon={MapPin} title="Elige primero un club" actions={<Link className="btn btn-court" to="/clubes"><span className="lbl">Ver clubes</span></Link>}>
-          Las reservas se hacen desde la ficha de cada club.
+        <EmptyState icon={MapPin} title="Elige primero una pista" actions={<Link className="btn btn-court" to="/clubes"><span className="lbl">Ver clubes</span></Link>}>
+          Las reservas se hacen desde la ficha de cada club, eligiendo la pista.
         </EmptyState>
       </div>
     );
   }
+  // Club o pista que no existen: la misma página 404 de la aplicación.
+  if (lugar.error?.status === 404) return <NotFoundPage />;
 
   const back = (
     <Link className="back" to={`/clubes/${clubId}`}>
@@ -60,9 +72,11 @@ export default function NuevaReservaPage() {
   if (lugar.loading && !lugar.data) return (<>{back}<Skeleton height={320} /></>);
   if (lugar.error) return (<>{back}<ErrorNotice error={lugar.error} onRetry={lugar.reload} /></>);
 
-  const { club, pistas } = lugar.data;
+  const { pista } = lugar.data;
+  if (!pista) return <NotFoundPage />;
   const turf = turfFor(club.id);
-  const antelacion = planOf(club.plan).limits.antelacionDias;
+  const franjas = franjasReservables(club.horario, days[dia].date);
+  const abre = (date) => franjasReservables(club.horario, date).length > 0;
 
   async function confirmar() {
     setSaving(true);
@@ -91,14 +105,17 @@ export default function NuevaReservaPage() {
       <PageHeader title="Reservar pista">{club.nombre} · {club.direccion}</PageHeader>
       <section className="card pad section">
         <div className="section-head" style={{ flexWrap: 'wrap' }}><h2 className="h2">Elige día y hora</h2><Legend /></div>
-        <DayPicker days={days} value={dia} antelacion={antelacion} onChange={setDia} />
+        <PistaResumen pista={pista} turf={turf} />
+        <DayPicker days={days} value={dia} antelacion={antelacion} abre={abre} onChange={setDia} />
         <p className="small muted" style={{ margin: '4px 0 18px' }}>
           Este club deja reservar con hasta {antelacion} días de antelación. Partidos de {DURACION_MIN} minutos.
         </p>
-        {ocupacion.error ? (
+        {franjas.length === 0 ? (
+          <EmptyState icon={CalendarX} title="No quedan horas para reservar este día">El club no abre o ya han pasado todas. Elige otro día.</EmptyState>
+        ) : ocupacion.error ? (
           <ErrorNotice error={ocupacion.error} onRetry={ocupacion.reload} />
         ) : (
-          <SlotGrid pistas={pistas} date={days[dia].date} ocupacion={ocupacion.data ?? []} turf={turf} onPick={elegir} />
+          <SlotGrid pista={pista} franjas={franjas} date={days[dia].date} ocupacion={ocupacion.data ?? []} onPick={elegir} />
         )}
       </section>
       <BookingDrawer

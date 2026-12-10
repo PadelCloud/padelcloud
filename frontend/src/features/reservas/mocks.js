@@ -3,7 +3,10 @@
 // Se guardan en localStorage para que sobrevivan a recargar la página.
 // Las pistas se piden al mock de Clubes por su API, igual que haría el frontend.
 import { mockFetch, MockError, requireUser } from '../../api/mock.js';
-import { overlaps, SLOTS, slotRange } from './horario.js';
+import { franjasDelDia, overlaps, slotRange } from './horario.js';
+
+// Horas de ejemplo para sembrar reservas y ocupación ficticia (un club que abre de 8 a 23).
+const HORAS = franjasDelDia([{ dias: [1, 2, 3, 4, 5, 6, 7], apertura: '08:00', cierre: '23:00' }], new Date());
 
 const KEY = 'padelcloud.mock.reservas';
 const GUADALQUIVIR = '6751a0c2e4b0a1b2c3d4e5f6';
@@ -41,7 +44,7 @@ async function sembrar(db, user) {
   const pistas = await pistasDe(GUADALQUIVIR);
   const dia = (n) => new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + n);
   const ejemplo = (n, slot, pista, estado, otros = 1) => {
-    const { inicio, fin } = slotRange(dia(n), SLOTS[slot]);
+    const { inicio, fin } = slotRange(dia(n), HORAS[slot]);
     const jugadores = [user.sub, ...OTROS.slice(0, otros)];
     return nueva({ clubId: GUADALQUIVIR, pistaId: pista.id, inicio: inicio.toISOString(), fin: fin.toISOString(), jugadorId: user.sub, jugadores, estado });
   };
@@ -92,7 +95,7 @@ export default [
         .map((r) => ({ pistaId: r.pistaId, inicio: r.inicio, fin: r.fin, tuya: r.jugadores.includes(user.sub) }));
       const dia = new Date(query.desde);
       const otras = (await pistasDe(query.clubId)).flatMap((p) =>
-        SLOTS.map((t) => slotRange(dia, t))
+        HORAS.map((t) => slotRange(dia, t))
           .filter(({ inicio }) => ocupadaPorOtros(p.id, inicio))
           .map(({ inicio, fin }) => ({ pistaId: p.id, inicio: inicio.toISOString(), fin: fin.toISOString(), tuya: false })),
       );

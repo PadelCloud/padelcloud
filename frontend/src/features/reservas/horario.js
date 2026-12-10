@@ -1,8 +1,34 @@
-// Franjas de reserva y fechas (las mismas del mockup: partidos de 90 minutos).
+// Franjas de reserva y fechas (partidos de 90 minutos, como en el mockup).
 // Las horas son locales (las del club); a la API se mandan en ISO UTC.
-export const SLOTS = ['09:00', '10:30', '12:00', '13:30', '15:00', '16:30', '18:00', '19:30', '21:00'];
 export const DURACION_MIN = 90;
 const MS_MIN = 60_000;
+
+const aMinutos = (hhmm) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+};
+const aHora = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+
+/** Día de la semana del horario de Clubes: 1 = lunes … 7 = domingo */
+const diaSemana = (date) => date.getDay() || 7;
+
+/**
+ * Franjas ("HH:MM") en las que se puede empezar un partido ese día, según el horario
+ * del club: [{ dias: [1..7], apertura: "HH:MM", cierre: "HH:MM" }] (docs/clubes).
+ * Cada partido tiene que acabar antes del cierre. Sin franjas ese día → [] (cerrado).
+ */
+export function franjasDelDia(horario = [], date) {
+  const dia = diaSemana(date);
+  return horario
+    .filter((f) => f.dias.includes(dia))
+    .flatMap((f) => {
+      const horas = [];
+      for (let t = aMinutos(f.apertura); t + DURACION_MIN <= aMinutos(f.cierre); t += DURACION_MIN) horas.push(t);
+      return horas;
+    })
+    .sort((a, b) => a - b)
+    .map(aHora);
+}
 
 const startOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
@@ -20,6 +46,10 @@ export function nextDays(n, now = new Date()) {
     };
   });
 }
+
+/** Franjas de ese día que aún no han empezado: las pasadas no se muestran */
+export const franjasReservables = (horario, date, now = new Date()) =>
+  franjasDelDia(horario, date).filter((hhmm) => slotRange(date, hhmm).inicio > now);
 
 /** Inicio y fin de la franja `hhmm` del día `date` */
 export function slotRange(date, hhmm) {
