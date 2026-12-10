@@ -1,0 +1,128 @@
+# PLAN · Partidos/Torneos + Ranking + Monitorización (P4)
+
+> Estado vivo del trabajo de P4 (Jesús Villalba @jesvii · Juan Ramírez @Juanramire). Las **reglas** están en `CLAUDE.md`; aquí solo **qué falta, quién lo hace y para qué cuenta**.
+> Fuente de requisitos: `Proyecto-2027.pdf`. Contratos: `docs/entregas/01-diseno/` (reparto.md, comunicacion.md, pricing.md).
+> Última actualización: 10 dic 2026 · Estado: sin código (solo `CLAUDE.md`).
+
+## Cómo se usa este fichero (para Claude y para nosotros)
+
+1. Al empezar una sesión: «sigue con el PLAN.md» → Claude elige la **primera tarea sin marcar del hito actual** asignada a quien pregunta, la propone y espera el OK antes de tocar código.
+2. Una tarea = una rama `partidos/feat/<desc>` o `ranking/feat/<desc>` = un PR a `dev`.
+3. Al terminar: marcar `[x]`, añadir el enlace del PR y apuntar en el **Registro** (abajo) cualquier decisión. Si una decisión cambia contratos, va también a `docs/partidos/README.md` §2.
+4. Si aparece trabajo nuevo, se añade como tarea con su ID, su requisito y su responsable; no se trabaja fuera del plan.
+
+Leyenda de lo que cubre cada tarea:
+- **B** = requisito del microservicio básico (necesario para cualquier nota > 4).
+- **A(x)** = característica avanzada de microservicio (letra de `reparto.md`). Para 9 hacen falta 5, para 10 hacen falta 6.
+- **App** = característica avanzada de aplicación. Para 9 hacen falta 3, para 10 hacen falta 4 (las cuenta todo el equipo).
+- **N5/N7/N9/N10** = nivel de nota que exige el requisito.
+
+## Cuenta de niveles (objetivo: 9 asegurado, 10 con margen)
+
+| Avanzadas de microservicio (P4) | Estado |
+|---|---|
+| (a) Frontend con rutas y navegación | ☐ |
+| (b) Vista materializada `JugadorMV` | ☐ |
+| (f) JWT RS256 | ☐ |
+| (g) Circuit breaker hacia Reservas y Ranking | ☐ |
+| (h) Ranking serverless (Lambda) | ☐ |
+| (i) Feature toggle de rendimiento | ☐ |
+| (j) Prometheus + panel de Grafana propio | ☐ |
+| **Total**: 7 previstas, hacen falta 6 para el 10 → **margen de 1** | 0/7 |
+
+| Avanzadas de aplicación donde P4 aporta | Estado |
+|---|---|
+| Deshacer transacciones distribuidas (saga de torneo) · **P4 responsable** | ☐ |
+| Límites de uso en el pricing (`torneosMes`) | ☐ |
+| Cola de mensajes (publicar `partido.jugado`, `elo.actualizado`; consumir `jugador.*`, `reserva.cancelada`) | ☐ |
+| Tests de integración en CI (escenarios de nuestros flujos para `integration.yml` de P1) | ☐ |
+
+| Otros requisitos de nivel | Nivel | Estado |
+|---|---|---|
+| ≥ 30 pruebas de componente, positivas y negativas | N9 | 0/30 |
+| OpenAPI (Swagger) de `/partidos`, `/torneos`, `/ranking` | N7 | ☐ |
+| Análisis de la suscripción óptima de AWS Lambda | N9 | ☐ |
+
+---
+
+## Hito 0 · Arranque y deuda · hasta el viernes 12 dic
+
+Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo primero.
+
+- [x] **T00** Unirse a un partido con subrecurso: `POST /partidos/{id}/jugadores` (201) y `DELETE /partidos/{id}/jugadores/{jugadorId}` (204), no `PUT` con la lista entera. Acordado con Jesús el 10 dic. · **B (semántica REST, evita el 4)** · Ambos
+- [x] **T00b** Decisiones apuntadas en `docs/partidos/README.md` §2 (subrecurso, 403 a `admin_club`, categoría de torneo) y `docs/ranking/README.md` §2 (Atlas con base `ranking` propia, tramos de `categoria`, ELO inicial 1500). · **B** · Ambos
+- [ ] **T01** Prometheus + Grafana en `infra/docker-compose.yml` (PR aparte), `infra/monitoring/prometheus.yml` con scraping de todos los `/metrics`. · **compromiso de equipo** · **Jesús**
+- [ ] **T02** Esqueleto de `services/partidos/`: Express, `routes/v1` → `controllers` → `services` → `models`, `/health`, middleware de errores con el formato de comunicacion.md §4, ESLint, Jest + Supertest + `mongodb-memory-server`, `npm test` en verde con 1 test. · **B, base de N5+ (calidad de código)** · **Juan**
+- [ ] **T03** `Dockerfile` (contexto raíz, `COPY services/partidos/…`) + `.github/workflows/partidos.yml` (lint, test, build de la imagen en cada push). · **B (Docker + CI)** · **Juan**
+- [ ] **T04** Middleware JWT RS256 con `JWT_PUBLIC_KEY` y roles `jugador`/`admin_club`, con tokens de prueba del script de P1. · **B (autenticación) + A(f)** · **Jesús**
+
+## Hito 1 · API al 100 % e integración · hasta el martes 16 dic
+
+### Partidos (Juan)
+- [ ] **T10** Modelo `Partido` con validación Mongoose (estados `abierto`, `completo`, `jugado`, `aplazado`, `cancelado`; 4 jugadores máx.; `reservaId`, `clubId`). · **B (persistencia + validación)**
+- [ ] **T11** `POST /partidos` (crea la reserva vía Reservas §7.1, 201 + `Location`), `GET` lista con paginación + `X-Total-Count`, `GET /{id}`, `DELETE` 204. · **B (GET/POST/DELETE + códigos)**
+- [ ] **T12** `PUT /partidos/{id}` reemplazo completo, incluido el resultado; **idempotente**: solo al **pasar** a `jugado` llama a Ranking y publica eventos. · **B (PUT) + riesgo del 4 si se hace mal**
+- [ ] **T13** Subrecurso de jugadores (según T00) con 409 si está completo, 403 si el nivel no encaja y 403 si es un `admin_club`. · **B**
+- [ ] **T14** Matchmaking: `GET /partidos?abiertos=true&nivel=` restringido por la feature `matchmaking` del plan del club (SPACE, cliente propio en `src/clients/space.js`). · **App (pricing autoadaptable, N5)**
+- [ ] **T15** Tests de componente de partidos: ≥ 15 (crear OK/sin token/datos inválidos/Reservas 409, PUT idempotente, unirse completo, matchmaking sin plan → 403…). · **N9 (30 tests)**
+
+### Torneos + saga (Jesús)
+- [ ] **T20** Modelo `Torneo` (estados `pendiente`, `confirmado`, `rechazado`) y CRUD `/torneos` para `admin_club`. · **B**
+- [ ] **T21** `services/torneoSaga.js`: comprueba `torneos`/`torneosMes` en SPACE → reserva cada partido → si falla una, `DELETE` de las creadas (404 cuenta como compensada) → `rechazado`; si todo va bien, `confirmado` + registra consumo de `torneosMes`. · **App (deshacer transacciones) + App (límites de uso)**
+- [ ] **T22** Clientes `src/clients/reservas.js` y `ranking.js` con `opossum` + timeout; Reservas caído → 503. · **A(g)**
+- [ ] **T23** Tests de la saga: todo OK → `confirmado`; falla una → compensación + `rechazado`; Reservas caído → 503; límite `torneosMes` agotado → 403. + CRUD torneos. ≥ 15. · **N9 (30 tests)**
+
+### Ranking Lambda (Juan)
+- [ ] **T30** `services/ranking/`: handler `POST /elo` (idempotente por `partidoId`, actualiza `jugadores` y `participaciones`) protegido con `x-api-key`. · **A(h)**
+- [ ] **T31** `GET /ranking` general y `?club=` (403 `FEATURE_NOT_IN_PLAN` sin `rankingClub`), paginación + `X-Total-Count`. · **A(h) + App (pricing)**
+- [ ] **T32** Tests unitarios de la Lambda (ELO, idempotencia, filtros) y despliegue en AWS (Function URL) con `ranking.yml`. · **A(h), CI**
+
+### Eventos (Jesús)
+- [ ] **T40** Publicador en `src/events/`: `partido.jugado` y `elo.actualizado` (los espera P1 el 16 dic). · **App (cola de mensajes)**
+- [ ] **T41** Consumidor `jugador.*` → `JugadorMV`; consumidor `reserva.cancelada` → partido `aplazado`. Tests con el canal mockeado. · **A(b) + App (cola de mensajes)**
+
+### Integración
+- [ ] **T45** Escenarios de integración de nuestros flujos (crear partido → reserva; resultado → ELO; torneo con compensación) para `integration.yml` de P1. · **App (tests de integración)** · Ambos
+
+## Hito 2 · Avanzadas, frontend y despliegue · 17 dic → 8 ene
+
+- [ ] **T50** `/metrics` con `prom-client`: latencia HTTP, sagas confirmadas/rechazadas, estado de los circuit breakers, llamadas a la Lambda. · **A(j)** · **Jesús**
+- [ ] **T51** Panel propio de Grafana de Partidos + panel general de la aplicación (`infra/monitoring/`). · **A(j) + compromiso de equipo** · **Jesús**
+- [ ] **T52** Feature toggle **de rendimiento**: si la Lambda supera un umbral de latencia o el breaker está abierto, se apaga el matchmaking y el ELO queda pendiente de recalcular (reintento posterior, sin doble cálculo). Configurable por variable de entorno. · **A(i)** · **Juan**
+- [ ] **T53** Frontend `frontend/src/features/partidos/` con rutas: partidos abiertos, detalle y unirse, registrar resultado. · **B (frontend) + A(a)** · **Juan**
+- [ ] **T54** Frontend: torneos (crear y ver estado) y ranking (general y de club), ocultando lo que el plan no incluye. · **B + A(a) + App (pricing)** · **Jesús**
+- [ ] **T55** Tests out-of-process contra el contenedor (`tests/outofprocess/`) en el CI. · **B (in- y out-of-process)** · Ambos
+- [ ] **T56** Completar hasta ≥ 30 tests de componente (contar en `ENTREGA.md`). · **N9** · Ambos
+- [ ] **T57** OpenAPI (`swagger-ui-express` en `/api/v1/docs`) de partidos y torneos; spec del ranking. · **N7 + B (documentación API)** · **Juan**
+- [ ] **T58** Despliegue en Kubero con variables configuradas en la app (nunca en el repo) y comprobación de la URL pública vía gateway. · **B (desplegado en la nube)** · **Jesús**
+
+## Hito 3 · Entrega final · hasta el martes 13 ene
+
+- [ ] **T60** `docs/partidos/ENTREGA.md`: nivel (10), descripción, descomposición, customer agreement (enlace), API, **justificación de cada requisito con enlaces al código**, horas, uso de la IA. · **N5 (sin esto se penaliza)** · Ambos
+- [ ] **T61** `docs/partidos/APIS-EXTERNAS.md`: ficha técnica de AWS Lambda + análisis de la suscripción óptima (capa gratuita vs. estimación de peticiones/mes). · **N5 + N9** · **Juan**
+- [ ] **T62** Horas por persona exportadas de Clockify/Toggl. · **N5** · Ambos (registrar desde hoy)
+- [ ] **T63** Nuestra parte del vídeo de demostración y de la presentación de 30 min (diseño de Partidos/Ranking, saga, métricas). · **N5** · Ambos
+- [ ] **T64** Repaso final: semántica REST de cada endpoint, `npm test`, `npm run lint`, `docker build`, tablas de este plan en verde. · **evita el 4** · Ambos
+
+## Dependencias de otras parejas
+
+| Qué | De quién | Cuándo | Mientras tanto |
+|---|---|---|---|
+| Claves RS256 de desarrollo y script de tokens | P1 | 4 dic (comprobar si está en `dev`) | Generar un par local para tests |
+| Nombres de features en `infra/pricing/` y mock de SPACE | P2 | 4 dic (la carpeta sigue vacía en `main`) | Mock propio con los nombres de pricing.md |
+| RabbitMQ en el compose | P3 | 4 dic (rama `infra/feat/rabbitmq`) | Canal mockeado en tests |
+| `POST`/`DELETE /reservas` | P3 | 9 dic (rama `reservas/feat/entorno-base`) | Mock del cliente de Reservas |
+| Gateway enrutando `/api/v1/partidos`, `/torneos`, `/ranking` | P1 | 9 dic | Llamar al servicio directamente |
+
+## Reparto: criterio
+
+Cada uno tiene **código propio en backend, frontend y tests** para que quede evidencia individual (el PDF penaliza a quien no la tenga). Juan: Partidos, Lambda de Ranking, toggle, OpenAPI. Jesús: Torneos y saga, clientes con circuit breaker, eventos, JWT, monitorización, despliegue. Los PR se revisan entre los dos. **Aceptado por los dos el 10 dic.**
+
+## Registro
+
+| Fecha | Qué | PR / decisión |
+|---|---|---|
+| 10 dic | Creado el plan | — |
+| 10 dic | Unirse a partido = subrecurso `POST`/`DELETE /partidos/{id}/jugadores` (T00) | Acordado Juan + Jesús |
+| 10 dic | Reparto de tareas aceptado | Acordado Juan + Jesús |
+| 10 dic | Ranking en Atlas (base `ranking` propia), tramos de `categoria`, ELO inicial 1500, 403 a `admin_club` al unirse (T00b) | `docs/partidos/README.md` y `docs/ranking/README.md` §2 · PR #9 |
