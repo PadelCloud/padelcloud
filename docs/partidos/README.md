@@ -22,7 +22,7 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p4--partidostorneos--ranking). Res
 
 | Estado | Qué significa | Se llega desde | Quién lo pone |
 |---|---|---|---|
-| `abierto` | Faltan jugadores | — (al crearlo) | Partidos |
+| `abierto` | Faltan jugadores | Al crearlo · `completo`, si alguien se sale (`DELETE /partidos/{id}/jugadores/{jugadorId}`) | Partidos |
 | `completo` | Ya hay 4 jugadores | `abierto` | Partidos, al unirse el cuarto |
 | `jugado` | Ya tiene resultado. **Final** | Solo `completo` | Organizador o admin del club, con `PUT` |
 | `aplazado` | Se cayó la reserva por algo externo (lluvia, pista eliminada) | `abierto`, `completo` | El evento `reserva.cancelada` |
@@ -34,13 +34,13 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p4--partidostorneos--ranking). Res
 
 **Al cancelar:**
 1. **Primero se cancela la reserva** en Reservas, con circuit breaker. `PUT /reservas/{id}` reemplaza la reserva entera, así que se envía su representación completa con `estado: cancelada`, no solo `{ estado }`.
-2. Si Reservas responde 2xx o 404 (la reserva ya no existe), el partido pasa a `cancelado`.
+2. Si Reservas responde 2xx, 404 (la reserva ya no existe) o 409 (la reserva ya estaba cancelada, por ejemplo por lluvia y el evento aún no ha llegado), el partido pasa a `cancelado`.
 3. Si Reservas falla (5xx, timeout o circuit breaker abierto) → **503 `SERVICE_UNAVAILABLE`** y el partido **no cambia**. Así nunca queda un partido `cancelado` con la pista ocupada.
 4. Un partido `aplazado` se cancela sin llamar a Reservas, porque su reserva ya está cancelada.
 
 **Otros casos:**
 - Si llega `reserva.cancelada` de un partido ya `cancelado`, se ignora: no pasa a `aplazado`.
-- `DELETE /partidos/{id}` **borra** el partido (no es cancelar) y también borra su reserva con `DELETE /reservas/{id}`, como la compensación de la saga (404 cuenta como hecho). Así la pista no se queda ocupada.
+- `DELETE /partidos/{id}` **borra** el partido (no es cancelar). Solo el organizador o el admin del club; el resto → 403. Primero borra su reserva con `DELETE /reservas/{id}`, como la compensación de la saga (404 cuenta como hecho), y así la pista no se queda ocupada. Si Reservas falla → 503 y el partido **no** se borra.
 - **Pendiente (T12):** cómo se reprograma un partido `aplazado`.
 
 ## 3. Desarrollo final
