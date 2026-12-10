@@ -59,7 +59,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 ## Hito 1 · API al 100 % e integración · hasta el martes 16 dic
 
 ### Partidos (Juan)
-- [ ] **T10** Modelo `Partido` con validación Mongoose (estados `abierto`, `completo`, `jugado`, `aplazado`, `cancelado`; 4 jugadores máx.; `reservaId`, `clubId`). · **B (persistencia + validación)**
+- [ ] **T10** Modelo `Partido` con validación Mongoose (estados `abierto`, `completo`, `jugado`, `aplazado`, `cancelado`; 4 jugadores máx.; `reservaId`, `clubId`). Transiciones según `docs/partidos/README.md` §2: `jugado` y `cancelado` son finales. · **B (persistencia + validación)**
 - [ ] **T11** `POST /partidos` (crea la reserva vía Reservas §7.1, 201 + `Location`), `GET` lista con paginación + `X-Total-Count`, `GET /{id}`, `DELETE` 204. · **B (GET/POST/DELETE + códigos)**
 - [ ] **T12** `PUT /partidos/{id}` reemplazo completo, incluido el resultado; **idempotente**: solo al **pasar** a `jugado` llama a Ranking y publica eventos. · **B (PUT) + riesgo del 4 si se hace mal**
 - [ ] **T13** Subrecurso de jugadores (según T00) con 409 si está completo, 403 si el nivel no encaja y 403 si es un `admin_club`. · **B**
@@ -126,3 +126,4 @@ Cada uno tiene **código propio en backend, frontend y tests** para que quede ev
 | 10 dic | Unirse a partido = subrecurso `POST`/`DELETE /partidos/{id}/jugadores` (T00) | Acordado Juan + Jesús |
 | 10 dic | Reparto de tareas aceptado | Acordado Juan + Jesús |
 | 10 dic | Ranking en Atlas (base `ranking` propia), tramos de `categoria`, ELO inicial 1500, 403 a `admin_club` al unirse (T00b) | `docs/partidos/README.md` y `docs/ranking/README.md` §2 · PR #9 |
+| 10 dic | Estado `cancelado` (PUT del organizador, libera la reserva) distinto de `aplazado` (evento `reserva.cancelada`). Pendiente de confirmar con P3 la llamada a `PUT /reservas/{id}` | `docs/partidos/README.md` §2 y §4 |
