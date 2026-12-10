@@ -126,4 +126,4 @@ Cada uno tiene **código propio en backend, frontend y tests** para que quede ev
 | 10 dic | Unirse a partido = subrecurso `POST`/`DELETE /partidos/{id}/jugadores` (T00) | Acordado Juan + Jesús |
 | 10 dic | Reparto de tareas aceptado | Acordado Juan + Jesús |
 | 10 dic | Ranking en Atlas (base `ranking` propia), tramos de `categoria`, ELO inicial 1500, 403 a `admin_club` al unirse (T00b) | `docs/partidos/README.md` y `docs/ranking/README.md` §2 · PR #9 |
-| 10 dic | Estado `cancelado` (PUT del organizador, libera la reserva) distinto de `aplazado` (evento `reserva.cancelada`). Pendiente de confirmar con P3 la llamada a `PUT /reservas/{id}` | `docs/partidos/README.md` §2 y §4 |
+| 10 dic | Nuevo estado `cancelado`: lo pone el organizador con `PUT` y cancela también la reserva. Es distinto de `aplazado` (lluvia, etc.). Falta confirmarlo con P3 | `docs/partidos/README.md` §2 y §4 |
