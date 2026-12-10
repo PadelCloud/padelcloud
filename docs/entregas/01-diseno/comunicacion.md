@@ -260,7 +260,9 @@ Cómo se traducen los errores del servicio llamado:
 
 ### 7.1 Partidos → Reservas · crear reserva
 
-Al crear un partido, y por cada partido en la saga de un torneo. Petición y respuesta igual que en la [sección 3](#3-respuestas-de-éxito). Partidos guarda el `id` como `reservaId` y toma el `clubId` de la respuesta.
+Por cada partido en la saga de un torneo. Petición y respuesta igual que en la [sección 3](#3-respuestas-de-éxito). Partidos guarda el `id` como `reservaId` y toma el `clubId` de la respuesta.
+
+> **Cambio del 11 dic (P3 + P4):** un partido normal **no crea la reserva**: se abre desde una reserva que ya tiene el organizador (`POST /partidos { reservaId, nivelObjetivo }`). Partidos la lee con `GET /reservas/{id}`, la abre con `PUT` y `abierta: true`, y quien se une entra en la reserva con su propio JWT (`POST /reservas/{id}/jugadores`). Detalle en [docs/partidos §2](../../partidos/README.md#abrir-un-partido).
 
 ### 7.2 Partidos → Reservas · compensación de la saga
 

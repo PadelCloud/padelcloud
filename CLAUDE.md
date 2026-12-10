@@ -234,7 +234,7 @@ Nadie lee la base de datos de otro servicio (sección 4).
 | Origen → destino | Operación | Cuándo | Si falla |
 |---|---|---|---|
 | Frontend → Gateway → servicio | Todas las rutas `/api/v1/*` | Cada petición de usuario | Gateway responde `502`/`503` |
-| Partidos → Reservas | `POST /api/v1/reservas` | Crear un partido o cada partido de un torneo | Circuit breaker abierto → `503` al cliente |
+| Partidos → Reservas | `POST /api/v1/reservas` | Cada partido de un torneo (un partido normal se abre desde una reserva existente: `GET` + `PUT` con `abierta: true`; ver docs/partidos) | Circuit breaker abierto → `503` al cliente |
 | Partidos → Reservas | `DELETE /api/v1/reservas/{id}` | Compensación de la saga de torneo | Reintento; si no, se registra para revisión manual |
 | Partidos → Ranking (Lambda) | `POST /elo` (6.4) | Al registrar un resultado | Circuit breaker; el partido queda `jugado` con ELO pendiente y un job reintenta |
 | Reservas → Clubes | `GET /api/v1/clubes/{clubId}/pistas/{pistaId}` | **Solo** si la pista aún no está en `PistaMV` (arranque o evento perdido); guarda el resultado en la MV | Circuit breaker abierto → `503` |
