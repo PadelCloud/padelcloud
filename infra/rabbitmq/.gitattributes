@@ -1,0 +1,2 @@
+# El script se ejecuta en Linux: con finales de línea de Windows (CRLF) falla al arrancar.
+*.sh text eol=lf
