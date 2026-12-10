@@ -24,8 +24,8 @@ Antes de tocar la API o los eventos, lee `docs/entregas/01-diseno/comunicacion.m
 | `/api/v1/ranking` | Lo sirve la Lambda. `?club=` → 403 si el club no tiene `rankingClub` |
 
 - **Unirse a un partido:** `POST /partidos/{id}/jugadores` (201). **Salir:** `DELETE /partidos/{id}/jugadores/{jugadorId}` (204). Nada de verbos en la URL (`/unirse` está prohibido). Detalles en `docs/partidos/README.md` §2.
-- **Cancelar un partido no es borrarlo:** `PUT /partidos/{id}` con `estado: cancelado`. El estado `aplazado` solo lo pone el evento `reserva.cancelada` (lluvia, etc.). Detalles en `docs/partidos/README.md` §2.
-- `PUT` debe ser **idempotente**: repetir el mismo resultado no puede recalcular el ELO dos veces. Solo se llama a Ranking y se publican `partido.jugado`/`elo.actualizado` cuando el estado **pasa** a `jugado`.
+- **Cancelar un partido no es borrarlo:** `PUT /partidos/{id}` con `estado: cancelado`, solo el organizador o el admin del club. Primero se cancela la reserva; si Reservas falla, 503 y el partido no cambia. El estado `aplazado` solo lo pone el evento `reserva.cancelada` (lluvia, etc.). Detalles en `docs/partidos/README.md` §2.
+- `PUT` debe ser **idempotente**: repetir el mismo `PUT` devuelve 200 sin efectos (no recalcula el ELO ni vuelve a cancelar la reserva); 409 solo si intenta cambiar un partido `jugado` o `cancelado`. Solo se llama a Ranking y se publican `partido.jugado`/`elo.actualizado` cuando el estado **pasa** a `jugado`.
 - Errores con el formato y los códigos de comunicacion.md §4.
 
 ## Arquitectura interna (responsabilidad única)

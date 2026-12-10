@@ -59,10 +59,10 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 ## Hito 1 · API al 100 % e integración · hasta el martes 16 dic
 
 ### Partidos (Juan)
-- [ ] **T10** Modelo `Partido` con validación Mongoose (estados `abierto`, `completo`, `jugado`, `aplazado`, `cancelado`; 4 jugadores máx.; `reservaId`, `clubId`). Transiciones según `docs/partidos/README.md` §2: `jugado` y `cancelado` son finales. · **B (persistencia + validación)**
+- [ ] **T10** Modelo `Partido` con validación Mongoose (estados `abierto`, `completo`, `jugado`, `aplazado`, `cancelado`; 4 jugadores máx.; `reservaId`, `clubId`, `organizadorId`). Transiciones según `docs/partidos/README.md` §2: `jugado` y `cancelado` son finales. · **B (persistencia + validación)**
 - [ ] **T11** `POST /partidos` (crea la reserva vía Reservas §7.1, 201 + `Location`), `GET` lista con paginación + `X-Total-Count`, `GET /{id}`, `DELETE` 204. · **B (GET/POST/DELETE + códigos)**
 - [ ] **T12** `PUT /partidos/{id}` reemplazo completo, incluido el resultado; **idempotente**: solo al **pasar** a `jugado` llama a Ranking y publica eventos. · **B (PUT) + riesgo del 4 si se hace mal**
-- [ ] **T13** Subrecurso de jugadores (según T00) con 409 si está completo, 403 si el nivel no encaja y 403 si es un `admin_club`. · **B**
+- [ ] **T13** Subrecurso de jugadores (según T00) con 409 si está completo, 403 si el nivel no encaja y 403 si es un `admin_club`. **Depende de P3:** cómo entra en la reserva el que se une, para que le lleguen los emails de cancelación y lluvia (`docs/partidos/README.md` §4). · **B**
 - [ ] **T14** Matchmaking: `GET /partidos?abiertos=true&nivel=` restringido por la feature `matchmaking` del plan del club (SPACE, cliente propio en `src/clients/space.js`). · **App (pricing autoadaptable, N5)**
 - [ ] **T15** Tests de componente de partidos: ≥ 15 (crear OK/sin token/datos inválidos/Reservas 409, PUT idempotente, unirse completo, matchmaking sin plan → 403…). · **N9 (30 tests)**
 
@@ -126,4 +126,5 @@ Cada uno tiene **código propio en backend, frontend y tests** para que quede ev
 | 10 dic | Unirse a partido = subrecurso `POST`/`DELETE /partidos/{id}/jugadores` (T00) | Acordado Juan + Jesús |
 | 10 dic | Reparto de tareas aceptado | Acordado Juan + Jesús |
 | 10 dic | Ranking en Atlas (base `ranking` propia), tramos de `categoria`, ELO inicial 1500, 403 a `admin_club` al unirse (T00b) | `docs/partidos/README.md` y `docs/ranking/README.md` §2 · PR #9 |
-| 10 dic | Nuevo estado `cancelado`: lo pone el organizador con `PUT` y cancela también la reserva. Es distinto de `aplazado` (lluvia, etc.). Falta confirmarlo con P3 | `docs/partidos/README.md` §2 y §4 |
+| 10 dic | Nuevo estado `cancelado`: lo pone el organizador con `PUT` y cancela también la reserva. Es distinto de `aplazado` (lluvia, etc.). Falta confirmarlo con P3 | `docs/partidos/README.md` §2 y §4 · PR #10 |
+| 10 dic | Revisión de Juan en el PR #10: `PUT` idempotente en estados finales (200 sin efectos), `organizadorId`, primero se cancela la reserva (si falla, 503), `DELETE` borra también la reserva. Pendiente con P3: que los que se unen entren en la reserva (T13) | `docs/partidos/README.md` §2 y §4 · PR #10 |
