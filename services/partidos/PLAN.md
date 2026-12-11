@@ -2,7 +2,7 @@
 
 > Estado vivo del trabajo de P4 (Jesús Villalba @jesvii · Juan Ramírez @Juanramire). Las **reglas** están en `CLAUDE.md`; aquí solo **qué falta, quién lo hace y para qué cuenta**.
 > Fuente de requisitos: `Proyecto-2027.pdf`. Contratos: `docs/entregas/01-diseno/` (reparto.md, comunicacion.md, pricing.md).
-> Última actualización: 11 dic 2026 · Estado: esqueleto de Partidos (T02).
+> Última actualización: 11 dic 2026 · Estado: Docker y CI de Partidos (T03).
 
 ## Cómo se usa este fichero (para Claude y para nosotros)
 
@@ -53,7 +53,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 - [x] **T00b** Decisiones apuntadas en `docs/partidos/README.md` §2 (subrecurso, 403 a `admin_club`, categoría de torneo) y `docs/ranking/README.md` §2 (Atlas con base `ranking` propia, tramos de `categoria`, ELO inicial 1500). · **B** · Ambos
 - [ ] **T01** Prometheus + Grafana en `infra/docker-compose.yml` (PR aparte), `infra/monitoring/prometheus.yml` con scraping de todos los `/metrics`. · **compromiso de equipo** · **Jesús**
 - [x] **T02** Esqueleto de `services/partidos/`: Express, `routes/v1` → `controllers` → `services` → `models`, `/health`, middleware de errores con el formato de comunicacion.md §4, ESLint, Jest + Supertest + `mongodb-memory-server`, `npm test` en verde con 1 test. · **B, base de N5+ (calidad de código)** · **Juan** · [PR #13](https://github.com/PadelCloud/padelcloud/pull/13)
-- [ ] **T03** `Dockerfile` (contexto raíz, `COPY services/partidos/…`) + `.github/workflows/partidos.yml` (lint, test, build de la imagen en cada push). · **B (Docker + CI)** · **Juan**
+- [x] **T03** `Dockerfile` (contexto raíz, `COPY services/partidos/…`) + `.github/workflows/partidos.yml` (lint, test, build de la imagen en cada push). · **B (Docker + CI)** · **Juan** · [PR #14](https://github.com/PadelCloud/padelcloud/pull/14)
 - [ ] **T04** Middleware JWT RS256 con `JWT_PUBLIC_KEY` y roles `jugador`/`admin_club`, con tokens de prueba del script de P1. · **B (autenticación) + A(f)** · **Jesús**
 
 ## Hito 1 · API al 100 % e integración · hasta el martes 16 dic
@@ -129,3 +129,4 @@ Cada uno tiene **código propio en backend, frontend y tests** para que quede ev
 | 10 dic | Nuevo estado `cancelado`: lo pone el organizador con `PUT` y cancela también la reserva. Es distinto de `aplazado` (lluvia, etc.). Falta confirmarlo con P3 | `docs/partidos/README.md` §2 y §4 · PR #10 |
 | 10 dic | Revisión de Juan en el PR #10: `PUT` idempotente en estados finales (200 sin efectos), `organizadorId`, primero se cancela la reserva (si falla, 503), `DELETE` borra también la reserva. Pendiente con P3: que los que se unen entren en la reserva (T13) | `docs/partidos/README.md` §2 y §4 · PR #10 |
 | 11 dic | Esqueleto de Partidos (T02): `/health`, `/metrics` con las métricas HTTP comunes (`http_requests_total`, `http_request_duration_seconds`, como en el PR #11), errores con el formato de comunicacion.md §4 y `X-Request-Id`. Actualizada la tabla de dependencias | [PR #13](https://github.com/PadelCloud/padelcloud/pull/13) |
+| 11 dic | Dockerfile según la plantilla de P1 (raíz como contexto, `HEALTHCHECK` en `/health`) y `partidos.yml` sobre `service.yml`. Hay que añadir el check `partidos / build` a los obligatorios de `dev` y `main` | [PR #14](https://github.com/PadelCloud/padelcloud/pull/14) |
