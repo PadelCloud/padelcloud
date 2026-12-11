@@ -2,7 +2,7 @@
 
 > Estado vivo del trabajo de P4 (Jesús Villalba @jesvii · Juan Ramírez @Juanramire). Las **reglas** están en `CLAUDE.md`; aquí solo **qué falta, quién lo hace y para qué cuenta**.
 > Fuente de requisitos: `Proyecto-2027.pdf`. Contratos: `docs/entregas/01-diseno/` (reparto.md, comunicacion.md, pricing.md).
-> Última actualización: 10 dic 2026 · Estado: sin código (solo `CLAUDE.md`).
+> Última actualización: 11 dic 2026 · Estado: esqueleto de Partidos (T02).
 
 ## Cómo se usa este fichero (para Claude y para nosotros)
 
@@ -52,7 +52,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 - [x] **T00** Unirse a un partido con subrecurso: `POST /partidos/{id}/jugadores` (201) y `DELETE /partidos/{id}/jugadores/{jugadorId}` (204), no `PUT` con la lista entera. Acordado con Jesús el 10 dic. · **B (semántica REST, evita el 4)** · Ambos
 - [x] **T00b** Decisiones apuntadas en `docs/partidos/README.md` §2 (subrecurso, 403 a `admin_club`, categoría de torneo) y `docs/ranking/README.md` §2 (Atlas con base `ranking` propia, tramos de `categoria`, ELO inicial 1500). · **B** · Ambos
 - [ ] **T01** Prometheus + Grafana en `infra/docker-compose.yml` (PR aparte), `infra/monitoring/prometheus.yml` con scraping de todos los `/metrics`. · **compromiso de equipo** · **Jesús**
-- [ ] **T02** Esqueleto de `services/partidos/`: Express, `routes/v1` → `controllers` → `services` → `models`, `/health`, middleware de errores con el formato de comunicacion.md §4, ESLint, Jest + Supertest + `mongodb-memory-server`, `npm test` en verde con 1 test. · **B, base de N5+ (calidad de código)** · **Juan**
+- [x] **T02** Esqueleto de `services/partidos/`: Express, `routes/v1` → `controllers` → `services` → `models`, `/health`, middleware de errores con el formato de comunicacion.md §4, ESLint, Jest + Supertest + `mongodb-memory-server`, `npm test` en verde con 1 test. · **B, base de N5+ (calidad de código)** · **Juan**
 - [ ] **T03** `Dockerfile` (contexto raíz, `COPY services/partidos/…`) + `.github/workflows/partidos.yml` (lint, test, build de la imagen en cada push). · **B (Docker + CI)** · **Juan**
 - [ ] **T04** Middleware JWT RS256 con `JWT_PUBLIC_KEY` y roles `jugador`/`admin_club`, con tokens de prueba del script de P1. · **B (autenticación) + A(f)** · **Jesús**
 
@@ -106,13 +106,13 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 
 ## Dependencias de otras parejas
 
-| Qué | De quién | Cuándo | Mientras tanto |
-|---|---|---|---|
-| Claves RS256 de desarrollo y script de tokens | P1 | 4 dic (comprobar si está en `dev`) | Generar un par local para tests |
-| Nombres de features en `infra/pricing/` y mock de SPACE | P2 | 4 dic (la carpeta sigue vacía en `main`) | Mock propio con los nombres de pricing.md |
-| RabbitMQ en el compose | P3 | 4 dic (rama `infra/feat/rabbitmq`) | Canal mockeado en tests |
-| `POST`/`DELETE /reservas` | P3 | 9 dic (rama `reservas/feat/entorno-base`) | Mock del cliente de Reservas |
-| Gateway enrutando `/api/v1/partidos`, `/torneos`, `/ranking` | P1 | 9 dic | Llamar al servicio directamente |
+| Qué | De quién | Cuándo | Estado (11 dic) | Mientras tanto |
+|---|---|---|---|---|
+| Claves RS256 de desarrollo y script de tokens | P1 | 4 dic | ✅ En `dev` (PR #2): claves en `services/jugadores/.env.example` y `npm run token` en jugadores | En los tests, par de claves generado en `tests/setup.js` (T04) |
+| Nombres de features en `infra/pricing/` y mock de SPACE | P2 | 4 dic | ❌ La carpeta sigue vacía en `dev` | Mock propio con los nombres de pricing.md |
+| RabbitMQ en el compose | P3 | 4 dic | ✅ En `dev` (PR #3) | Canal mockeado en tests |
+| `POST`/`DELETE /reservas` | P3 | 9 dic | ⏳ PR #6 (`reservas/feat/entorno-base`) abierto, sin fusionar | Mock del cliente de Reservas |
+| Gateway enrutando `/api/v1/partidos`, `/torneos`, `/ranking` | P1 | 9 dic | ✅ En `dev` (PR #4): `PARTIDOS_URL` para `/partidos` y `/torneos`, `RANKING_URL` para `/ranking` (`GET` público) | — |
 
 ## Reparto: criterio
 
@@ -128,3 +128,4 @@ Cada uno tiene **código propio en backend, frontend y tests** para que quede ev
 | 10 dic | Ranking en Atlas (base `ranking` propia), tramos de `categoria`, ELO inicial 1500, 403 a `admin_club` al unirse (T00b) | `docs/partidos/README.md` y `docs/ranking/README.md` §2 · PR #9 |
 | 10 dic | Nuevo estado `cancelado`: lo pone el organizador con `PUT` y cancela también la reserva. Es distinto de `aplazado` (lluvia, etc.). Falta confirmarlo con P3 | `docs/partidos/README.md` §2 y §4 · PR #10 |
 | 10 dic | Revisión de Juan en el PR #10: `PUT` idempotente en estados finales (200 sin efectos), `organizadorId`, primero se cancela la reserva (si falla, 503), `DELETE` borra también la reserva. Pendiente con P3: que los que se unen entren en la reserva (T13) | `docs/partidos/README.md` §2 y §4 · PR #10 |
+| 11 dic | Esqueleto de Partidos (T02): `/health`, `/metrics` con las métricas HTTP comunes (`http_requests_total`, `http_request_duration_seconds`, como en el PR #11), errores con el formato de comunicacion.md §4 y `X-Request-Id`. Actualizada la tabla de dependencias | Rama `partidos/feat/esqueleto` |
