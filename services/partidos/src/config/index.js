@@ -7,4 +7,5 @@ function requireEnv(name) {
 module.exports = {
   port: Number(process.env.PORT) || 3000,
   mongoUrl: requireEnv('MONGO_URL'),
+  internalKey: requireEnv('INTERNAL_KEY'),
 };
