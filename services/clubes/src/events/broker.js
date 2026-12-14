@@ -22,6 +22,8 @@ function scheduleRetry() {
 function onConnectionClosed() {
   connection = null;
   channel = null;
+  if (closing) return;
+  console.error(`[rabbitmq] Conexión cerrada; reintento en ${RETRY_DELAY_MS / 1000} s`);
   scheduleRetry();
 }
 
