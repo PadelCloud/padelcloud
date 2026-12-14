@@ -85,18 +85,13 @@ Para cada endpoint nuevo o modificado:
 
 ## 7. Comprobaciones
 
-Desde `services/clubes/` (o `infra/pricing/mock/` si el cambio es del mock, o `frontend/` con sus propios scripts si es de las pantallas):
+En cada carpeta nuestra que toque la rama (`services/clubes/`, `infra/pricing/mock/`, `frontend/`):
+
+1. Ejecuta, desde esa carpeta, **todos** los scripts de lint, test y build que defina su `package.json` (`lint`, `test`, `test:*`, `build`, los que existan). No pidas scripts que la carpeta no tiene.
+2. Construye su `Dockerfile` desde la raíz del repo (el contexto de build es la raíz, ver `docs/infra/README.md`):
 
 ```bash
-npm run lint
-npm run test:component
-npm run test:outofprocess
-```
-
-Y la imagen, desde la raíz del repo (el contexto de build es la raíz):
-
-```bash
-docker build -f services/clubes/Dockerfile -t clubes-check .
+docker build -f <carpeta>/Dockerfile .
 ```
 
 **Cualquier fallo bloquea el PR**, también si ya fallaba en `dev` o si una comprobación no se ha podido ejecutar (por ejemplo, Docker no está arrancado). Arregla lo que sea consecuencia del cambio de la rama; lo demás se para y se avisa.
