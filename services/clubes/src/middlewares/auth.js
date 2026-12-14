@@ -38,16 +38,22 @@ function authenticate(req, res, next) {
   next();
 }
 
+function assertRole(user, role) {
+  if (user.rol !== role) throw forbidden('No tienes permiso para esta operación');
+}
+
 function requireRole(role) {
   return (req, res, next) => {
-    if (req.user.rol !== role) throw forbidden('No tienes permiso para esta operación');
+    assertRole(req.user, role);
     next();
   };
 }
 
-// El dueño se comprueba con adminId y no con el clubId del token, que no aparece hasta el
-// siguiente login tras crear el club. Deja el club en req.club para no volver a leerlo.
+// Solo el admin_club gestiona su club (comunicacion.md §5): incluye el rol para que las rutas no
+// tengan que encadenar requireRole. El dueño se comprueba con adminId y no con el clubId del
+// token, que no aparece hasta el siguiente login tras crear el club. Deja el club en req.club.
 async function requireClubOwner(req, res, next) {
+  assertRole(req.user, 'admin_club');
   const club = await clubesService.findById(req.params.id);
   if (String(club.adminId) !== req.user.id) throw forbidden('El club no es tuyo');
   req.club = club;
