@@ -1,7 +1,8 @@
 const { createApp } = require('./app');
+const { loadConfig } = require('./config');
 
-const port = Number(process.env.PORT) || 5403;
+const config = loadConfig();
 
-createApp().listen(port, () => {
-  console.log(`SPACE mock listening on http://localhost:${port}/api/v1`);
+createApp(config).listen(config.port, () => {
+  console.log(`SPACE mock listening on http://localhost:${config.port}/api/v1`);
 });
