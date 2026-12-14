@@ -7,8 +7,11 @@ const contractsRouter = require('./routes/contracts');
 const featuresRouter = require('./routes/features');
 const controlRouter = require('./routes/control');
 const { requireApiKey, failWhenDown } = require('./middlewares');
+const { loadConfig } = require('./config');
 
-function createApp({ apiKey = process.env.SPACE_API_KEY, down = process.env.MOCK_SPACE_DOWN === 'true', pricingFile } = {}) {
+/** Options default to the configuration of an empty environment; server.js passes the real one. */
+function createApp(options = {}) {
+  const { apiKey, down, pricingFile } = { ...loadConfig({}), ...options };
   const pricing = loadPricing(pricingFile);
   const store = createStore(pricing);
   const evaluator = createEvaluator(pricing, store);

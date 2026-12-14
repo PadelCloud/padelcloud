@@ -319,6 +319,20 @@ También se puede arrancar caído con `MOCK_SPACE_DOWN=true`.
 
 En los tests in-process se mockea vuestro propio `src/clients/space.js` (con `jest.mock`), no hace falta el mock de SPACE. El mock sirve para el desarrollo con `docker compose`, los tests out-of-process y los de integración.
 
+### Variables y tests del propio mock
+
+| Variable | Por defecto | Para qué |
+|---|---|---|
+| `PORT` | `5403` | Puerto; si no es un entero positivo, no arranca |
+| `SPACE_API_KEY` | vacía | Si se define, solo vale esa clave; si no, cualquiera no vacía |
+| `MOCK_SPACE_DOWN` | `false` | `true` arranca caído |
+| `PRICING_FILE` | `infra/pricing/PadelCloud.yml` | Pricing que sirve (en la imagen, `/app/PadelCloud.yml`) |
+
+Desde `infra/pricing/mock/`:
+
+- `npm test` (= `npm run test:component`): tests in-process con supertest. Son los que pasa la CI.
+- `npm run test:outofprocess`: contra el contenedor levantado (`docker compose up --build -d`). Usa `SPACE_URL` (por defecto `http://localhost:5403`) y `SPACE_API_KEY`.
+
 ## 9. Cambiar el pricing
 
 1. Editar [`PadelCloud.yml`](PadelCloud.yml) y subir `version`.

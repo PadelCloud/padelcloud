@@ -1,10 +1,7 @@
 const fs = require('node:fs');
-const path = require('node:path');
 const YAML = require('yaml');
 
-const DEFAULT_FILE = path.join(__dirname, '..', '..', 'PadelCloud.yml');
-
-function loadPricing(file = process.env.PRICING_FILE || DEFAULT_FILE) {
+function loadPricing(file) {
   const raw = YAML.parse(fs.readFileSync(file, 'utf8'));
   return {
     service: raw.saasName.toLowerCase(),
