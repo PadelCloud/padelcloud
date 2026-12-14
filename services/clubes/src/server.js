@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { loadConfig } = require('./config');
+const { getConfig } = require('./config');
 const broker = require('./events/broker');
 const app = require('./app');
 
@@ -25,7 +25,7 @@ function closeOnSignals(server) {
 
 // Mongo es imprescindible; RabbitMQ no: se conecta en segundo plano y /health lo refleja.
 async function start() {
-  const config = loadConfig();
+  const config = getConfig();
   await mongoose.connect(config.mongo.url);
   void broker.connect(config.rabbitmq.url);
   closeOnSignals(await listen(config.port));

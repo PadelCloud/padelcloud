@@ -1,6 +1,8 @@
 // Único sitio del servicio que lee process.env. Se valida todo al arrancar para que un
 // error de configuración (p. ej. en Kubero) se vea en el arranque y no en la primera petición.
 
+const { createPublicKey } = require('node:crypto');
+
 const DEFAULT_PORT = 3000;
 const MAX_PORT = 65535;
 
@@ -41,6 +43,18 @@ function invalidUrls(env) {
     .map(([name, protocols]) => `${name} debe empezar por ${protocols.map((p) => `${p}//`).join(' o ')}`);
 }
 
+// Las claves PEM llegan en una sola línea con los saltos escritos como \n.
+const pem = (value) => value.replace(/\\n/g, '\n');
+
+// Una clave mal copiada haría que todos los tokens dieran 401: mejor no arrancar.
+function isPublicKey(value) {
+  try {
+    return createPublicKey(pem(value)).type === 'public';
+  } catch {
+    return false;
+  }
+}
+
 function parsePort(value) {
   if (value === undefined || value === '') return DEFAULT_PORT;
   const port = Number(value);
@@ -52,11 +66,9 @@ function problemsWith(env) {
   const missing = missingVariables(env);
   if (missing.length) problems.push(`Faltan variables de entorno: ${missing.join(', ')}`);
   if (parsePort(env.PORT) === null) problems.push(`PORT debe ser un entero entre 1 y ${MAX_PORT}`);
+  if (env.JWT_PUBLIC_KEY && !isPublicKey(env.JWT_PUBLIC_KEY)) problems.push('JWT_PUBLIC_KEY no es una clave pública PEM');
   return problems.concat(invalidUrls(env));
 }
-
-// Las claves PEM llegan en una sola línea con los saltos escritos como \n.
-const pem = (value) => value.replace(/\\n/g, '\n');
 
 function loadConfig(env = process.env) {
   const problems = problemsWith(env);
@@ -78,8 +90,13 @@ function loadConfig(env = process.env) {
   };
 }
 
+let cached;
+
+// La configuración del proceso, cargada la primera vez que se pide. Los módulos la piden dentro
+// de cada petición y no al cargarse, para que un error salga en el arranque de server.js.
 function getConfig() {
-  return loadConfig();
+  cached ??= loadConfig();
+  return cached;
 }
 
 module.exports = { loadConfig, getConfig };
