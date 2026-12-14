@@ -47,6 +47,31 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p4--partidostorneos--ranking). Res
 
 Qué se ha implementado al final (endpoints, modelos, eventos, características avanzadas), con enlaces al código.
 
+### Modelo `Partido`
+
+- [`src/models/partido.js`](../../services/partidos/src/models/partido.js): `reservaId` (único: una reserva, un partido), `clubId`, `organizadorId`, `torneoId?`, `jugadores` (máx. 4, sin repetidos), `nivelObjetivo?` (1–7), `estado` y `resultado` (sets `{ pareja1, pareja2 }`, máx. 3). Reglas entre campos: `abierto` tiene menos de 4 jugadores, `completo` y `jugado` tienen 4, y solo un partido `jugado` tiene `resultado` (y lo necesita), con una [pareja ganadora](#resultado-y-pareja-ganadora). Fechas `creadoEn`/`actualizadoEn` y `id` en el JSON (comunicacion.md §3).
+- **Parejas:** las define el orden de `jugadores`: `jugadores[0]` y `[1]` son la `pareja1`, y `jugadores[2]` y `[3]` la `pareja2`. Es el mismo orden que `parejas` en `POST /elo` (comunicacion.md §7.4), así que quien guarde un partido (también la saga de torneos) tiene que respetarlo.
+- [`src/models/partidoEstados.js`](../../services/partidos/src/models/partidoEstados.js): transiciones de [Estados de un partido](#estados-de-un-partido). Las comprueba el servicio antes de guardar (409 `INVALID_STATE`).
+- [`src/models/partidoResultado.js`](../../services/partidos/src/models/partidoResultado.js): reglas de [Resultado y pareja ganadora](#resultado-y-pareja-ganadora). `ganadora(sets)` devuelve `0`, `1` o `null`, con los valores de `ganadora` de `POST /elo` (comunicacion.md §7.4). La usa la validación y la usará T12 al llamar a la Lambda.
+
+### Resultado y pareja ganadora
+
+Es la regla habitual de los clubes, para poder registrar un partido aunque se acabe la hora de pista. Acordada en la revisión del [PR #15](https://github.com/PadelCloud/padelcloud/pull/15) (14 dic).
+
+- **Set terminado:** 6 con 2 de ventaja (6-0 … 6-4), 7-5 o 7-6, para cualquiera de las dos parejas.
+- **Solo el último set puede quedar a medias.** Los anteriores tienen que estar terminados.
+- **Un marcador imposible** (8-2, 7-3, 8-6…) siempre es un error, también en el último set. Un super tie-break (10-8) tampoco se admite.
+- **Gana** la pareja con más sets terminados. Si van empatadas, la que vaya por delante en el set a medias.
+- **Si no gana ninguna, el partido no se puede marcar como `jugado`.** Este caso y los anteriores dan 400 `VALIDATION_ERROR` con `field: resultado`, y el partido no cambia.
+
+| Resultado | Quién gana |
+|---|---|
+| `6-3, 3-5` | Pareja 1: 1-0 en sets terminados |
+| `6-3, 3-6, 4-2` | Pareja 1: 1-1, pero va por delante en el tercero |
+| `6-3, 3-6, 2-2` | Nadie → 400 |
+| `6-3, 3-6` | Nadie → 400 |
+| `4-2` | Pareja 1: va por delante |
+
 ## 4. Cambios en contratos compartidos
 
 Cambios que afectan a otras parejas (API, eventos, pricing): qué cambia, con quién se acordó y cuándo. Recuerda actualizar también CLAUDE.md.
