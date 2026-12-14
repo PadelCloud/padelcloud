@@ -11,7 +11,9 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "lint": "eslint .",
-    "test": "jest"
+    "test": "npm run test:component",
+    "test:component": "jest tests/component",
+    "test:outofprocess": "jest tests/outofprocess"
   },
   "jest": {
     "testEnvironment": "node"

@@ -1,5 +1,5 @@
 const request = require('supertest');
-const { createApp } = require('../src/app');
+const { createApp } = require('../../src/app');
 
 const KEY = 'org_test';
 const BASICO = '65a000000000000000000001';
