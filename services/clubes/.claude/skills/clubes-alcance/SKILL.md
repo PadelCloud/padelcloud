@@ -111,4 +111,4 @@ Antes de abrir el PR, ejecuta `/clubes-clean`.
 3. **Refactor.** Con todo en verde, limpia (métodos cortos, sin código repetido, cada capa en su sitio) y ejecuta la suite completa después de cada cambio.
 4. **Fallos.** Para arreglar un bug, primero un test que lo reproduzca y falle.
 5. **Commits.** El test va antes que la funcionalidad: `test(clubes): …` y después `feat(clubes): …`. Así el historial demuestra que se ha trabajado con TDD.
-6. **Terminado** significa todo en verde: `npm run lint`, `npm run test:component` y `npm run test:outofprocess` desde `services/clubes/`, y `docker build -f services/clubes/Dockerfile .` desde la raíz del repo (el contexto de build es la raíz, ver `docs/infra/README.md`). Si algo falla, aunque ya fallara en `dev`, la tarea no está terminada: se para y se avisa.
+6. **Terminado** significa todas las comprobaciones de `/clubes-clean` §7 en verde en cada carpeta que toque la tarea. Si algo falla, aunque ya fallara en `dev`, la tarea no está terminada: se para y se avisa.
