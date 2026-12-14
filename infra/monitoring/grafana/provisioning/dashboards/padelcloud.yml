@@ -1,0 +1,11 @@
+# Carga los paneles de infra/monitoring/grafana/dashboards/: cada pareja añade ahí
+# el JSON de su panel (exportado desde Grafana) y aparece solo en la carpeta PadelCloud.
+apiVersion: 1
+
+providers:
+  - name: padelcloud
+    folder: PadelCloud
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

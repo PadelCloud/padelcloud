@@ -2,6 +2,7 @@ name: padelcloud
 
 include:
   - rabbitmq/docker-compose.yml   # P3: broker con exchange, colas, enlaces y DLQ (infra/rabbitmq/README.md)
+  - monitoring/docker-compose.yml # P4: Prometheus + Grafana (infra/monitoring/README.md)
 
 services:
   frontend:
