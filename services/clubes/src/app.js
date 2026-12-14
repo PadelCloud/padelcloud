@@ -3,6 +3,7 @@ const requestId = require('./middlewares/requestId');
 const { notFound, errorHandler } = require('./middlewares/errors');
 
 const app = express();
+app.disable('x-powered-by');
 
 app.use(requestId);
 app.use(express.json());
