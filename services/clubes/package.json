@@ -1,0 +1,40 @@
+{
+  "name": "clubes",
+  "version": "0.1.0",
+  "description": "PadelCloud · microservicio de Clubes y Pistas (P2)",
+  "private": true,
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=.env src/server.js",
+    "start": "node src/server.js",
+    "lint": "eslint .",
+    "test": "jest",
+    "test:unit": "jest tests/unit",
+    "test:component": "jest tests/component",
+    "test:outofprocess": "jest tests/outofprocess --passWithNoTests"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "setupFilesAfterEnv": [
+      "<rootDir>/tests/setup.js"
+    ]
+  },
+  "dependencies": {
+    "amqplib": "^2.4.4",
+    "express": "^5.3.0",
+    "mongoose": "^9.13.5",
+    "swagger-ui-express": "^5.0.1",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "jest": "^30.5.2",
+    "mongodb-memory-server": "^12.0.0",
+    "supertest": "^7.3.2"
+  }
+}
