@@ -60,9 +60,9 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 
 ### Partidos (Juan)
 - [x] **T10** Modelo `Partido` con validación Mongoose (estados `abierto`, `completo`, `jugado`, `aplazado`, `cancelado`; 4 jugadores máx.; `reservaId`, `clubId`, `organizadorId`). Transiciones según `docs/partidos/README.md` §2: `jugado` y `cancelado` son finales. · **B (persistencia + validación)** · [PR #15](https://github.com/PadelCloud/padelcloud/pull/15)
-- [ ] **T11** `POST /partidos` (crea la reserva vía Reservas §7.1, 201 + `Location`), `GET` lista con paginación + `X-Total-Count`, `GET /{id}`, `DELETE` 204. · **B (GET/POST/DELETE + códigos)**
+- [ ] **T11** `POST /partidos { reservaId, nivelObjetivo }`: abre el partido desde una reserva del organizador (`GET` y `PUT` con `abierta: true` en Reservas, ver `docs/partidos/README.md` «Abrir un partido»), 201 + `Location`. `GET` lista con paginación + `X-Total-Count`, `GET /{id}`, `DELETE` 204. · **B (GET/POST/DELETE + códigos)**
 - [ ] **T12** `PUT /partidos/{id}` reemplazo completo, incluido el resultado; **idempotente**: solo al **pasar** a `jugado` llama a Ranking y publica eventos. · **B (PUT) + riesgo del 4 si se hace mal**
-- [ ] **T13** Subrecurso de jugadores (según T00) con 409 si está completo, 403 si el nivel no encaja y 403 si es un `admin_club`. **Depende de P3:** cómo entra en la reserva el que se une, para que le lleguen los emails de cancelación y lluvia (`docs/partidos/README.md` §4). · **B**
+- [ ] **T13** Subrecurso de jugadores (según T00) con 409 si está completo, 403 si el nivel no encaja y 403 si es un `admin_club`. Primero se une en Reservas con su JWT y, si falla al guardar, se deshace (`docs/partidos/README.md` «Unirse y salir»). **Depende de P3:** el campo `abierta` y el alta del que se une (acordado el 11 dic, lo implementan ellos). · **B**
 - [ ] **T14** Matchmaking: `GET /partidos?abiertos=true&nivel=` restringido por la feature `matchmaking` del plan del club (SPACE, cliente propio en `src/clients/space.js`). · **App (pricing autoadaptable, N5)**
 - [ ] **T15** Tests de componente de partidos: ≥ 15 (crear OK/sin token/datos inválidos/Reservas 409, PUT idempotente, unirse completo, matchmaking sin plan → 403…). · **N9 (30 tests)**
 
