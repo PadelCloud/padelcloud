@@ -1,6 +1,8 @@
 const { randomUUID } = require('node:crypto');
 const { contextFor, trackedLimits, evaluateExpression } = require('./pricing');
 
+const REVERT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 function createEvaluator(pricing, store) {
   const id = (name) => `${pricing.service}-${name}`;
   const prefixed = (object) => Object.fromEntries(Object.entries(object).map(([name, value]) => [id(name), value]));
@@ -60,6 +62,7 @@ function createEvaluator(pricing, store) {
     const consumption = store.consumptions.get(consumptionId);
     const userId = contract.userContact.userId;
     if (!consumption || consumption.userId !== userId || consumption.featureId !== featureId) return false;
+    if (Date.now() - consumption.at > REVERT_WINDOW_MS) return false;
     const levels = store.levels(contract);
     for (const [limitId, amount] of Object.entries(consumption.amounts)) {
       const level = levels[limitId.slice(pricing.service.length + 1)];
