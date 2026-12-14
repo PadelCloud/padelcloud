@@ -168,7 +168,7 @@ export default function SuscripcionPage() {
           ))}
         </div>
         <Notice icon={Receipt} className="section-gap-sm">
-          <b className="num">Total: {monthlyPrice(cur, addOns)} € al mes.</b> Subir de plan o añadir un pack se aplica al momento. Bajar de plan o quitar un pack, el mes siguiente.
+          <b className="num">Total: {monthlyPrice(cur, addOns)} € al mes.</b> Subir de plan o añadir un pack se aplica al momento. Bajar de plan o quitar un pack, en tu próxima renovación mensual.
         </Notice>
       </section>
     </>
