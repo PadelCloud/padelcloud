@@ -130,7 +130,7 @@ El token es un JWT (ES256). Su payload, para un club Básico con 1 `packPistas`:
 - Valor de un límite: `payload.pricingContext.usageLimits['padelcloud-<limite>']`.
 - Plan actual: `payload.subscription.subscriptionPlans.padelcloud`.
 - Como el token llega directamente de SPACE por la red interna, basta con decodificar el payload (base64url). Si queréis verificar la firma, la clave pública está en `GET {SPACE_URL}/api/v1/.well-known/jwks.json`.
-- Caduca en 1 h. Se puede cachear unos segundos por club, pero **no más**: un cambio de plan debe notarse enseguida.
+- Caduca en 1 h, pero **se cachea como mucho 60 s por club**, en todos los servicios: así un cambio de plan se nota en menos de un minuto.
 
 ### 3.3 Registrar un consumo
 
@@ -162,7 +162,8 @@ Content-Type: application/json
   ```
 
   → `204` sin cuerpo. Solo funciona durante 24 h; un id desconocido da `404`.
-- **No mandéis cantidades negativas** para «devolver» consumo: SPACE las rechaza. Para deshacer, `revert`.
+- **No uséis cantidades negativas** para «devolver» consumo: SPACE solo las aplica si la funcionalidad está disponible en ese momento, así que fallan justo cuando el límite está lleno. Para deshacer, `revert`.
+- Regla exacta de SPACE: consume si la funcionalidad da `eval: true` **antes** de consumir y cada cantidad positiva cabe en su límite.
 
 ## 4. Receta por límite
 
@@ -172,11 +173,13 @@ Content-Type: application/json
 | `reservasMes` | P3 | Al crear una reserva | Evaluar `reservasOnline` con `{ "padelcloud-reservasMes": 1 }`. `eval: false` → `403 PLAN_LIMIT_EXCEEDED`. Si después falla el guardado → `revert` |
 | `antelacionDias` | P3 | Al crear una reserva | Pricing token → valor. Si `inicio` está más lejos → `403 PLAN_LIMIT_EXCEEDED` |
 | `torneosMes` | P4 | Al crear un torneo | Evaluar `torneos` con `{ "padelcloud-torneosMes": 1 }`. Si la saga termina en `rechazado` → `revert` |
-| `peticionesMinuto` | P1 | En el gateway, por `clubId` | Pricing token → valor, cacheado como mucho 1 min |
+| `peticionesMinuto` | P1 | En el gateway, por `clubId` | Pricing token → valor (caché de 60 s, §3.2) |
 
 Funcionalidades sin límite (`cancelacionLluvia`, `matchmaking`, `rankingClub`, `destacadoCercania`): evaluar sin cuerpo y mirar `eval`.
 
-**Renovación de `reservasMes` y `torneosMes`:** SPACE los pone a 0 **cada mes contado desde el alta del contrato** (`resetTimeStamp`), no el día 1 de cada mes como dice `pricing.md`. Pendiente de corregir en el documento común.
+**Cancelar no devuelve el cupo.** Una reserva cancelada (por el usuario, por lluvia o por borrar la pista) sigue contando en `reservasMes`, igual que un torneo que se borra después de confirmarse en `torneosMes`. `revert` es solo para deshacer la propia operación cuando falla al guardarse, no para cancelaciones posteriores.
+
+**Renovación de `reservasMes` y `torneosMes`:** SPACE los pone a 0 **cada mes contado desde el alta del contrato** (`resetTimeStamp` del contrato), no el día 1 de cada mes. Así lo recogen `pricing.md` §3 y el customer agreement.
 
 ## 5. Contratos (solo Clubes)
 
@@ -199,17 +202,17 @@ Content-Type: application/json
 
 ```json
 {
-  "userContact": { "userId": "65a000000000000000000004", "username": "club-4" },
-  "billingPeriod": { "startDate": "2026-12-14T16:57:17.326Z", "endDate": "2027-01-13T16:57:17.326Z", "autoRenew": true, "renewalDays": 30 },
+  "userContact": { "userId": "65a000000000000000000001", "username": "Club Pádel Nervión" },
+  "billingPeriod": { "startDate": "2026-12-14T16:57:17.141Z", "endDate": "2027-01-13T16:57:17.141Z", "autoRenew": true, "renewalDays": 30 },
   "usageLevels": { "padelcloud": {
-    "reservasMes": { "resetTimeStamp": "2027-01-14T16:57:17.330Z", "consumed": 0 },
-    "torneosMes": { "resetTimeStamp": "2027-01-14T16:57:17.330Z", "consumed": 0 } } },
+    "reservasMes": { "resetTimeStamp": "2027-01-14T16:57:17.145Z", "consumed": 0 },
+    "torneosMes": { "resetTimeStamp": "2027-01-14T16:57:17.145Z", "consumed": 0 } } },
   "contractedServices": { "padelcloud": "1.0.0" },
   "subscriptionPlans": { "padelcloud": "basico" },
-  "subscriptionAddOns": { "padelcloud": { "packPistas": 1 } },
+  "subscriptionAddOns": {},
   "history": [],
-  "id": "6b201fed77138a4643b3c0c3",
-  "contractVersion": "0-bc6ebae655f82123"
+  "id": "6b201fed77138a4643b3c07e",
+  "contractVersion": "0-977685c50876a008"
 }
 ```
 
@@ -226,6 +229,8 @@ Content-Type: application/json
 ```
 
 → `200` con el contrato actualizado. Sin `keepBillingPeriod=true` SPACE reinicia el periodo de facturación.
+
+> **SPACE aplica el cambio en el momento.** La bajada diferida (bajar de plan o quitar un add-on cuenta desde el mes siguiente) y el `409 PLAN_DOWNGRADE_CONFLICT` los gestiona Clubes en `PUT /clubes/{id}/suscripcion` (`pricing.md` §5). SPACE solo recibe el cambio cuando toca aplicarlo; las subidas se mandan al momento.
 
 - **Para quitar un add-on, no se incluye** (cantidad `0` da error). Sin add-ons: `"subscriptionAddOns": {}`.
 - Errores (`400` salvo el plan inexistente, que es `404`), siempre con `errors[].code`:
