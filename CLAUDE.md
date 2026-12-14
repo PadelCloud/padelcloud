@@ -199,17 +199,17 @@ Partidos abiertos por nivel, resultados, torneos y ranking ELO.
 |---|---|---|
 | GET | `/api/v1/partidos?abiertos=true&nivel=` | 200 |
 | GET | `/api/v1/partidos/{id}` | 200 · 404 |
-| POST | `/api/v1/partidos` | 201 · 400 · 403 · 503 si Reservas no responde |
+| POST | `/api/v1/partidos` | 201 · 400 · 403 · 404 · 409 (la reserva ya tiene partido, o error de Reservas) · 503 si Reservas no responde |
 | PUT | `/api/v1/partidos/{id}` | 200 · 400 · 404 (incluye resultado) |
 | DELETE | `/api/v1/partidos/{id}` | 204 · 404 |
 | GET / POST / PUT / DELETE | `/api/v1/torneos[/{id}]` | 200/201/204 · 400 · 403 · 404 |
 | GET | `/api/v1/ranking?ciudad=&categoria=` | 200 · ranking general, público y gratis (servido por la Lambda) |
 | GET | `/api/v1/ranking?club={clubId}` | 200 · 403 si el club no es Premium · ranking del club (servido por la Lambda) |
 
-**Modelos**: `Partido` (`torneoId?`, `reservaId`, `clubId`, `jugadores: id[4]`, `nivelObjetivo`, `estado: abierto | completo | jugado | aplazado`, `resultado: Set[]`) · `Torneo` (`clubId`, `nombre`, `categoria`, `fechaInicio`, `fechaFin`, `inscritos: Pareja[]`, `estado: pendiente | confirmado | rechazado`) · `JugadorMV` (`jugadorId`, `nombre`, `nivel`, `elo`, `ciudad`).
+**Modelos**: `Partido` (`torneoId?`, `reservaId` (único), `clubId`, `organizadorId`, `jugadores: id[4]`, `nivelObjetivo`, `estado: abierto | completo | jugado | aplazado | cancelado`, `resultado: Set[]`) · `Torneo` (`clubId`, `nombre`, `categoria`, `fechaInicio`, `fechaFin`, `inscritos: Pareja[]`, `estado: pendiente | confirmado | rechazado`) · `JugadorMV` (`jugadorId`, `nombre`, `nivel`, `elo`, `ciudad`).
 
 - **Consume**: `jugador.*` y `elo.actualizado` → `JugadorMV`; `reserva.cancelada` → partido `aplazado`.
-- **Llama a**: `POST /api/v1/reservas` en Reservas (con circuit breaker); Ranking (Lambda) al registrar un resultado.
+- **Llama a** (con circuit breaker): en Reservas, `GET` y `PUT /reservas/{id}` para abrir, cancelar y cerrar la reserva de un partido, `POST`/`DELETE /reservas/{id}/jugadores` al unirse o salir (el alta con `x-internal-key`), y `POST`/`DELETE /reservas` en la saga de torneos; Ranking (Lambda) al registrar un resultado.
 - **Publica**: `partido.jugado`, `elo.actualizado` (con los ELO que devuelve Ranking).
 - **SPACE**: según el plan del club organizador, limita los torneos al mes, activa el matchmaking por nivel en partidos abiertos y el ranking propio del club. El `clubId` del partido sale de la reserva que devuelve Reservas.
 - **Saga "crear torneo"** (deshacer transacciones distribuidas): torneo en estado `pendiente` → se reserva una pista para cada partido → si falla alguna reserva, se borran (`DELETE`) las ya creadas y el torneo pasa a `rechazado`.
@@ -234,8 +234,10 @@ Nadie lee la base de datos de otro servicio (sección 4).
 | Origen → destino | Operación | Cuándo | Si falla |
 |---|---|---|---|
 | Frontend → Gateway → servicio | Todas las rutas `/api/v1/*` | Cada petición de usuario | Gateway responde `502`/`503` |
-| Partidos → Reservas | `POST /api/v1/reservas` | Crear un partido o cada partido de un torneo | Circuit breaker abierto → `503` al cliente |
+| Partidos → Reservas | `POST /api/v1/reservas` | Cada partido de un torneo (un partido normal se abre desde una reserva existente: `GET` + `PUT` con `abierta: true`; ver docs/partidos) | Circuit breaker abierto → `503` al cliente |
 | Partidos → Reservas | `DELETE /api/v1/reservas/{id}` | Compensación de la saga de torneo | Reintento; si no, se registra para revisión manual |
+| Partidos → Reservas | `GET` y `PUT /api/v1/reservas/{id}` (con `abierta`) | Abrir un partido desde una reserva, cancelarlo o borrarlo (cierra la reserva) | Circuit breaker abierto → `503`; el partido no cambia |
+| Partidos → Reservas | `POST` / `DELETE /api/v1/reservas/{id}/jugadores` | Unirse a un partido (`POST` con el JWT del que se une y `x-internal-key`) o salir | Circuit breaker abierto → `503`; si falla al guardar el partido, se deshace con el `DELETE` |
 | Partidos → Ranking (Lambda) | `POST /elo` (6.4) | Al registrar un resultado | Circuit breaker; el partido queda `jugado` con ELO pendiente y un job reintenta |
 | Reservas → Clubes | `GET /api/v1/clubes/{clubId}/pistas/{pistaId}` | **Solo** si la pista aún no está en `PistaMV` (arranque o evento perdido); guarda el resultado en la MV | Circuit breaker abierto → `503` |
 | Gateway, Clubes, Reservas, Partidos → SPACE | Evaluar funcionalidad o límite del club | Antes de cada operación sujeta al plan | Lo decide cada servicio y lo documenta (recomendado: denegar con `503`, no regalar el plan) |

@@ -14,4 +14,5 @@ module.exports = {
     publicKey: pem(requireEnv('JWT_PUBLIC_KEY')),
     issuer: 'padelcloud-jugadores',
   },
+  internalKey: requireEnv('INTERNAL_KEY'),
 };
