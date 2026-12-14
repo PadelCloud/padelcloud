@@ -16,6 +16,7 @@ Antes de tocar la API, los eventos o el plan, lee de `docs/entregas/01-diseno/`:
 4. **Un cambio en un contrato compartido** (`GET /clubes/{clubId}/pistas/{pistaId}` que llama Reservas, eventos `club.*` y `pista.*`, nombres del pricing) no se hace sin avisar: se para, se explica a qué pareja afecta y se apunta en `docs/clubes/README.md` §4.
 5. **Stack fijo**: Node.js LTS + Express en JavaScript, MongoDB con Mongoose, Jest + supertest. Una dependencia nueva se justifica antes de instalarla.
 6. **Ramas** desde `dev` con el formato `clubes/<feat|fix|docs|test|chore>/<descripcion>`; PR a `dev`, nunca push directo. **Commits** en Conventional Commits con scope (`feat(clubes): …`, `feat(pricing): …`) y con la autoría de quien hace el trabajo: se evalúa la contribución individual.
+7. **TDD siempre**: no se escribe funcionalidad sin un test previo que falle. Ciclo rojo → verde → refactor (detalle en `/clubes-alcance` §7). Una tarea no está terminada hasta que lint, tests de componente, tests out-of-process e imagen Docker están en verde.
 
 ## Skills de P2
 
