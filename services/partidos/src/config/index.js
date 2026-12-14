@@ -1,3 +1,5 @@
+const { createPublicKey } = require('node:crypto');
+
 function requireEnv(name) {
   const value = process.env[name];
   if (!value) throw new Error(`Falta la variable de entorno ${name}`);
@@ -7,11 +9,21 @@ function requireEnv(name) {
 /** Las claves PEM llegan en una sola línea con `\n` literales (docs/jugadores, «Claves y tokens»). */
 const pem = (value) => value.replace(/\\n/g, '\n');
 
+/** Falla al arrancar si la clave no es un PEM válido (con comillas, cortada…), en vez de dar 401 a todos los tokens. */
+function publicKey(name) {
+  const value = pem(requireEnv(name));
+  try {
+    return createPublicKey(value);
+  } catch (err) {
+    throw new Error(`${name} no es una clave pública PEM válida: ${err.message}`, { cause: err });
+  }
+}
+
 module.exports = {
   port: Number(process.env.PORT) || 3000,
   mongoUrl: requireEnv('MONGO_URL'),
   jwt: {
-    publicKey: pem(requireEnv('JWT_PUBLIC_KEY')),
+    publicKey: publicKey('JWT_PUBLIC_KEY'),
     issuer: 'padelcloud-jugadores',
   },
   internalKey: requireEnv('INTERNAL_KEY'),
