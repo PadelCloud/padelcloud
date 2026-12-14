@@ -27,4 +27,9 @@ module.exports = {
     issuer: 'padelcloud-jugadores',
   },
   internalKey: requireEnv('INTERNAL_KEY'),
+  reservasUrl: requireEnv('RESERVAS_URL'),
+  ranking: {
+    url: requireEnv('RANKING_URL'),
+    apiKey: requireEnv('RANKING_API_KEY'),
+  },
 };
