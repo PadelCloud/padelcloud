@@ -54,7 +54,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 - [x] **T01** Prometheus + Grafana en `infra/monitoring/` (compose propio incluido en `infra/docker-compose.yml`), scraping de todos los `/metrics` y Grafana conectado a Prometheus. Guía para las parejas en `infra/monitoring/README.md`. · **compromiso de equipo** · **Jesús**
 - [x] **T02** Esqueleto de `services/partidos/`: Express, `routes/v1` → `controllers` → `services` → `models`, `/health`, middleware de errores con el formato de comunicacion.md §4, ESLint, Jest + Supertest + `mongodb-memory-server`, `npm test` en verde con 1 test. · **B, base de N5+ (calidad de código)** · **Juan** · [PR #13](https://github.com/PadelCloud/padelcloud/pull/13)
 - [x] **T03** `Dockerfile` (contexto raíz, `COPY services/partidos/…`) + `.github/workflows/partidos.yml` (lint, test, build de la imagen en cada push). · **B (Docker + CI)** · **Juan** · [PR #14](https://github.com/PadelCloud/padelcloud/pull/14)
-- [ ] **T04** Middleware JWT RS256 con `JWT_PUBLIC_KEY` y roles `jugador`/`admin_club`, con tokens de prueba del script de P1. · **B (autenticación) + A(f)** · **Jesús**
+- [x] **T04** Middleware JWT RS256 con `JWT_PUBLIC_KEY` y roles `jugador`/`admin_club`, con tokens de prueba del script de P1. · **B (autenticación) + A(f)** · **Jesús**
 
 ## Hito 1 · API al 100 % e integración · hasta el martes 16 dic
 
