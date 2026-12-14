@@ -70,7 +70,7 @@ Para cada endpoint nuevo o modificado:
 - `POST` → `201` + cabecera `Location` + recurso. `PUT` reemplaza el recurso completo → `200`. `DELETE` → `204` y el `GET` posterior da `404`. `GET` no escribe nada.
 - Id mal formado → `400 INVALID_ID`; inexistente → `404 NOT_FOUND`.
 - Errores con `{ error, message, details, requestId }` y un código del catálogo. Sin trazas ni mensajes de Mongo.
-- Rutas protegidas con `authenticate` y comprobación de dueño; las públicas son solo los `GET` de clubes y pistas, `/health`, `/metrics` y `/api/v1/docs`.
+- Rutas protegidas con `authenticate` y comprobación de dueño; las públicas son solo los `GET` de clubes y pistas (no `GET /clubes/{id}/suscripcion`, que es solo del `admin_club` de ese club), `/health`, `/metrics` y `/api/v1/docs`.
 - Límites y funcionalidades del plan consultados con el cliente de SPACE; SPACE caído → `503`, nunca se deja pasar.
 - Eventos publicados después de guardar, con el `data` exacto del contrato.
 - `openapi.yaml` refleja rutas, parámetros, cuerpos y todos los códigos de respuesta.
@@ -81,6 +81,7 @@ Para cada endpoint nuevo o modificado:
 - Los clientes externos (SPACE, Google Maps, S3, broker) van mockeados en `tests/component/`.
 - Los tests comprueban comportamiento (código de estado, cuerpo, evento publicado), no detalles internos.
 - Los nombres de los tests describen el caso en español: «devuelve 403 si el club supera maxPistas».
+- Cada `feat` tiene sus tests escritos antes (el commit `test(...)` va antes que el `feat(...)`, ver `/clubes-alcance` §7). Si no es así, se indica en el informe.
 
 ## 7. Comprobaciones
 
@@ -88,11 +89,17 @@ Desde `services/clubes/` (o `infra/pricing/mock/` si el cambio es del mock, o `f
 
 ```bash
 npm run lint
-npm test
-docker build -t clubes-check .
+npm run test:component
+npm run test:outofprocess
 ```
 
-Si falla algo, arréglalo solo si es consecuencia del cambio de la rama; si ya fallaba en `dev`, dilo. Si Docker no está arrancado, no des la imagen por comprobada: indícalo.
+Y la imagen, desde la raíz del repo (el contexto de build es la raíz):
+
+```bash
+docker build -f services/clubes/Dockerfile -t clubes-check .
+```
+
+**Cualquier fallo bloquea el PR**, también si ya fallaba en `dev` o si una comprobación no se ha podido ejecutar (por ejemplo, Docker no está arrancado). Arregla lo que sea consecuencia del cambio de la rama; lo demás se para y se avisa.
 
 ## 8. Commits y PR
 
@@ -105,7 +112,7 @@ Si falla algo, arréglalo solo si es consecuencia del cambio de la rama; si ya f
 
 Termina con un resumen corto:
 
-1. **Veredicto**: listo para PR, o qué lo bloquea.
+1. **Veredicto**: listo para PR, o qué lo bloquea (cualquier comprobación del §7 en rojo o sin ejecutar).
 2. **Arreglado en esta pasada**: lista breve.
 3. **Pendiente de decisión**: fallos de lógica, cambios de contrato o refactors que exceden la rama.
 4. **Comprobaciones**: resultado de lint, tests e imagen, con lo que no se haya podido ejecutar.

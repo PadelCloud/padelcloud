@@ -86,7 +86,7 @@ Reglas de capa: un controlador no habla con Mongoose ni con clientes externos; u
 - **Nombres**: dominio en español (`clubes`, `pista`, `precioHora`); el resto del código en inglés. Campos en `camelCase`.
 - **Respuestas**: el recurso tal cual, sin envoltorio; el id se expone como `id`. Listados como array con `X-Total-Count`, `?limit=` (20, máximo 100) y `?offset=`.
 - **Verbos**: `POST` → `201` + `Location`; `PUT` reemplaza el recurso completo → `200`; `DELETE` borra de verdad → `204` y el `GET` posterior da `404`; `GET` no modifica nada.
-- **Errores**: siempre `{ error, message, details: [{ field, message }], requestId }` con los códigos del catálogo (`VALIDATION_ERROR`, `INVALID_ID`, `UNAUTHORIZED`, `FORBIDDEN`, `FEATURE_NOT_IN_PLAN`, `PLAN_LIMIT_EXCEEDED`, `NOT_FOUND`, `CONFLICT`, `PLAN_DOWNGRADE_CONFLICT`, `SERVICE_UNAVAILABLE`). Sin trazas ni mensajes internos de Mongo.
+- **Errores**: siempre `{ error, message, details: [{ field, message }], requestId }` con los códigos del catálogo (`VALIDATION_ERROR`, `INVALID_ID`, `UNAUTHORIZED`, `FORBIDDEN`, `FEATURE_NOT_IN_PLAN`, `PLAN_LIMIT_EXCEEDED`, `NOT_FOUND`, `CONFLICT`, `PLAN_DOWNGRADE_CONFLICT`, `SERVICE_UNAVAILABLE`, `INTERNAL_ERROR`). Sin trazas ni mensajes internos de Mongo. `500 INTERNAL_ERROR` es el error genérico y también lo que respondemos si otro servicio nos contesta `401` (fallo de integración, no del usuario; `comunicacion.md` §7).
 - **Auth**: JWT RS256 validado con `JWT_PUBLIC_KEY`, emisor `padelcloud-jugadores`. La propiedad del club se comprueba con `club.adminId === sub`.
 - **Plan**: siempre el del **club**, consultado con el cliente propio de SPACE. Si SPACE no responde, `503` y no se ejecuta la operación.
 - **Eventos**: se publican después de guardar, con el sobre común (`id`, `type`, `version`, `occurredAt`, `source: "clubes"`, `data`). Si el broker falla, se reintenta y se registra; no se deshace la operación.
@@ -96,10 +96,19 @@ Reglas de capa: un controlador no habla con Mongoose ni con clientes externos; u
 
 ## 6. Un endpoint no está terminado hasta que tiene
 
+- [ ] Tests de componente positivos **y negativos** (validación, sin token, sin permiso, no existe, límite del plan, dependencia caída), escritos **antes** que el código (§7).
 - [ ] Validación en el esquema Mongoose y en la entrada del controlador.
-- [ ] Tests de componente positivos **y negativos** (validación, sin token, sin permiso, no existe, límite del plan, dependencia caída).
 - [ ] `openapi.yaml` actualizado.
 - [ ] Métricas (la ruta entra en `http_requests_total` y, si aplica, un contador de negocio).
-- [ ] `npm test` y `npm run lint` en verde desde `services/clubes/`.
+- [ ] Todo en verde (§7, punto 6).
 
 Antes de abrir el PR, ejecuta `/clubes-clean`.
+
+## 7. Metodología: TDD
+
+1. **Rojo.** Antes de tocar `src/`, escribe los tests de componente del comportamiento: el caso positivo y los negativos de la lista del §6 (validación, sin token, sin permiso, no existe, límite del plan, dependencia caída). Ejecútalos y comprueba que **fallan por el motivo esperado**, no por un import roto o un error de sintaxis. Si un test nuevo pasa sin código nuevo, está mal planteado: corrígelo antes de seguir.
+2. **Verde.** Escribe el código mínimo para que pasen. No cambies un test para que pase; si el test estaba mal, dilo y explica el cambio.
+3. **Refactor.** Con todo en verde, limpia (métodos cortos, sin código repetido, cada capa en su sitio) y ejecuta la suite completa después de cada cambio.
+4. **Fallos.** Para arreglar un bug, primero un test que lo reproduzca y falle.
+5. **Commits.** El test va antes que la funcionalidad: `test(clubes): …` y después `feat(clubes): …`. Así el historial demuestra que se ha trabajado con TDD.
+6. **Terminado** significa todo en verde: `npm run lint`, `npm run test:component` y `npm run test:outofprocess` desde `services/clubes/`, y `docker build -f services/clubes/Dockerfile .` desde la raíz del repo (el contexto de build es la raíz, ver `docs/infra/README.md`). Si algo falla, aunque ya fallara en `dev`, la tarea no está terminada: se para y se avisa.
