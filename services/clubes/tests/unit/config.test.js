@@ -1,5 +1,6 @@
 const { loadConfig, getConfig } = require('../../src/config');
-const { publicKey } = require('../helpers/auth');
+const { generateKeyPairSync } = require('node:crypto');
+const { publicKey, newKeyPair } = require('../helpers/auth');
 
 // En las variables de entorno la clave PEM llega en una línea, con los saltos escritos como \n.
 const ONE_LINE_KEY = publicKey.replace(/\n/g, '\\n');
@@ -70,6 +71,18 @@ describe('loadConfig', () => {
     const notAKey = '-----BEGIN PUBLIC KEY-----\\nABC\\n-----END PUBLIC KEY-----';
 
     expect(() => loadConfig({ ...validEnv(), JWT_PUBLIC_KEY: notAKey })).toThrow(/JWT_PUBLIC_KEY/);
+  });
+
+  test('rechaza un JWT_PUBLIC_KEY que es una clave EC, que no sirve para RS256', () => {
+    const ecKey = generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({ type: 'spki', format: 'pem' });
+
+    expect(() => loadConfig({ ...validEnv(), JWT_PUBLIC_KEY: ecKey })).toThrow(/JWT_PUBLIC_KEY/);
+  });
+
+  test('rechaza un JWT_PUBLIC_KEY que es una clave privada', () => {
+    const { privateKey } = newKeyPair();
+
+    expect(() => loadConfig({ ...validEnv(), JWT_PUBLIC_KEY: privateKey })).toThrow(/JWT_PUBLIC_KEY/);
   });
 
   test('acepta mongodb+srv:// (Atlas) y amqps://', () => {
