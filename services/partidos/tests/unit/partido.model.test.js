@@ -56,6 +56,13 @@ describe('Modelo Partido', () => {
       expect(errores.jugadores).toBe('Máximo 4 jugadores');
     });
 
+    test.each([
+      ['jugadores', 'Falta la lista de jugadores'],
+      ['resultado', 'El resultado debe ser una lista de sets'],
+    ])('%s: null es un error de validación, no un fallo interno', async (campo, mensaje) => {
+      expect(await erroresDe(datosValidos({ [campo]: null }))).toEqual({ [campo]: mensaje });
+    });
+
     test('rechaza un jugador repetido', async () => {
       const repetido = id();
       const errores = await erroresDe(datosValidos({ jugadores: [repetido, repetido] }));

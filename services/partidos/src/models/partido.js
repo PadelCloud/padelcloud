@@ -50,6 +50,7 @@ const partidoSchema = new Schema(
     // El orden define las parejas del resultado: [0] y [1] son la pareja1; [2] y [3], la pareja2.
     jugadores: {
       type: [ObjectId],
+      required: [true, 'Falta la lista de jugadores'],
       validate: [
         { validator: (ids) => ids.length <= MAX_JUGADORES, message: `Máximo ${MAX_JUGADORES} jugadores` },
         { validator: sinRepetidos, message: 'Un jugador no puede estar dos veces' },
@@ -67,6 +68,7 @@ const partidoSchema = new Schema(
     },
     resultado: {
       type: [setSchema],
+      required: [true, 'El resultado debe ser una lista de sets'],
       validate: [
         { validator: (sets) => sets.length <= MAX_SETS, message: `Máximo ${MAX_SETS} sets` },
         { validator: hayGanadora, message: 'Una pareja tiene que ganar más sets que la otra' },
@@ -108,9 +110,10 @@ function validarResultadoSegunEstado(partido) {
   }
 }
 
+// Una lista a null ya la rechaza `required`: aquí no se comprueba.
 partidoSchema.pre('validate', function validarEntreCampos() {
-  validarJugadoresSegunEstado(this);
-  validarResultadoSegunEstado(this);
+  if (this.jugadores) validarJugadoresSegunEstado(this);
+  if (this.resultado) validarResultadoSegunEstado(this);
 });
 
 module.exports = model('Partido', partidoSchema);
