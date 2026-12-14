@@ -50,6 +50,7 @@ Qué se ha implementado al final (endpoints, modelos, eventos, características 
 ### Modelo `Partido`
 
 - [`src/models/partido.js`](../../services/partidos/src/models/partido.js): `reservaId` (único: una reserva, un partido), `clubId`, `organizadorId`, `torneoId?`, `jugadores` (máx. 4, sin repetidos), `nivelObjetivo?` (1–7), `estado` y `resultado` (sets `{ pareja1, pareja2 }`, máx. 3, sin empates). Reglas entre campos: `abierto` tiene menos de 4 jugadores, `completo` y `jugado` tienen 4, y solo un partido `jugado` tiene `resultado` (y lo necesita), con una pareja que gana más sets que la otra: un 1-1 no vale, un partido a un solo set sí. Fechas `creadoEn`/`actualizadoEn` y `id` en el JSON (comunicacion.md §3).
+- **Parejas:** las define el orden de `jugadores`: `jugadores[0]` y `[1]` son la `pareja1`, y `jugadores[2]` y `[3]` la `pareja2`. Es el mismo orden que `parejas` en `POST /elo` (comunicacion.md §7.4), así que quien guarde un partido (también la saga de torneos) tiene que respetarlo.
 - [`src/models/partidoEstados.js`](../../services/partidos/src/models/partidoEstados.js): transiciones de [Estados de un partido](#estados-de-un-partido). Las comprueba el servicio antes de guardar (409 `INVALID_STATE`).
 - [`src/models/partidoResultado.js`](../../services/partidos/src/models/partidoResultado.js): `ganadora(sets)` devuelve `0`, `1` o `null`, con los valores de `ganadora` de `POST /elo` (comunicacion.md §7.4). La usa la validación y la usará T12 al llamar a la Lambda.
 

@@ -47,6 +47,7 @@ const partidoSchema = new Schema(
     clubId: { type: ObjectId, required: [true, 'Falta el club'] },
     organizadorId: { type: ObjectId, required: [true, 'Falta el organizador'] },
     torneoId: { type: ObjectId, default: null },
+    // El orden define las parejas del resultado: [0] y [1] son la pareja1; [2] y [3], la pareja2.
     jugadores: {
       type: [ObjectId],
       validate: [

@@ -2,7 +2,7 @@
 
 > Estado vivo del trabajo de P4 (Jesús Villalba @jesvii · Juan Ramírez @Juanramire). Las **reglas** están en `CLAUDE.md`; aquí solo **qué falta, quién lo hace y para qué cuenta**.
 > Fuente de requisitos: `Proyecto-2027.pdf`. Contratos: `docs/entregas/01-diseno/` (reparto.md, comunicacion.md, pricing.md).
-> Última actualización: 11 dic 2026 · Estado: modelo `Partido` (T10).
+> Última actualización: 14 dic 2026 · Estado: modelo `Partido` (T10).
 
 ## Cómo se usa este fichero (para Claude y para nosotros)
 
@@ -131,3 +131,4 @@ Cada uno tiene **código propio en backend, frontend y tests** para que quede ev
 | 11 dic | Esqueleto de Partidos (T02): `/health`, `/metrics` con las métricas HTTP comunes (`http_requests_total`, `http_request_duration_seconds`, como en el PR #11), errores con el formato de comunicacion.md §4 y `X-Request-Id`. Actualizada la tabla de dependencias | [PR #13](https://github.com/PadelCloud/padelcloud/pull/13) |
 | 11 dic | Dockerfile según la plantilla de P1 (raíz como contexto, `HEALTHCHECK` en `/health`) y `partidos.yml` sobre `service.yml`. Hay que añadir el check `partidos / build` a los obligatorios de `dev` y `main` | [PR #14](https://github.com/PadelCloud/padelcloud/pull/14) |
 | 11 dic | Modelo `Partido` (T10): `reservaId` único (un partido por reserva), `nivelObjetivo` opcional (sin nivel no hay matchmaking), `abierto` < 4 jugadores y `completo`/`jugado` = 4 (así T11 puede guardar como `completo` una reserva que ya trae 4), `resultado` en sets `{ pareja1, pareja2 }` solo si `jugado`. Las transiciones están en `partidoEstados.js` y las aplica el servicio (T12), no el modelo. Tests del traductor de errores de Mongoose pendientes de T02 y `INTERNAL_KEY` (clave compartida con Reservas para T13) obligatoria en la config. Los tests del modelo van en `tests/unit/` y no cuentan para los 30 de componente | [PR #15](https://github.com/PadelCloud/padelcloud/pull/15) |
+| 14 dic | Revisión de Jesús en el PR #15: un partido `jugado` necesita una pareja que gane más sets (`ganadora(sets)`, reutilizable en T12; se admite un partido a un set) y las parejas las define el orden de `jugadores` (`[0]` y `[1]` contra `[2]` y `[3]`; T21 tiene que respetarlo) | `docs/partidos/README.md` §3 · [PR #15](https://github.com/PadelCloud/padelcloud/pull/15) |
