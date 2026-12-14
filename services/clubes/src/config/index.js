@@ -46,10 +46,12 @@ function invalidUrls(env) {
 // Las claves PEM llegan en una sola línea con los saltos escritos como \n.
 const pem = (value) => value.replace(/\\n/g, '\n');
 
-// Una clave mal copiada haría que todos los tokens dieran 401: mejor no arrancar.
-function isPublicKey(value) {
+// Una clave mal copiada haría que todos los tokens dieran 401: mejor no arrancar. createPublicKey
+// también acepta una clave privada (saca de ella la pública), así que se descarta aparte.
+function isRsaPublicKey(value) {
+  if (pem(value).includes('PRIVATE KEY')) return false;
   try {
-    return createPublicKey(pem(value)).type === 'public';
+    return createPublicKey(pem(value)).asymmetricKeyType === 'rsa';
   } catch {
     return false;
   }
@@ -66,7 +68,7 @@ function problemsWith(env) {
   const missing = missingVariables(env);
   if (missing.length) problems.push(`Faltan variables de entorno: ${missing.join(', ')}`);
   if (parsePort(env.PORT) === null) problems.push(`PORT debe ser un entero entre 1 y ${MAX_PORT}`);
-  if (env.JWT_PUBLIC_KEY && !isPublicKey(env.JWT_PUBLIC_KEY)) problems.push('JWT_PUBLIC_KEY no es una clave pública PEM');
+  if (env.JWT_PUBLIC_KEY && !isRsaPublicKey(env.JWT_PUBLIC_KEY)) problems.push('JWT_PUBLIC_KEY no es una clave pública RSA en PEM');
   return problems.concat(invalidUrls(env));
 }
 
