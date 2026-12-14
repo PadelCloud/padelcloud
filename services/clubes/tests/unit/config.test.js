@@ -1,10 +1,14 @@
-const { loadConfig } = require('../../src/config');
+const { loadConfig, getConfig } = require('../../src/config');
+const { publicKey } = require('../helpers/auth');
+
+// En las variables de entorno la clave PEM llega en una línea, con los saltos escritos como \n.
+const ONE_LINE_KEY = publicKey.replace(/\n/g, '\\n');
 
 const validEnv = () => ({
   PORT: '4000',
   MONGO_URL: 'mongodb://localhost:27017/clubes',
   RABBITMQ_URL: 'amqp://guest:guest@localhost:5672',
-  JWT_PUBLIC_KEY: '-----BEGIN PUBLIC KEY-----\\nABC\\n-----END PUBLIC KEY-----',
+  JWT_PUBLIC_KEY: ONE_LINE_KEY,
   SPACE_URL: 'http://localhost:5403/api/v1',
   SPACE_API_KEY: 'space-key',
   GOOGLE_MAPS_API_KEY: 'maps-key',
@@ -28,7 +32,7 @@ describe('loadConfig', () => {
       port: 4000,
       mongo: { url: 'mongodb://localhost:27017/clubes' },
       rabbitmq: { url: 'amqp://guest:guest@localhost:5672' },
-      jwt: { publicKey: '-----BEGIN PUBLIC KEY-----\nABC\n-----END PUBLIC KEY-----' },
+      jwt: { publicKey },
       space: { url: 'http://localhost:5403/api/v1', apiKey: 'space-key' },
       googleMaps: { apiKey: 'maps-key' },
       aws: { region: 'eu-west-1', accessKeyId: 'aws-id', secretAccessKey: 'aws-secret', s3Bucket: 'padelcloud-clubes' },
@@ -62,6 +66,12 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...validEnv(), [name]: value })).toThrow(new RegExp(name));
   });
 
+  test('rechaza un JWT_PUBLIC_KEY que no es una clave pública', () => {
+    const notAKey = '-----BEGIN PUBLIC KEY-----\\nABC\\n-----END PUBLIC KEY-----';
+
+    expect(() => loadConfig({ ...validEnv(), JWT_PUBLIC_KEY: notAKey })).toThrow(/JWT_PUBLIC_KEY/);
+  });
+
   test('acepta mongodb+srv:// (Atlas) y amqps://', () => {
     const config = loadConfig({
       ...validEnv(),
@@ -71,5 +81,15 @@ describe('loadConfig', () => {
 
     expect(config.mongo.url).toMatch(/^mongodb\+srv:/);
     expect(config.rabbitmq.url).toMatch(/^amqps:/);
+  });
+});
+
+describe('getConfig', () => {
+  test('carga la configuración de process.env', () => {
+    expect(getConfig().jwt.publicKey).toBe(process.env.JWT_PUBLIC_KEY);
+  });
+
+  test('la carga una sola vez y devuelve siempre el mismo objeto', () => {
+    expect(getConfig()).toBe(getConfig());
   });
 });

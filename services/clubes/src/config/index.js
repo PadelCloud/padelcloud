@@ -78,4 +78,8 @@ function loadConfig(env = process.env) {
   };
 }
 
-module.exports = { loadConfig };
+function getConfig() {
+  return loadConfig();
+}
+
+module.exports = { loadConfig, getConfig };
