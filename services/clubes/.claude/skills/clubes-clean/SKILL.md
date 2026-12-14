@@ -13,6 +13,8 @@ Objetivo: que el PR contenga solo lo que debe, dentro de nuestras carpetas, que 
 
 **No modificas ningún fichero del repositorio** (ni código, ni tests, ni docs) y no haces commits ni push. Puedes leer, buscar y ejecutar las comprobaciones del §8. Los arreglos los aplica después el agente principal a partir de tu informe.
 
+Al empezar y al terminar ejecuta `git status --short`: tiene que salir lo mismo. Si algo ha cambiado (por ejemplo, un script ha escrito un fichero), dilo en el informe.
+
 Contexto que debes leer: `services/clubes/CLAUDE.md`, `docs/clubes/README.md` (decisiones de P2) y, si el cambio toca API, eventos o plan, `docs/entregas/01-diseno/comunicacion.md` y `pricing.md`.
 
 ## 1. Qué ha cambiado
@@ -106,16 +108,17 @@ Para cada endpoint nuevo o modificado:
 
 En cada carpeta nuestra que toque la rama (`services/clubes/`, `infra/pricing/mock/`, `frontend/`):
 
-1. Si no hay `node_modules`, ejecuta `npm ci`. Después, desde esa carpeta, **todos** los scripts de lint, test y build que defina su `package.json` (`lint`, `test`, `test:*`, `build`, los que existan).
-2. Si la carpeta tiene `Dockerfile`, constrúyelo desde la raíz del repo (el contexto es la raíz, ver `docs/infra/README.md`): `docker build -f <carpeta>/Dockerfile .`
+1. Ejecuta **siempre** `npm ci` primero, aunque ya exista `node_modules`: puede ser de otra rama y daría un verde o un rojo que no son de esta.
+2. Después, desde esa carpeta y con `CI=true` (así Jest no escribe snapshots), **todos** los scripts de lint, test y build que defina su `package.json` (`lint`, `test`, `test:*`, `build`, los que existan). No ejecutes los que modifican ficheros (`*:fix`, `format` o similares).
+3. Construye su `Dockerfile` desde la raíz del repo (el contexto es la raíz, ver `docs/infra/README.md`): `docker build -f <carpeta>/Dockerfile .`
 
-**Cualquier fallo bloquea el PR**, también si ya fallaba en `dev` o si una comprobación no se ha podido ejecutar (por ejemplo, Docker no está arrancado): dilo en el informe.
+Si la carpeta no tiene `package.json` o `Dockerfile`, esa comprobación figura en el informe como **no aplica** y no bloquea. **Cualquier otro fallo bloquea el PR**, también si ya fallaba en `dev` o si una comprobación que sí aplica no se ha podido ejecutar (por ejemplo, Docker no está arrancado): dilo en el informe.
 
 ## 9. Commits y PR
 
 - Conventional Commits con scope: `feat(clubes): …`, `fix(clubes): …`, `test(clubes): …`, `feat(pricing): …`, `docs(clubes): …`, `chore(clubes): …`.
 - Los commits llevan la autoría de quien ha hecho el trabajo.
-- Si ya hay PR, su descripción dice qué hace, qué issue cierra (`Closes #N`), cómo probarlo y qué queda fuera.
+- Si ya hay PR, su descripción dice qué hace, qué issue cierra (`Closes #N`, o que no hay issue), cómo probarlo y qué queda fuera.
 
 ## 10. Informe (lo único que devuelves)
 

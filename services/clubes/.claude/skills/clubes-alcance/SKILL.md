@@ -102,7 +102,7 @@ Reglas de capa: un controlador no habla con Mongoose ni con clientes externos; u
 - [ ] Métricas (la ruta entra en `http_requests_total` y, si aplica, un contador de negocio).
 - [ ] Todo en verde (§7, punto 6).
 
-Antes de abrir el PR, ejecuta `/clubes-clean` (revisión independiente en un subagente) y aplica los arreglos de su informe.
+Antes de abrir el PR, ejecuta `/clubes-clean` (revisión independiente en un subagente) y aplica los arreglos de su informe; lo que deje pendiente de decisión se pregunta antes de tocarlo.
 
 ## 7. Metodología: TDD
 
