@@ -25,7 +25,7 @@ Ranking no va en Kubero: será una Lambda de AWS que desplegamos nosotros.
 
 ### Variables de entorno
 
-**Hacen falta ya.** Si falta una de las tres obligatorias, el servicio no arranca y el log dice cuál es.
+**Hacen falta ya.** Todas son obligatorias menos `PORT`: si falta una, el servicio no arranca y el log dice cuál es. Las tres últimas lo son desde la [PR #83](https://github.com/PadelCloud/padelcloud/pull/83); ponedlas ya aunque no esté fusionada, porque no molestan.
 
 | Variable | Para qué sirve | ¿Secreta? | Valor |
 |---|---|---|---|
@@ -33,6 +33,9 @@ Ranking no va en Kubero: será una Lambda de AWS que desplegamos nosotros.
 | `JWT_PUBLIC_KEY` | Validar los tokens que emite Jugadores | No: es una clave pública | La pública de **producción**, la misma que en el gateway. No la de `.env.example`, que es de desarrollo |
 | `INTERNAL_KEY` | Identificar a Partidos ante Reservas cuando un jugador se une a una reserva | **Sí** | Aleatoria, por ejemplo `openssl rand -hex 32`. **El mismo valor en Partidos y en Reservas** |
 | `PORT` | Puerto del servicio | No | Opcional. Sin definir, es 3000 |
+| `RESERVAS_URL` | Llamar a Reservas por la red interna | No | `http://<host interno de reservas>:3000`, **sin barra final** |
+| `RANKING_URL` | Llamar a la Lambda de Ranking | No | La URL de la Lambda, **sin barra final** (AWS la da con ella). Os la pasamos nosotros. Hasta que exista, vale una provisional: `http://ranking.invalid` |
+| `RANKING_API_KEY` | Autenticarse en la Lambda | **Sí** | Os la pasamos nosotros. Hasta que exista la Lambda, vale cualquier texto |
 
 `NODE_ENV=production` ya viene en la imagen.
 
@@ -40,12 +43,9 @@ Ranking no va en Kubero: será una Lambda de AWS que desplegamos nosotros.
 
 | Variable | Para qué servirá | ¿Secreta? | Valor |
 |---|---|---|---|
-| `RESERVAS_URL` | Llamar a Reservas por la red interna | No | `http://<host interno de reservas>:3000` |
 | `RABBITMQ_URL` | Publicar y recibir eventos | **Sí**: lleva usuario y contraseña | `amqp://<usuario>:<contraseña>@<host interno de rabbitmq>:5672` |
 | `SPACE_URL` | Consultar el plan del club | No | La da P2. Nombre propuesto en la PR #41, sin fusionar |
 | `SPACE_API_KEY` | Autenticarse en SPACE | **Sí** | La da P2. Nombre propuesto en la PR #41, sin fusionar |
-| `RANKING_URL` | Llamar a la Lambda de Ranking | No | La URL de la Lambda. Os la pasamos nosotros |
-| `RANKING_API_KEY` | Autenticarse en la Lambda | **Sí** | Os la pasamos nosotros |
 
 Los secretos van solo en Kubero. Nunca en el repo, en una issue ni en una PR.
 
@@ -71,7 +71,8 @@ En el gateway tampoco puede llevar comillas. Allí no se comprueba al arrancar: 
 | Dependencia | ¿Cuándo? | Si no está |
 |---|---|---|
 | MongoDB | Ya | Al arrancar, reintenta 30 s y se para. Si se cae después, `/health` da 503 |
-| Reservas, RabbitMQ, SPACE y la Lambda de Ranking | Más adelante | Hoy no afecta |
+| Reservas y la Lambda de Ranking | Más adelante, pero sus variables hacen falta ya | El servicio arranca igual. Cuando haya rutas que las usen, esas peticiones darán 503 |
+| RabbitMQ y SPACE | Más adelante | Hoy no afecta |
 
 Partidos no llama a Jugadores: valida los tokens con la clave pública.
 
