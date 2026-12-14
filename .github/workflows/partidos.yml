@@ -1,0 +1,16 @@
+name: partidos
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  partidos:
+    uses: ./.github/workflows/service.yml
+    with:
+      working-directory: services/partidos
+      image: partidos
