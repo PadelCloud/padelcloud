@@ -84,6 +84,14 @@ describe('authenticate', () => {
     expectError(res, 401, 'UNAUTHORIZED');
   });
 
+  test('devuelve 401 si el token está firmado con RS512 aunque la clave sea la buena', async () => {
+    const token = signToken({ sub: JUGADOR_ID, rol: 'jugador' }, { algorithm: 'RS512' });
+
+    const res = await get('/perfil', bearer(token));
+
+    expectError(res, 401, 'UNAUTHORIZED');
+  });
+
   test.each([
     ['sin sub', { rol: 'jugador' }],
     ['sin rol', { sub: JUGADOR_ID }],
@@ -128,7 +136,10 @@ describe('requireRole', () => {
 describe('requireClubOwner', () => {
   beforeAll(connectDb, DB_TIMEOUT);
   afterAll(disconnectDb);
-  afterEach(() => Club.deleteMany({}));
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await Club.deleteMany({});
+  });
 
   const crearClub = (adminId = ADMIN_ID) => Club.create({ adminId });
 
@@ -187,6 +198,5 @@ describe('requireClubOwner', () => {
 
     expectError(res, 401, 'UNAUTHORIZED');
     expect(findById).not.toHaveBeenCalled();
-    findById.mockRestore();
   });
 });
