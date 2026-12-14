@@ -158,7 +158,7 @@ No se devuelven trazas, mensajes internos de Mongo ni datos de otros usuarios.
 | 409 | `INVALID_STATE` | Transición de estado no permitida | Resultado en un partido `abierto` |
 | 429 | `TOO_MANY_REQUESTS` | Throttling del gateway o de `/auth/login` | Ver sección 6 |
 | 500 | `INTERNAL_ERROR` | Error no previsto | — |
-| 503 | `SERVICE_UNAVAILABLE` | Un servicio del que depende no responde o su circuit breaker está abierto | Reservas caído al crear un partido |
+| 503 | `SERVICE_UNAVAILABLE` | Un servicio del que depende no responde o su circuit breaker está abierto | Reservas caído al unirse a un partido |
 
 Los errores por plan incluyen datos para que el frontend pueda proponer mejorar de plan:
 
@@ -254,7 +254,7 @@ Cómo se traducen los errores del servicio llamado:
 | Respuesta del servicio llamado | Qué responde el que llama |
 |---|---|
 | `2xx` | Sigue con su lógica |
-| `400`, `403`, `404`, `409` con sentido para el usuario | El mismo código y el mismo `error` (por ejemplo, `409 PISTA_OCUPADA` al crear un partido) |
+| `400`, `403`, `404`, `409` con sentido para el usuario | El mismo código y el mismo `error` (por ejemplo, `409 CONFLICT` al unirse a un partido lleno, o `409 PISTA_OCUPADA` en la saga de torneos) |
 | `401` | `500 INTERNAL_ERROR`: indica un fallo de integración, no del usuario |
 | `5xx`, timeout o circuit breaker abierto | `503 SERVICE_UNAVAILABLE` con `dependency` |
 
@@ -263,6 +263,10 @@ Cómo se traducen los errores del servicio llamado:
 Por cada partido en la saga de un torneo. Petición y respuesta igual que en la [sección 3](#3-respuestas-de-éxito). Partidos guarda el `id` como `reservaId` y toma el `clubId` de la respuesta.
 
 > **Cambio del 11 dic (P3 + P4):** un partido normal **no crea la reserva**: se abre desde una reserva que ya tiene el organizador (`POST /partidos { reservaId, nivelObjetivo }`). Partidos la lee con `GET /reservas/{id}`, la abre con `PUT` y `abierta: true`, y quien se une entra en la reserva con su propio JWT (`POST /reservas/{id}/jugadores`). Detalle en [docs/partidos §2](../../partidos/README.md#abrir-un-partido).
+>
+> - **Unirse:** además del JWT del que se une, Partidos manda la cabecera **`x-internal-key`** con el valor de la variable **`INTERNAL_KEY`** (la misma en Partidos y Reservas). Sin ella, Reservas no deja unirse a una reserva abierta. El creador de la reserva y el `DELETE` no la necesitan.
+> - **`PUT /reservas/{id}`:** `abierta` es obligatorio (si falta, `400`) y `jugadores` se ignora: los jugadores solo cambian con `/reservas/{id}/jugadores`.
+> - El creador de la reserva no puede salirse (`409 CONFLICT`).
 
 ### 7.2 Partidos → Reservas · compensación de la saga
 
