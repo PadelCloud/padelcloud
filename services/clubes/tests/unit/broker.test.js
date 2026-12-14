@@ -82,6 +82,18 @@ describe('broker', () => {
     expect(broker.isConnected()).toBe(true);
   });
 
+  test('un error del canal no tumba el proceso y se reconecta', async () => {
+    const first = fakeConnection();
+    amqp.connect.mockResolvedValueOnce(first).mockResolvedValueOnce(fakeConnection());
+    await broker.connect(URL);
+
+    expect(() => first.channel.emit('error', new Error('NOT_FOUND - no exchange'))).not.toThrow();
+    first.channel.emit('close');
+    await jest.advanceTimersByTimeAsync(RETRY_DELAY_MS);
+
+    expect(broker.isConnected()).toBe(true);
+  });
+
   test('close() cierra la conexión y no vuelve a conectar', async () => {
     const connection = fakeConnection();
     amqp.connect.mockResolvedValue(connection);
