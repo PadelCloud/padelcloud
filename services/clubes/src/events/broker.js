@@ -45,9 +45,12 @@ async function createChannel(conn) {
 async function open() {
   try {
     const conn = await amqp.connect(url);
-    const ch = await createChannel(conn);
+    // Sin listener de 'error', amqplib lo relanza fuera de cualquier try/catch y el proceso cae:
+    // se registra antes de cualquier otro await, en la conexión y en el canal.
     conn.on('error', (err) => console.error('[rabbitmq] Error de conexión:', err.message));
+    const ch = await createChannel(conn);
     conn.on('close', onConnectionClosed);
+    ch.on('error', (err) => console.error('[rabbitmq] Error de canal:', err.message));
     ch.on('close', () => onChannelClosed(conn));
     connection = conn;
     channel = ch;
