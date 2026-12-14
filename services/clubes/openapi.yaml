@@ -1,0 +1,128 @@
+openapi: 3.0.3
+info:
+  title: PadelCloud · Clubes
+  version: 0.1.0
+  description: |
+    Clubes, pistas, fotos y suscripción del club a un plan.
+
+    Contrato común (formato de errores, paginación, autenticación): `docs/entregas/01-diseno/comunicacion.md`.
+    Todas las respuestas llevan la cabecera `X-Request-Id` (la del gateway o una generada).
+servers:
+  - url: /
+security:
+  - bearerAuth: []
+tags:
+  - name: técnico
+    description: Estado del servicio
+
+paths:
+  /health:
+    get:
+      tags: [técnico]
+      operationId: health
+      security: []
+      summary: Estado del servicio y de sus dependencias
+      responses:
+        '200':
+          description: Mongo y RabbitMQ responden
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '503':
+          description: Falla alguna dependencia (`status` es `degraded`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+              example:
+                status: degraded
+                service: clubes
+                version: 0.1.0
+                checks: { mongo: ok, rabbitmq: down }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT RS256 emitido por Jugadores (`POST /api/v1/auth/login`).
+
+  schemas:
+    Health:
+      type: object
+      required: [status, service, version, checks]
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        service: { type: string, example: clubes }
+        version: { type: string, example: 0.1.0 }
+        checks:
+          type: object
+          properties:
+            mongo: { type: string, enum: [ok, down] }
+            rabbitmq: { type: string, enum: [ok, down] }
+
+    Error:
+      type: object
+      required: [error, message, requestId]
+      properties:
+        error:
+          type: string
+          description: Código estable del catálogo (comunicacion.md §4)
+          example: VALIDATION_ERROR
+        message:
+          type: string
+          example: Los datos no son válidos
+        details:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string, example: nombre }
+              message: { type: string, example: Es obligatorio }
+        requestId:
+          type: string
+          example: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
+
+  # Respuestas de error reutilizables por los endpoints de clubes, pistas, fotos y suscripción.
+  responses:
+    BadRequest:
+      description: Datos no válidos (`VALIDATION_ERROR`) o id mal formado (`INVALID_ID`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: INVALID_ID
+            message: El identificador no tiene un formato válido
+            details: [{ field: id, message: Debe ser un ObjectId de 24 caracteres hexadecimales }]
+            requestId: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
+    Unauthorized:
+      description: Falta el token, la firma no es válida o ha caducado (`UNAUTHORIZED`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Sin permiso sobre el club (`FORBIDDEN`) o fuera del plan (`FEATURE_NOT_IN_PLAN`, `PLAN_LIMIT_EXCEEDED`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: El recurso no existe (`NOT_FOUND`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ServiceUnavailable:
+      description: Una dependencia (SPACE, Google Maps, S3) no responde (`SERVICE_UNAVAILABLE`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: SERVICE_UNAVAILABLE
+            message: El servicio de pricing no está disponible, inténtalo más tarde
+            details: [{ field: dependency, message: space }]
+            requestId: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
+    InternalError:
+      description: Error no previsto (`INTERNAL_ERROR`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
