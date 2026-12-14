@@ -271,7 +271,53 @@ El frontend no habla con SPACE. Lo que necesita (plan del club y funcionalidades
 
 ## 8. Mock de SPACE
 
-Pendiente (issue B2): mock con las mismas rutas y respuestas que este documento, para usarlo en el compose y en los tests sin el SPACE real.
+Servidor Node en [`mock/`](mock/) con las mismas rutas y respuestas que el SPACE real, para desarrollar y probar sin él. Lee [`PadelCloud.yml`](PadelCloud.yml), así que siempre tiene los mismos planes y límites.
+
+> Comprobado: las 20 peticiones de este documento (evaluaciones, consumos, reversiones, contratos y errores) dan la misma respuesta en el mock y en el SPACE real `1.9.1`. Solo cambian los ids, las fechas y la firma del pricing token.
+
+### Añadirlo a vuestro compose
+
+```yaml
+space-mock:
+  build:
+    context: ../..                               # raíz del repo (en infra/docker-compose.yml: ..)
+    dockerfile: infra/pricing/mock/Dockerfile
+  environment:
+    SPACE_API_KEY: org_dev                       # opcional: si se define, solo vale esta clave
+```
+
+Y en vuestro servicio: `SPACE_URL=http://space-mock:5403` y `SPACE_API_KEY=org_dev`. Al pasar al SPACE real solo cambian esas dos variables.
+
+Sin Docker: `cd infra/pricing/mock && npm install && npm start` (escucha en `http://localhost:5403`).
+
+### Clubes de prueba
+
+Ya tienen contrato al arrancar:
+
+| `clubId` | Plan | Para probar |
+|---|---|---|
+| `65a000000000000000000001` | `basico` | Funcionalidad fuera del plan (`torneos`, `cancelacionLluvia`) |
+| `65a000000000000000000002` | `pro` | Caso normal |
+| `65a000000000000000000003` | `premium` | Valores máximos, `destacadoCercania`, `rankingClub` |
+| `65a000000000000000000004` | `basico` + 1 `packPistas` | Límite ampliado por add-on (`maxPistas` 4) |
+| `65a000000000000000000005` | `pro` + 1 `packReservas` | Límite ampliado por add-on (`reservasMes` 1.500) |
+| `65a000000000000000000006` | `basico` con `reservasMes` a 100/100 | `403 PLAN_LIMIT_EXCEEDED` |
+
+Para clubes vuestros, cread el contrato con `POST /api/v1/contracts` (§5). Los datos viven en memoria: se pierden al reiniciar.
+
+### Rutas de control (no existen en el SPACE real)
+
+| Ruta | Efecto |
+|---|---|
+| `POST /__mock/down` | Todo responde `503`: para probar vuestro circuit breaker y el `503 SERVICE_UNAVAILABLE` |
+| `POST /__mock/up` | Vuelve a funcionar |
+| `POST /__mock/reset` | Vuelve a los clubes de prueba y borra consumos |
+
+También se puede arrancar caído con `MOCK_SPACE_DOWN=true`.
+
+### En los tests de componente
+
+En los tests in-process se mockea vuestro propio `src/clients/space.js` (con `jest.mock`), no hace falta el mock de SPACE. El mock sirve para el desarrollo con `docker compose`, los tests out-of-process y los de integración.
 
 ## 9. Cambiar el pricing
 
