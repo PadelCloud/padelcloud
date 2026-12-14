@@ -22,6 +22,7 @@
 /services/clubes/                   @angelmanuelferrer @mregidorgarcia
 /infra/pricing/                     @angelmanuelferrer @mregidorgarcia
 /.github/workflows/clubes.yml       @angelmanuelferrer @mregidorgarcia
+/.github/workflows/pricing-mock.yml @angelmanuelferrer @mregidorgarcia
 /frontend/src/features/clubes/      @angelmanuelferrer @mregidorgarcia
 /docs/clubes/                       @angelmanuelferrer @mregidorgarcia
 

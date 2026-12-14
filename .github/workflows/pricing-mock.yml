@@ -1,0 +1,16 @@
+name: pricing-mock
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pricing-mock:
+    uses: ./.github/workflows/service.yml
+    with:
+      working-directory: infra/pricing/mock
+      image: space-mock

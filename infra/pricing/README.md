@@ -333,6 +333,8 @@ Desde `infra/pricing/mock/`:
 - `npm test` (= `npm run test:component`): tests in-process con supertest. Son los que pasa la CI.
 - `npm run test:outofprocess`: contra el contenedor levantado (`docker compose up --build -d`). Usa `SPACE_URL` (por defecto `http://localhost:5403`) y `SPACE_API_KEY`.
 
+La CI ([`pricing-mock.yml`](../../.github/workflows/pricing-mock.yml)) ejecuta lint, `npm test` y la imagen solo cuando cambia `infra/pricing/mock/` o algún workflow. **Si cambiáis solo `PadelCloud.yml`, no se lanza**: pasad `npm test` en local antes del PR.
+
 ## 9. Cambiar el pricing
 
 1. Editar [`PadelCloud.yml`](PadelCloud.yml) y subir `version`.
