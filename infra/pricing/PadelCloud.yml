@@ -1,0 +1,229 @@
+saasName: PadelCloud
+syntaxVersion: "3.0"
+version: "1.0.0"
+createdAt: "2026-12-14"
+currency: EUR
+features:
+  pistas:
+    description: Publicar pistas del club para que los jugadores las reserven.
+    valueType: BOOLEAN
+    defaultValue: true
+    expression: pricingContext['features']['pistas']
+    type: DOMAIN
+  fotosClub:
+    description: Subir fotos del club a su ficha.
+    valueType: BOOLEAN
+    defaultValue: true
+    expression: pricingContext['features']['fotosClub']
+    type: DOMAIN
+  destacadoCercania:
+    description: Aparecer el primero en la búsqueda de clubes cerca del jugador.
+    valueType: BOOLEAN
+    defaultValue: false
+    expression: pricingContext['features']['destacadoCercania']
+    type: DOMAIN
+  reservasOnline:
+    description: Los jugadores reservan las pistas del club desde la app.
+    valueType: BOOLEAN
+    defaultValue: true
+    expression: pricingContext['features']['reservasOnline'] && subscriptionContext['reservasMes'] < pricingContext['usageLimits']['reservasMes']
+    type: DOMAIN
+  cancelacionLluvia:
+    description: Cancelación automática de reservas en pistas exteriores si va a llover, con aviso por email a los jugadores.
+    valueType: BOOLEAN
+    defaultValue: false
+    expression: pricingContext['features']['cancelacionLluvia']
+    type: AUTOMATION
+    automationType: TASK_AUTOMATION
+  torneos:
+    description: Organizar torneos en el club.
+    valueType: BOOLEAN
+    defaultValue: false
+    expression: pricingContext['features']['torneos'] && subscriptionContext['torneosMes'] < pricingContext['usageLimits']['torneosMes']
+    type: DOMAIN
+  matchmaking:
+    description: Partidos abiertos con emparejamiento por nivel.
+    valueType: BOOLEAN
+    defaultValue: false
+    expression: pricingContext['features']['matchmaking']
+    type: DOMAIN
+  rankingClub:
+    description: Ranking propio del club (el ranking general es gratis para todos).
+    valueType: BOOLEAN
+    defaultValue: false
+    expression: pricingContext['features']['rankingClub']
+    type: INFORMATION
+  apiAccess:
+    description: Acceso a la API de PadelCloud, con una cuota de peticiones por minuto según el plan.
+    valueType: BOOLEAN
+    defaultValue: true
+    expression: pricingContext['features']['apiAccess']
+    type: INTEGRATION
+    integrationType: API
+  soporte:
+    description: Canal y plazo de respuesta del soporte.
+    valueType: TEXT
+    defaultValue: Email, sin plazo
+    type: SUPPORT
+  disponibilidad:
+    description: Disponibilidad objetivo mensual del servicio.
+    valueType: TEXT
+    defaultValue: 99 %
+    type: GUARANTEE
+usageLimits:
+  maxPistas:
+    description: Pistas publicadas a la vez. No se consume en SPACE; el servicio Clubes cuenta las pistas que tiene el club.
+    valueType: NUMERIC
+    defaultValue: 2
+    unit: pista
+    type: NON_RENEWABLE
+    trackable: false
+    linkedFeatures:
+      - pistas
+  maxFotos:
+    description: Fotos del club a la vez. No se consume en SPACE; el servicio Clubes cuenta las fotos que tiene el club.
+    valueType: NUMERIC
+    defaultValue: 3
+    unit: foto
+    type: NON_RENEWABLE
+    trackable: false
+    linkedFeatures:
+      - fotosClub
+  reservasMes:
+    description: Reservas online al mes. Se consume en SPACE con cada reserva.
+    valueType: NUMERIC
+    defaultValue: 100
+    unit: reserva
+    type: RENEWABLE
+    trackable: true
+    period:
+      unit: MONTH
+      value: 1
+    linkedFeatures:
+      - reservasOnline
+  antelacionDias:
+    description: Días de antelación máxima con la que se puede reservar. Valor fijo del plan; no se consume.
+    valueType: NUMERIC
+    defaultValue: 3
+    unit: día
+    type: NON_RENEWABLE
+    trackable: false
+    linkedFeatures:
+      - reservasOnline
+  torneosMes:
+    description: Torneos al mes. Se consume en SPACE con cada torneo creado.
+    valueType: NUMERIC
+    defaultValue: 0
+    unit: torneo
+    type: RENEWABLE
+    trackable: true
+    period:
+      unit: MONTH
+      value: 1
+    linkedFeatures:
+      - torneos
+  peticionesMinuto:
+    description: Peticiones a la API por minuto (extrafuncional). Valor fijo del plan; lo aplica el gateway.
+    valueType: NUMERIC
+    defaultValue: 60
+    unit: petición/minuto
+    type: NON_RENEWABLE
+    trackable: false
+    linkedFeatures:
+      - apiAccess
+plans:
+  basico:
+    description: Club pequeño que quiere probar la app.
+    price: 0.0
+    unit: club/mes
+    features: null
+    usageLimits: null
+  pro:
+    description: Club con varias pistas y actividad regular.
+    price: 29.0
+    unit: club/mes
+    features:
+      cancelacionLluvia:
+        value: true
+      torneos:
+        value: true
+      matchmaking:
+        value: true
+      soporte:
+        value: 48 h
+      disponibilidad:
+        value: 99,5 %
+    usageLimits:
+      maxPistas:
+        value: 8
+      maxFotos:
+        value: 10
+      reservasMes:
+        value: 1000
+      antelacionDias:
+        value: 7
+      torneosMes:
+        value: 2
+      peticionesMinuto:
+        value: 300
+  premium:
+    description: Club grande con competición propia.
+    price: 59.0
+    unit: club/mes
+    features:
+      destacadoCercania:
+        value: true
+      cancelacionLluvia:
+        value: true
+      torneos:
+        value: true
+      matchmaking:
+        value: true
+      rankingClub:
+        value: true
+      soporte:
+        value: 24 h
+      disponibilidad:
+        value: 99,5 %
+    usageLimits:
+      maxPistas:
+        value: 1000000
+      maxFotos:
+        value: 30
+      reservasMes:
+        value: 1000000
+      antelacionDias:
+        value: 14
+      torneosMes:
+        value: 1000000
+      peticionesMinuto:
+        value: 1000
+addOns:
+  packPistas:
+    description: Pack +2 pistas publicadas. Acumulable.
+    availableFor:
+      - basico
+      - pro
+    price: 9.0
+    unit: club/mes
+    usageLimitsExtensions:
+      maxPistas:
+        value: 2
+    subscriptionConstraints:
+      minQuantity: 1
+      maxQuantity: 10
+      quantityStep: 1
+  packReservas:
+    description: Pack +500 reservas online al mes. Acumulable.
+    availableFor:
+      - basico
+      - pro
+    price: 15.0
+    unit: club/mes
+    usageLimitsExtensions:
+      reservasMes:
+        value: 500
+    subscriptionConstraints:
+      minQuantity: 1
+      maxQuantity: 10
+      quantityStep: 1
