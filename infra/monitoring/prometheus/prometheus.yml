@@ -1,0 +1,37 @@
+# Prometheus de PadelCloud: recoge el /metrics de cada pieza cada 15 s.
+# Los nombres de host son los del compose global (infra/docker-compose.yml).
+# Un servicio que aún no está en el compose aparece como DOWN en
+# http://localhost:9090/targets; en cuanto se añade, se recoge solo.
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # Microservicios y gateway: GET /metrics con prom-client.
+  # La etiqueta `service` es la que usan los paneles de Grafana para separar.
+  - job_name: padelcloud
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['gateway:8080']
+        labels: { service: gateway }
+      - targets: ['jugadores:3000']
+        labels: { service: jugadores }
+      - targets: ['clubes:3000']
+        labels: { service: clubes }
+      - targets: ['reservas:3000']
+        labels: { service: reservas }
+      - targets: ['partidos:3000']
+        labels: { service: partidos }
+
+  # RabbitMQ (P3): la imagen management trae el plugin rabbitmq_prometheus en el puerto 15692.
+  - job_name: rabbitmq
+    static_configs:
+      - targets: ['rabbitmq:15692']
+        labels: { service: rabbitmq }
+
+  # El propio Prometheus.
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
+        labels: { service: prometheus }
