@@ -177,6 +177,14 @@ describe('requireClubOwner', () => {
     expectError(res, 403, 'FORBIDDEN');
   });
 
+  test('devuelve 403 FORBIDDEN si un token de jugador tiene el sub del adminId del club', async () => {
+    const club = await crearClub(JUGADOR_ID);
+
+    const res = await putClub(club.id, tokenJugador());
+
+    expectError(res, 403, 'FORBIDDEN');
+  });
+
   test('devuelve 404 NOT_FOUND si el club no existe', async () => {
     const res = await putClub('6751a0c2e4b0a1b2c3d4e5aa', tokenAdmin());
 
