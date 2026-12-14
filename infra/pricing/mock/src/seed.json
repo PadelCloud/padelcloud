@@ -1,0 +1,8 @@
+[
+  { "clubId": "65a000000000000000000001", "username": "Club Básico", "plan": "basico" },
+  { "clubId": "65a000000000000000000002", "username": "Club Pro", "plan": "pro" },
+  { "clubId": "65a000000000000000000003", "username": "Club Premium", "plan": "premium" },
+  { "clubId": "65a000000000000000000004", "username": "Club Básico + packPistas", "plan": "basico", "addOns": { "packPistas": 1 } },
+  { "clubId": "65a000000000000000000005", "username": "Club Pro + packReservas", "plan": "pro", "addOns": { "packReservas": 1 } },
+  { "clubId": "65a000000000000000000006", "username": "Club Básico sin reservas", "plan": "basico", "consumed": { "reservasMes": 100 } }
+]
