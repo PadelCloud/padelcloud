@@ -154,6 +154,22 @@ describe('consumo', () => {
       .set('x-api-key', KEY);
     expect(res.status).toBe(404);
   });
+
+  test('revertir pasadas 24 h da 404 y mantiene el consumo', async () => {
+    const now = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      const { body } = await evaluate(PRO, 'reservasOnline', { 'padelcloud-reservasMes': 1 });
+      clock.mockReturnValue(now + 24 * 60 * 60 * 1000 + 1);
+      const res = await request(app)
+        .post(`/api/v1/features/${PRO}/padelcloud-reservasOnline?revert=true&consumptionId=${body.consumptionId}`)
+        .set('x-api-key', KEY);
+      expect(res.status).toBe(404);
+      expect((await evaluate(PRO, 'reservasOnline')).body.used).toEqual({ 'padelcloud-reservasMes': 1 });
+    } finally {
+      clock.mockRestore();
+    }
+  });
 });
 
 describe('pricing token', () => {
