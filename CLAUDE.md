@@ -178,12 +178,14 @@ Reservas con límites del plan y cancelación automática por lluvia.
 | GET | `/api/v1/reservas?jugador=&fecha=` | 200 |
 | GET | `/api/v1/reservas/{id}` | 200 · 404 |
 | POST | `/api/v1/reservas` | 201 · 400 · 403 límite del plan del club · 409 pista ocupada |
-| PUT | `/api/v1/reservas/{id}` | 200 · 400 · 404 · 409 (cancelar = PUT con `estado: cancelada`) |
+| PUT | `/api/v1/reservas/{id}` | 200 · 400 · 404 · 409 (cancelar = PUT con `estado: cancelada`; `abierta` es obligatoria y `jugadores` se ignora) |
 | DELETE | `/api/v1/reservas/{id}` | 204 · 404 (borra de verdad: un GET posterior da 404) |
+| POST | `/api/v1/reservas/{id}/jugadores` | 201 · 400 · 403 · 404 · 409 (unirse a una reserva abierta pide además `x-internal-key`) |
+| DELETE | `/api/v1/reservas/{id}/jugadores/{jugadorId}` | 204 · 403 · 404 · 409 |
 
 **Semántica REST** (una incorrecta limita la nota a 4): **cancelar no es borrar**. El usuario cancela con `PUT` y la reserva sigue existiendo con `estado: cancelada`; `DELETE` elimina el recurso y lo usa, por ejemplo, la saga de torneos para compensar.
 
-**Modelos**: `Reserva` (`pistaId`, `jugadorId`, `jugadores: id[]`, `inicio`, `fin`, `estado: confirmada | cancelada | cancelada_lluvia`, `precio`) · `PistaMV` (`pistaId`, `clubId`, `exterior`, `precioHora`, `geo`, `actualizadoEn`).
+**Modelos**: `Reserva` (`pistaId`, `jugadorId`, `jugadores: id[]`, `inicio`, `fin`, `estado: confirmada | cancelada | cancelada_lluvia`, `abierta: Boolean`, `precio`) · `PistaMV` (`pistaId`, `clubId`, `exterior`, `precioHora`, `geo`, `actualizadoEn`).
 
 - **Consume**: `pista.*` → mantiene `PistaMV`; `pista.eliminada` → cancela las reservas futuras de esa pista.
 - **Publica**: `reserva.creada`, `reserva.cancelada` (`motivo: lluvia | usuario | eliminada | pista_eliminada`; `eliminada` cuando llega por `DELETE`).
