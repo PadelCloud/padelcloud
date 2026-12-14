@@ -1,6 +1,6 @@
 const { Schema, model } = require('mongoose');
 const { ESTADOS } = require('./partidoEstados');
-const { ganadora } = require('./partidoResultado');
+const { estaTerminado, esPosible, ganadora } = require('./partidoResultado');
 
 const { ObjectId } = Schema.Types;
 
@@ -17,25 +17,10 @@ const juegos = {
 };
 
 /** Un set con los juegos de cada pareja, como en el evento `partido.jugado` (comunicacion.md §8). */
-const setSchema = new Schema(
-  {
-    pareja1: juegos,
-    pareja2: {
-      ...juegos,
-      validate: [
-        juegos.validate,
-        {
-          validator(value) {
-            return value !== this.pareja1;
-          },
-          message: 'Un set no puede acabar en empate',
-        },
-      ],
-    },
-  },
-  { _id: false },
-);
+const setSchema = new Schema({ pareja1: juegos, pareja2: juegos }, { _id: false });
 
+const todosPosibles = (sets) => sets.every((set) => set !== null && esPosible(set));
+const soloUltimoAMedias = (sets) => sets.slice(0, -1).every(estaTerminado);
 // Sin sets no se comprueba: que falte el resultado depende del estado (validarResultadoSegunEstado).
 const hayGanadora = (sets) => sets.length === 0 || ganadora(sets) !== null;
 
@@ -71,7 +56,9 @@ const partidoSchema = new Schema(
       required: [true, 'El resultado debe ser una lista de sets'],
       validate: [
         { validator: (sets) => sets.length <= MAX_SETS, message: `Máximo ${MAX_SETS} sets` },
-        { validator: hayGanadora, message: 'Una pareja tiene que ganar más sets que la otra' },
+        { validator: todosPosibles, message: 'Hay un set con un marcador imposible' },
+        { validator: soloUltimoAMedias, message: 'Solo el último set puede quedar a medias' },
+        { validator: hayGanadora, message: 'Ninguna pareja va ganando: el partido no se puede marcar como jugado' },
       ],
     },
   },

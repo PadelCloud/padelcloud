@@ -17,8 +17,9 @@ const nuevoPartido = (reservaId = new Types.ObjectId()) => ({
 function appQueLanza(provocarError) {
   const app = express();
   app.use(requestId);
-  app.get('/error', async () => {
+  app.get('/error', async (req, res) => {
     await provocarError();
+    res.sendStatus(204); // Si no hay error, responde: el test falla en vez de quedarse esperando.
   });
   app.use(errorHandler);
   return app;
@@ -41,6 +42,19 @@ describe('Traductor de errores (comunicacion.md §4)', () => {
     const campos = res.body.details.map((d) => d.field).sort();
     expect(campos).toEqual(['clubId', 'nivelObjetivo', 'organizadorId', 'reservaId']);
     expect(res.body.details).toContainEqual({ field: 'nivelObjetivo', message: 'El nivel máximo es 7' });
+  });
+
+  test('resultado con un set a medias que no es el último → 400 VALIDATION_ERROR', async () => {
+    const jugadores = Array.from({ length: 4 }, () => new Types.ObjectId());
+    const resultado = [{ pareja1: 4, pareja2: 2 }, { pareja1: 6, pareja2: 3 }];
+
+    const res = await pedir(() => Partido.create({ ...nuevoPartido(), estado: 'jugado', jugadores, resultado }));
+
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({
+      error: 'VALIDATION_ERROR',
+      details: [{ field: 'resultado', message: 'Solo el último set puede quedar a medias' }],
+    });
   });
 
   test('CastError de un ObjectId → 400 INVALID_ID', async () => {

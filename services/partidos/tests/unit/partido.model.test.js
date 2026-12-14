@@ -126,17 +126,45 @@ describe('Modelo Partido', () => {
       expect(errores.resultado).toBe('Solo un partido jugado tiene resultado');
     });
 
-    test('rechaza un partido jugado sin pareja ganadora (1-1 en sets)', async () => {
-      const empate = [{ pareja1: 6, pareja2: 4 }, { pareja1: 4, pareja2: 6 }];
-      const errores = await erroresDe(datosValidos({ estado: 'jugado', jugadores: jugadores(4), resultado: empate }));
+    const SIN_GANADORA = 'Ninguna pareja va ganando: el partido no se puede marcar como jugado';
+    const A_MEDIAS = 'Solo el último set puede quedar a medias';
+    const IMPOSIBLE = 'Hay un set con un marcador imposible';
 
-      expect(errores).toEqual({ resultado: 'Una pareja tiene que ganar más sets que la otra' });
+    const erroresConSets = (...marcadores) =>
+      erroresDe(
+        datosValidos({
+          estado: 'jugado',
+          jugadores: jugadores(4),
+          resultado: marcadores.map(([pareja1, pareja2]) => ({ pareja1, pareja2 })),
+        }),
+      );
+
+    test.each([
+      ['6-3, 3-5', [[6, 3], [3, 5]]],
+      ['6-3, 3-6, 4-2', [[6, 3], [3, 6], [4, 2]]],
+      ['4-2', [[4, 2]]],
+      ['6-3, 2-2', [[6, 3], [2, 2]]],
+    ])('admite %s: hay ganadora aunque el último set quede a medias', async (_caso, marcadores) => {
+      expect(await erroresConSets(...marcadores)).toEqual({});
     });
 
-    test('un set no puede acabar en empate', async () => {
-      const errores = await erroresDe(datosValidos({ estado: 'jugado', jugadores: jugadores(4), resultado: [{ pareja1: 6, pareja2: 6 }] }));
+    test.each([
+      ['6-3, 3-6, 2-2', [[6, 3], [3, 6], [2, 2]], SIN_GANADORA],
+      ['6-3, 3-6', [[6, 3], [3, 6]], SIN_GANADORA],
+      ['6-6', [[6, 6]], SIN_GANADORA],
+      ['4-2, 6-3', [[4, 2], [6, 3]], A_MEDIAS],
+      ['6-3, 5-5, 6-2', [[6, 3], [5, 5], [6, 2]], A_MEDIAS],
+      ['8-2', [[8, 2]], IMPOSIBLE],
+      ['6-3, 7-3', [[6, 3], [7, 3]], IMPOSIBLE],
+      ['8-6, 6-3', [[8, 6], [6, 3]], IMPOSIBLE],
+    ])('rechaza %s', async (_caso, marcadores, mensaje) => {
+      expect(await erroresConSets(...marcadores)).toEqual({ resultado: mensaje });
+    });
 
-      expect(errores['resultado.0.pareja2']).toBe('Un set no puede acabar en empate');
+    test('rechaza un set null sin enseñar el error interno', async () => {
+      const errores = await erroresDe(datosValidos({ estado: 'jugado', jugadores: jugadores(4), resultado: [null] }));
+
+      expect(errores).toEqual({ resultado: IMPOSIBLE });
     });
 
     test('rechaza juegos negativos o con decimales', async () => {
@@ -166,6 +194,21 @@ describe('Modelo Partido', () => {
       await Partido.create(datosValidos({ reservaId }));
 
       await expect(Partido.create(datosValidos({ reservaId }))).rejects.toMatchObject({ code: 11000 });
+    });
+
+    test('sin pareja ganadora no se guarda como jugado: sigue completo', async () => {
+      const partido = await Partido.create(datosValidos({ estado: 'completo', jugadores: jugadores(4) }));
+      partido.set({ estado: 'jugado', resultado: [{ pareja1: 6, pareja2: 3 }, { pareja1: 3, pareja2: 6 }] });
+
+      await expect(partido.save()).rejects.toThrow(/Ninguna pareja va ganando/);
+      expect(await Partido.findById(partido.id)).toMatchObject({ estado: 'completo', resultado: [] });
+    });
+
+    test('la regla se comprueba también al corregir un solo set ya guardado', async () => {
+      const partido = await Partido.create(datosValidos({ estado: 'jugado', jugadores: jugadores(4), resultado }));
+      partido.resultado[0].pareja1 = 8;
+
+      await expect(partido.save()).rejects.toThrow(/marcador imposible/);
     });
 
     test('toJSON expone id y las fechas, sin _id ni __v', async () => {
