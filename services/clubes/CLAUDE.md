@@ -16,12 +16,12 @@ Antes de tocar la API, los eventos o el plan, lee de `docs/entregas/01-diseno/`:
 4. **Un cambio en un contrato compartido** (`GET /clubes/{clubId}/pistas/{pistaId}` que llama Reservas, eventos `club.*` y `pista.*`, nombres del pricing) no se hace sin avisar: se para, se explica a qué pareja afecta y se apunta en `docs/clubes/README.md` §4.
 5. **Stack fijo**: Node.js LTS + Express en JavaScript, MongoDB con Mongoose, Jest + supertest. Una dependencia nueva se justifica antes de instalarla.
 6. **Ramas** desde `dev` con el formato `clubes/<feat|fix|docs|test|chore>/<descripcion>`; PR a `dev`, nunca push directo. **Commits** en Conventional Commits con scope (`feat(clubes): …`, `feat(pricing): …`) y con la autoría de quien hace el trabajo: se evalúa la contribución individual.
-7. **TDD siempre**: no se escribe funcionalidad sin un test previo que falle. Ciclo rojo → verde → refactor (detalle en `/clubes-alcance` §7). Una tarea no está terminada hasta que las comprobaciones de `/clubes-clean` §7 (scripts del `package.json` de cada carpeta tocada e imagen Docker) están en verde.
+7. **TDD siempre**: no se escribe funcionalidad sin un test previo que falle. Ciclo rojo → verde → refactor (detalle en `/clubes-alcance` §7). Una tarea no está terminada hasta que las comprobaciones de `/clubes-clean` §8 (scripts del `package.json` de cada carpeta tocada e imagen Docker) están en verde.
 
 ## Skills de P2
 
 - `/clubes-alcance`: límites de carpetas, stack, estructura y convenciones al detalle. Leerla antes de empezar una tarea de código.
-- `/clubes-clean`: revisión y limpieza antes de abrir un PR.
+- `/clubes-clean`: revisión independiente antes de abrir o actualizar un PR. La hace un subagente nuevo, sin la conversación en la que se escribió el código, y devuelve solo un informe. Los arreglos los aplica el agente principal (el `fix` con su test antes, como siempre) y después vuelve a ejecutar las comprobaciones. Si el informe deja algo pendiente de decisión, se pregunta antes de tocarlo.
 
 ## Reparto interno
 
