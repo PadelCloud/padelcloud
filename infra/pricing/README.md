@@ -315,6 +315,8 @@ Para clubes vuestros, cread el contrato con `POST /api/v1/contracts` (§5). Los 
 
 También se puede arrancar caído con `MOCK_SPACE_DOWN=true`.
 
+> Estas rutas no piden API key: **el mock no se despliega expuesto**, es solo para local y la CI. En la nube va el SPACE real (B6).
+
 ### En los tests de componente
 
 En los tests in-process se mockea vuestro propio `src/clients/space.js` (con `jest.mock`), no hace falta el mock de SPACE. El mock sirve para el desarrollo con `docker compose`, los tests out-of-process y los de integración.
