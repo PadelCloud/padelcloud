@@ -1,5 +1,6 @@
 const { Schema, model } = require('mongoose');
 const { ESTADOS } = require('./partidoEstados');
+const { ganadora } = require('./partidoResultado');
 
 const { ObjectId } = Schema.Types;
 
@@ -35,6 +36,9 @@ const setSchema = new Schema(
   { _id: false },
 );
 
+// Sin sets no se comprueba: que falte el resultado depende del estado (validarResultadoSegunEstado).
+const hayGanadora = (sets) => sets.length === 0 || ganadora(sets) !== null;
+
 const sinRepetidos = (ids) => new Set(ids.map(String)).size === ids.length;
 
 const partidoSchema = new Schema(
@@ -62,7 +66,10 @@ const partidoSchema = new Schema(
     },
     resultado: {
       type: [setSchema],
-      validate: { validator: (sets) => sets.length <= MAX_SETS, message: `Máximo ${MAX_SETS} sets` },
+      validate: [
+        { validator: (sets) => sets.length <= MAX_SETS, message: `Máximo ${MAX_SETS} sets` },
+        { validator: hayGanadora, message: 'Una pareja tiene que ganar más sets que la otra' },
+      ],
     },
   },
   {

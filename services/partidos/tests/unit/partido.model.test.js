@@ -101,6 +101,12 @@ describe('Modelo Partido', () => {
       expect(await erroresDe(datosValidos({ estado: 'jugado', jugadores: jugadores(4), resultado }))).toEqual({});
     });
 
+    test('admite un partido a un solo set', async () => {
+      const unSet = [{ pareja1: 6, pareja2: 4 }];
+
+      expect(await erroresDe(datosValidos({ estado: 'jugado', jugadores: jugadores(4), resultado: unSet }))).toEqual({});
+    });
+
     test('un partido jugado necesita el resultado', async () => {
       const errores = await erroresDe(datosValidos({ estado: 'jugado', jugadores: jugadores(4) }));
 
@@ -111,6 +117,13 @@ describe('Modelo Partido', () => {
       const errores = await erroresDe(datosValidos({ resultado }));
 
       expect(errores.resultado).toBe('Solo un partido jugado tiene resultado');
+    });
+
+    test('rechaza un partido jugado sin pareja ganadora (1-1 en sets)', async () => {
+      const empate = [{ pareja1: 6, pareja2: 4 }, { pareja1: 4, pareja2: 6 }];
+      const errores = await erroresDe(datosValidos({ estado: 'jugado', jugadores: jugadores(4), resultado: empate }));
+
+      expect(errores).toEqual({ resultado: 'Una pareja tiene que ganar más sets que la otra' });
     });
 
     test('un set no puede acabar en empate', async () => {
