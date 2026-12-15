@@ -43,6 +43,8 @@
 
 Todos los servicios usan **exactamente** estos nombres al consultar SPACE. P2 los mantiene en `infra/pricing/` junto con la especificación de Sphere; si cambian, avisa a todas las parejas.
 
+> En SPACE los ids llevan el prefijo `padelcloud-` (`padelcloud-torneos`, `padelcloud-reservasMes`). Peticiones y respuestas en [`infra/pricing/README.md`](../../../infra/pricing/README.md).
+
 ### Funcionalidades (*features*)
 
 | Nombre | Qué activa | Planes |
@@ -63,9 +65,9 @@ Todos los servicios usan **exactamente** estos nombres al consultar SPACE. P2 lo
 |---|---|---|---|---|---|
 | `maxPistas` | `pistas` | 2 | 8 | ∞ | No renovable (cuenta las pistas actuales) |
 | `maxFotos` | `fotosClub` | 3 | 10 | 30 | No renovable |
-| `reservasMes` | `reservasOnline` | 100 | 1.000 | ∞ | Mensual, el día 1 a las 00:00 UTC |
+| `reservasMes` | `reservasOnline` | 100 | 1.000 | ∞ | Mensual, cada mes desde el alta del contrato |
 | `antelacionDias` | `reservasOnline` | 3 | 7 | 14 | Valor fijo del plan (no se consume) |
-| `torneosMes` | `torneos` | 0 | 2 | ∞ | Mensual, el día 1 a las 00:00 UTC |
+| `torneosMes` | `torneos` | 0 | 2 | ∞ | Mensual, cada mes desde el alta del contrato |
 | `peticionesMinuto` | `apiAccess` | 60 | 300 | 1.000 | Cada minuto (la aplica el gateway) |
 
 ## 4. Cómo se aplica en cada servicio

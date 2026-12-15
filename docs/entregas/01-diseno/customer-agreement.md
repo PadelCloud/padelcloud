@@ -36,7 +36,7 @@ Los **jugadores** son usuarios finales gratuitos. Aceptan las condiciones de uso
 
 ## 5. Límites de uso
 
-- Los límites mensuales (reservas y torneos) se renuevan el **día 1 de cada mes a las 00:00 UTC**. Lo no consumido no se acumula.
+- Los límites mensuales (reservas y torneos) se renuevan **cada mes contado desde el alta del club** (si el club se dio de alta el día 14, se renuevan el 14 de cada mes). Lo no consumido no se acumula.
 - Al alcanzar un límite, la plataforma **rechaza** las nuevas operaciones de ese tipo e informa del motivo. Las ya hechas no se ven afectadas.
 - La cuota de la API se aplica por minuto. Al superarla, las peticiones se rechazan temporalmente (`429`) indicando cuándo reintentar.
 

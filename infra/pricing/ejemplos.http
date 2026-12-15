@@ -1,0 +1,74 @@
+### Peticiones de ejemplo a SPACE (o al mock). Extensión REST Client de VS Code.
+### Ids de club: los del mock (infra/pricing/mock). Pon tu API key en un .env, nunca aquí.
+
+@space = http://localhost:5403/api/v1
+@apiKey = {{$dotenv SPACE_API_KEY}}
+@basico = 65a000000000000000000001
+@pro = 65a000000000000000000002
+@premium = 65a000000000000000000003
+@basicoPackPistas = 65a000000000000000000004
+
+### Healthcheck (sin API key)
+GET {{space}}/healthcheck
+
+### ¿Tiene la funcionalidad? (Básico sin torneos → eval false)
+POST {{space}}/features/{{basico}}/padelcloud-torneos
+x-api-key: {{apiKey}}
+
+### ¿Tiene la funcionalidad? (Pro con torneos → eval true)
+POST {{space}}/features/{{pro}}/padelcloud-torneos
+x-api-key: {{apiKey}}
+
+### Todas las funcionalidades de un club
+POST {{space}}/features/{{pro}}
+x-api-key: {{apiKey}}
+
+### Valor de los límites fijos: pricing token (Básico + 1 packPistas → maxPistas 4)
+POST {{space}}/features/{{basicoPackPistas}}/pricing-token
+x-api-key: {{apiKey}}
+
+### Registrar consumo: una reserva
+# @name consumo
+POST {{space}}/features/{{pro}}/padelcloud-reservasOnline
+x-api-key: {{apiKey}}
+Content-Type: application/json
+
+{ "padelcloud-reservasMes": 1 }
+
+### Deshacer el consumo anterior
+POST {{space}}/features/{{pro}}/padelcloud-reservasOnline?revert=true&consumptionId={{consumo.response.body.consumptionId}}
+x-api-key: {{apiKey}}
+
+### Crear contrato (alta de club, solo Clubes)
+POST {{space}}/contracts
+x-api-key: {{apiKey}}
+Content-Type: application/json
+
+{
+  "userContact": { "userId": "65a0000000000000000000aa", "username": "Club de prueba" },
+  "billingPeriod": { "autoRenew": true, "renewalDays": 30 },
+  "subscriptionPlans": { "padelcloud": "basico" },
+  "subscriptionAddOns": {}
+}
+
+### Consultar contrato
+GET {{space}}/contracts/65a0000000000000000000aa
+x-api-key: {{apiKey}}
+
+### Cambiar plan y add-ons (solo Clubes)
+PUT {{space}}/contracts/65a0000000000000000000aa?keepBillingPeriod=true
+x-api-key: {{apiKey}}
+Content-Type: application/json
+
+{ "subscriptionPlans": { "padelcloud": "pro" }, "subscriptionAddOns": { "padelcloud": { "packReservas": 1 } } }
+
+### Error: pack en Premium → 400 ADDON_NOT_AVAILABLE
+PUT {{space}}/contracts/65a0000000000000000000aa
+x-api-key: {{apiKey}}
+Content-Type: application/json
+
+{ "subscriptionPlans": { "padelcloud": "premium" }, "subscriptionAddOns": { "padelcloud": { "packPistas": 1 } } }
+
+### Eliminar contrato (baja de club, solo Clubes)
+DELETE {{space}}/contracts/65a0000000000000000000aa
+x-api-key: {{apiKey}}
