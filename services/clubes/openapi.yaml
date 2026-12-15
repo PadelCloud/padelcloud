@@ -57,7 +57,12 @@ components:
           que no aparece hasta el siguiente login tras dar de alta el club.
 
         Rutas públicas: `GET /clubes`, `GET /clubes/{id}`, `GET /clubes/{id}/pistas`,
-        `GET /clubes/{id}/pistas/{pistaId}`, `/health`, `/metrics` y `/api/v1/docs`.
+        `/health`, `/metrics` y `/api/v1/docs`.
+
+        `GET /clubes/{id}/pistas/{pistaId}` no pide token en Clubes, pero **a través del gateway sí**:
+        no está entre las rutas públicas del contrato (comunicacion.md §5). Sin token solo responde
+        si se llama a Clubes directamente por la red interna, como hace Reservas cuando le falta
+        una pista en su vista materializada (comunicacion.md §7.3).
 
   schemas:
     Health:
