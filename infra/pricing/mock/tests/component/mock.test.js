@@ -244,6 +244,40 @@ describe('contratos', () => {
   });
 });
 
+// SPACE (v1.9.1) suma un mes al reset anterior con addMonths de date-fns, que recorta al último
+// día del mes: con un alta el 31 de enero, el día se queda en el 28 desde febrero.
+describe('renovación de los límites mensuales', () => {
+  const CLUB = '65a0000000000000000000bb';
+  // Solo se simula la fecha: supertest necesita los temporizadores reales.
+  const REAL_TIMERS = ['hrtime', 'nextTick', 'performance', 'queueMicrotask', 'setImmediate', 'clearImmediate',
+    'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'];
+
+  beforeEach(() => jest.useFakeTimers({ doNotFake: REAL_TIMERS, now: new Date('2027-01-31T12:00:00.000Z') }));
+  afterEach(() => jest.useRealTimers());
+
+  const resetOn = async (date) => {
+    jest.setSystemTime(new Date(date));
+    const res = await request(app).get(`/api/v1/contracts/${CLUB}`).set('x-api-key', KEY);
+    return res.body.usageLevels.padelcloud.reservasMes.resetTimeStamp;
+  };
+
+  test('con un alta el día 31, el primer reset es el último día de febrero', async () => {
+    const res = await request(app).post('/api/v1/contracts').set('x-api-key', KEY).send(contract(CLUB));
+    expect(res.body.usageLevels.padelcloud.reservasMes.resetTimeStamp).toBe('2027-02-28T12:00:00.000Z');
+  });
+
+  test('cada renovación suma un mes al reset anterior, no a la fecha de alta', async () => {
+    await request(app).post('/api/v1/contracts').set('x-api-key', KEY).send(contract(CLUB));
+    expect(await resetOn('2027-03-01T00:00:00.000Z')).toBe('2027-03-28T12:00:00.000Z');
+    expect(await resetOn('2027-04-01T00:00:00.000Z')).toBe('2027-04-28T12:00:00.000Z');
+  });
+
+  test('si han pasado varios meses, encadena las renovaciones hasta la siguiente', async () => {
+    await request(app).post('/api/v1/contracts').set('x-api-key', KEY).send(contract(CLUB));
+    expect(await resetOn('2027-05-10T00:00:00.000Z')).toBe('2027-05-28T12:00:00.000Z');
+  });
+});
+
 describe('control del mock', () => {
   test('/__mock/down hace que todo responda 503 y /__mock/up lo restaura', async () => {
     await request(app).post('/__mock/down');
