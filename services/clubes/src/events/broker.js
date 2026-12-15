@@ -1,6 +1,7 @@
 // Conexión a RabbitMQ. No bloquea el arranque: si el broker no está, se reintenta en segundo
-// plano y /health informa de ello. El publicador de eventos (A3) usa getChannel().
+// plano y /health informa de ello. El relay del outbox (A3) publica por getChannel().
 const amqp = require('amqplib');
+const { EXCHANGE, EXCHANGE_TYPE } = require('./topology');
 
 const RETRY_DELAY_MS = 5000;
 
@@ -33,9 +34,14 @@ function onChannelClosed(conn) {
   conn.close().catch(() => {});
 }
 
+// El listener de 'error' va antes de declarar el exchange: si la declaración falla, el canal emite
+// 'error' y sin listener el proceso caería.
 async function createChannel(conn) {
   try {
-    return await conn.createConfirmChannel();
+    const ch = await conn.createConfirmChannel();
+    ch.on('error', (err) => console.error('[rabbitmq] Error de canal:', err.message));
+    await ch.assertExchange(EXCHANGE, EXCHANGE_TYPE, { durable: true });
+    return ch;
   } catch (err) {
     await conn.close().catch(() => {});
     throw err;
@@ -50,7 +56,6 @@ async function open() {
     conn.on('error', (err) => console.error('[rabbitmq] Error de conexión:', err.message));
     const ch = await createChannel(conn);
     conn.on('close', onConnectionClosed);
-    ch.on('error', (err) => console.error('[rabbitmq] Error de canal:', err.message));
     ch.on('close', () => onChannelClosed(conn));
     connection = conn;
     channel = ch;
