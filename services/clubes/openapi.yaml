@@ -45,7 +45,24 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: JWT RS256 emitido por Jugadores (`POST /api/v1/auth/login`).
+      description: |
+        JWT RS256 emitido por Jugadores (`POST /api/v1/auth/login`), con `Authorization: Bearer <jwt>`.
+        Clubes lo valida con la clave pública aunque la petición venga del gateway.
+
+        - Emisor (`iss`): `padelcloud-jugadores`. Caduca a las 2 horas.
+        - Claims: `sub` (id del jugador), `rol` (`jugador` o `admin_club`), `clubId` (solo `admin_club`) y `nombre`.
+        - `401 UNAUTHORIZED`: falta el token, la firma o el emisor no son válidos, ha caducado o le falta `sub` o `rol`.
+        - `403 FORBIDDEN`: el rol no permite la operación o el club no es del administrador.
+          La propiedad se comprueba con el `adminId` del club y no con el `clubId` del token,
+          que no aparece hasta el siguiente login tras dar de alta el club.
+
+        Rutas públicas: `GET /clubes`, `GET /clubes/{id}`, `GET /clubes/{id}/pistas`,
+        `/health`, `/metrics` y `/api/v1/docs`.
+
+        `GET /clubes/{id}/pistas/{pistaId}` no pide token en Clubes, pero **a través del gateway sí**:
+        no está entre las rutas públicas del contrato (comunicacion.md §5). Sin token solo responde
+        si se llama a Clubes directamente por la red interna, como hace Reservas cuando le falta
+        una pista en su vista materializada (comunicacion.md §7.3).
 
   schemas:
     Health:
