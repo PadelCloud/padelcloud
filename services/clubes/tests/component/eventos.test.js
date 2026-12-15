@@ -161,6 +161,23 @@ describe('relay.flush', () => {
     expect(channel.sent.map((sent) => sent.routingKey)).toEqual(['pista.eliminada', 'club.eliminado']);
   });
 
+  test('si el canal ya está cerrado y publish lanza, cuenta el intento y se para', async () => {
+    await publish('pista.eliminada', PISTA);
+    await publish('club.eliminado', { clubId: CLUB_ID });
+    const channel = {
+      publish: jest.fn(() => {
+        throw new Error('Channel closed');
+      }),
+    };
+    broker.getChannel.mockReturnValue(channel);
+
+    await expect(relay.flush()).resolves.toBeUndefined();
+
+    expect(channel.publish).toHaveBeenCalledTimes(1);
+    const stored = await OutboxEvent.find({ publishedAt: null }).sort({ _id: 1 }).lean();
+    expect(stored.map((doc) => doc.attempts)).toEqual([1, 0]);
+  });
+
   test('sin conexión con RabbitMQ no intenta nada y el evento sigue pendiente', async () => {
     await publish('pista.creada', PISTA);
 
@@ -192,6 +209,21 @@ describe('relay.start y relay.stop', () => {
     await sleep(100);
 
     expect(channel.sent).toHaveLength(0);
+  });
+
+  test('stop() espera a que termine la pasada en curso, para apagar sin cortar un envío', async () => {
+    await publish('pista.creada', PISTA);
+    const channel = fakeChannel();
+    channel.publish.mockImplementation((exchange, routingKey, content, options, callback) => {
+      setTimeout(() => callback(null), 50);
+      return true;
+    });
+    broker.getChannel.mockReturnValue(channel);
+    void relay.flush();
+
+    await relay.stop();
+
+    expect(await pending()).toHaveLength(0);
   });
 });
 
