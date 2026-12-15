@@ -71,9 +71,12 @@ function start(intervalMs = DEFAULT_INTERVAL_MS) {
   timer.unref();
 }
 
+// Para el envío periódico y devuelve la pasada en curso, para que el apagado espere a que termine
+// antes de cerrar el broker y Mongo.
 function stop() {
   clearInterval(timer);
   timer = null;
+  return inFlight ?? Promise.resolve();
 }
 
 module.exports = { flush, start, stop };

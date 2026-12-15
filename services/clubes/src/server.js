@@ -17,7 +17,7 @@ function closeOnSignals(server) {
   const shutdown = async (signal) => {
     console.info(`${signal} recibido: cerrando clubes`);
     await new Promise((resolve) => server.close(resolve));
-    relay.stop();
+    await relay.stop();
     await Promise.allSettled([broker.close(), mongoose.disconnect()]);
     process.exit(0);
   };
