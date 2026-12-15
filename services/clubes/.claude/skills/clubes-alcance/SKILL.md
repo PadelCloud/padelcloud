@@ -102,7 +102,7 @@ Reglas de capa: un controlador no habla con Mongoose ni con clientes externos; u
 - [ ] Métricas (la ruta entra en `http_requests_total` y, si aplica, un contador de negocio).
 - [ ] Todo en verde (§7, punto 6).
 
-Antes de abrir el PR, ejecuta `/clubes-clean`.
+Antes de abrir el PR, ejecuta `/clubes-clean` (revisión independiente en un subagente) y aplica los arreglos de su informe; lo que deje pendiente de decisión se pregunta antes de tocarlo.
 
 ## 7. Metodología: TDD
 
@@ -111,4 +111,4 @@ Antes de abrir el PR, ejecuta `/clubes-clean`.
 3. **Refactor.** Con todo en verde, limpia (métodos cortos, sin código repetido, cada capa en su sitio) y ejecuta la suite completa después de cada cambio.
 4. **Fallos.** Para arreglar un bug, primero un test que lo reproduzca y falle.
 5. **Commits.** El test va antes que la funcionalidad: `test(clubes): …` y después `feat(clubes): …`. Así el historial demuestra que se ha trabajado con TDD.
-6. **Terminado** significa todas las comprobaciones de `/clubes-clean` §7 en verde en cada carpeta que toque la tarea. Si algo falla, aunque ya fallara en `dev`, la tarea no está terminada: se para y se avisa.
+6. **Terminado** significa todas las comprobaciones de `/clubes-clean` §8 en verde en cada carpeta que toque la tarea. Si algo falla, aunque ya fallara en `dev`, la tarea no está terminada: se para y se avisa.
