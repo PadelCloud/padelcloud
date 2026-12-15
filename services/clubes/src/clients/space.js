@@ -9,6 +9,8 @@ const TIMEOUT_MS = 3000;
 // SPACE representa «ilimitado» con 1.000.000 (README §2).
 const UNLIMITED = 1_000_000;
 const ADD_ONS = ['packPistas', 'packReservas'];
+// Cuerpo del 404 de SPACE cuando el club no tiene contrato (README §6). Otro 404 es una URL mal puesta.
+const CONTRACT_NOT_FOUND = 'Contract with userId';
 
 const spaceId = (name) => `${SERVICE}-${name}`;
 
@@ -40,9 +42,10 @@ async function send(request) {
     body: body && JSON.stringify(body),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (res.status === 404 && allowNotFound) return undefined;
-  if (!res.ok) throw new SpaceResponseError(res.status, await res.text());
-  return res.status === 204 ? undefined : res.json();
+  if (res.ok) return res.status === 204 ? undefined : res.json();
+  const text = await res.text();
+  if (res.status === 404 && allowNotFound && text.includes(CONTRACT_NOT_FOUND)) return undefined;
+  throw new SpaceResponseError(res.status, text);
 }
 
 // Con 5 llamadas en la ventana y la mitad fallidas, se abre 30 s: en ese tiempo no se llama a SPACE.
@@ -53,6 +56,10 @@ const breaker = new CircuitBreaker(send, {
   resetTimeout: 30_000,
   errorFilter: (err) => !isDown(err),
 });
+// Se registra el cambio de estado, no cada petición rechazada mientras está abierto.
+breaker.on('open', () => console.error('SPACE: circuit breaker abierto, no se llama durante 30 s'));
+breaker.on('close', () => console.info('SPACE: circuit breaker cerrado, vuelve a responder'));
+const isOpenBreaker = (err) => err.code === 'EOPENBREAKER';
 
 const unavailable = () =>
   new AppError(503, 'SERVICE_UNAVAILABLE', 'El servicio de planes no responde, inténtalo más tarde', [
@@ -70,7 +77,7 @@ async function call(request) {
     return await breaker.fire(request);
   } catch (err) {
     if (isDown(err)) {
-      console.error(`[${request.requestId ?? '-'}] SPACE no disponible: ${err.message}`);
+      if (!isOpenBreaker(err)) console.error(`[${request.requestId ?? '-'}] SPACE no disponible: ${err.message}`);
       throw unavailable();
     }
     throw integrationError(request.requestId, `${request.method} ${request.path} → ${err.status} ${err.body}`);
@@ -86,14 +93,26 @@ async function evaluateFeature(clubId, feature, { requestId } = {}) {
 }
 
 // El token llega directamente de SPACE por la red interna: basta con leer el payload (README §3.2).
-const payloadOf = (token) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+function limitsIn({ pricingToken }) {
+  const payload = JSON.parse(Buffer.from(pricingToken.split('.')[1], 'base64url').toString());
+  if (!payload.pricingContext?.usageLimits) throw new Error('falta pricingContext.usageLimits');
+  return { values: payload.pricingContext.usageLimits, used: payload.subscriptionContext ?? {} };
+}
+
+function readLimits(response, requestId) {
+  try {
+    return limitsIn(response);
+  } catch (err) {
+    throw integrationError(requestId, `pricing token inesperado: ${err.message}`);
+  }
+}
 
 async function getLimit(clubId, limit, { requestId } = {}) {
-  const { pricingToken } = await call({ method: 'POST', path: `/features/${clubPath(clubId)}/pricing-token`, requestId });
-  const { pricingContext, subscriptionContext } = payloadOf(pricingToken);
-  const value = pricingContext.usageLimits[spaceId(limit)];
+  const response = await call({ method: 'POST', path: `/features/${clubPath(clubId)}/pricing-token`, requestId });
+  const { values, used } = readLimits(response, requestId);
+  const value = values[spaceId(limit)];
   if (value === undefined) throw integrationError(requestId, `el límite ${spaceId(limit)} no está en el pricing`);
-  return { limit: value >= UNLIMITED ? Infinity : value, used: subscriptionContext?.[spaceId(limit)] ?? null };
+  return { limit: value >= UNLIMITED ? Infinity : value, used: used[spaceId(limit)] ?? null };
 }
 
 const toSubscription = (contract) => ({
