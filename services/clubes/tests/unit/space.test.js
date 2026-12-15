@@ -102,6 +102,17 @@ describe('getLimit', () => {
     await expect(space.getLimit(CLUB, 'maxPistas')).resolves.toEqual({ limit: Infinity, used: null });
   });
 
+  test.each([
+    ['sin pricingToken', json(200, {})],
+    ['con un token mal formado', json(200, { pricingToken: 'no-es-un-jwt' })],
+    ['sin pricingContext', json(200, { pricingToken: pricingToken({}) })],
+  ])('una respuesta %s da 500 INTERNAL_ERROR con el detalle en el log', async (_caso, res) => {
+    respond(res);
+
+    await expectAppError(space.getLimit(CLUB, 'maxPistas'), 500, 'INTERNAL_ERROR');
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('SPACE'));
+  });
+
   test('un límite que no está en el pricing da 500', async () => {
     respond(tokenWith({ 'padelcloud-maxPistas': 8 }));
 
@@ -159,6 +170,12 @@ describe('contratos', () => {
     expect(lastCall()).toMatchObject({ url: `${SPACE}/contracts/${CLUB}`, method: 'DELETE' });
   });
 
+  test('deleteContract con un 404 que no es de SPACE (URL mal configurada) da 500', async () => {
+    respond(new Response('Cannot DELETE /api/v1/api/v1/contracts/x', { status: 404 }));
+
+    await expectAppError(space.deleteContract(CLUB), 500, 'INTERNAL_ERROR');
+  });
+
   test('deleteContract de un contrato que ya no existe no falla', async () => {
     respond(json(404, { error: `Contract with userId ${CLUB} not found` }));
 
@@ -175,11 +192,13 @@ describe('SPACE caído', () => {
   });
 
   test('pasados 3 s sin respuesta da 503', async () => {
+    const timeoutSpy = jest.spyOn(AbortSignal, 'timeout');
     fetchMock.mockRejectedValueOnce(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
 
     const err = await expectAppError(space.getContract(CLUB), 503, 'SERVICE_UNAVAILABLE');
     expect(err.details).toEqual(SPACE_DOWN);
     expect(lastCall().signal).toBeInstanceOf(AbortSignal);
+    expect(timeoutSpy).toHaveBeenCalledWith(3000);
   });
 
   test('un error de red da 503', async () => {
@@ -203,5 +222,33 @@ describe('SPACE caído', () => {
     const err = await expectAppError(space.evaluateFeature(CLUB, 'pistas'), 503, 'SERVICE_UNAVAILABLE');
     expect(err.details).toEqual(SPACE_DOWN);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('con el breaker abierto no escribe en el log cada petición rechazada', async () => {
+    fetchMock.mockImplementation(async () => json(503, { error: 'Service unavailable' }));
+    for (let i = 0; i < 5; i += 1) await expectAppError(space.getContract(CLUB), 503, 'SERVICE_UNAVAILABLE');
+    console.error.mockClear();
+
+    for (let i = 0; i < 3; i += 1) await expectAppError(space.getContract(CLUB), 503, 'SERVICE_UNAVAILABLE');
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  test('pasados 30 s, si SPACE vuelve a responder el breaker se cierra', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'] });
+    try {
+      jest.resetModules();
+      space = require('../../src/clients/space');
+      fetchMock.mockImplementation(async () => json(503, { error: 'Service unavailable' }));
+      for (let i = 0; i < 5; i += 1) await expectAppError(space.getContract(CLUB), 503, 'SERVICE_UNAVAILABLE');
+
+      jest.advanceTimersByTime(30_000);
+      fetchMock.mockImplementation(async () => json(200, contractWith('pro')));
+
+      await expect(space.getContract(CLUB)).resolves.toMatchObject({ plan: 'pro' });
+      await expect(space.getContract(CLUB)).resolves.toMatchObject({ plan: 'pro' });
+      expect(fetchMock).toHaveBeenCalledTimes(7);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
