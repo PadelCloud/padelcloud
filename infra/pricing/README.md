@@ -181,6 +181,8 @@ Funcionalidades sin límite (`cancelacionLluvia`, `matchmaking`, `rankingClub`, 
 
 **Renovación de `reservasMes` y `torneosMes`:** SPACE los pone a 0 **cada mes contado desde el alta del contrato** (`resetTimeStamp` del contrato), no el día 1 de cada mes. Así lo recogen `pricing.md` §3 y el customer agreement.
 
+Cada renovación suma un mes **al reset anterior**, no a la fecha de alta, con `addMonths` de `date-fns`, que recorta al último día del mes si el día no existe. Por eso, si el alta es un día 29, 30 o 31, desde el primer mes que no tiene ese día la renovación pasa a ese último día y se queda ahí: un alta el 31 de enero renueva el 28 de febrero, el 28 de marzo, el 28 de abril… (SPACE v1.9.1, [`ContractService.ts`](https://github.com/SCORELabUS/space/blob/v1.9.1/api/src/main/services/ContractService.ts#L1653-L1657) y [`utils/helpers.ts`](https://github.com/SCORELabUS/space/blob/v1.9.1/api/src/main/utils/helpers.ts#L45-L73)). El mock hace lo mismo.
+
 ## 5. Contratos (solo Clubes)
 
 ### Crear (alta de club)
