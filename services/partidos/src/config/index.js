@@ -9,6 +9,9 @@ function requireEnv(name) {
 /** Las claves PEM llegan en una sola línea con `\n` literales (docs/jugadores, «Claves y tokens»). */
 const pem = (value) => value.replace(/\\n/g, '\n');
 
+/** URL de otro servicio sin la barra final (la Function URL de AWS termina en `/` y daría `//elo`). */
+const url = (name) => requireEnv(name).replace(/\/+$/, '');
+
 /** Falla al arrancar si la clave no es un PEM válido (con comillas, cortada…), en vez de dar 401 a todos los tokens. */
 function publicKey(name) {
   const value = pem(requireEnv(name));
@@ -27,9 +30,9 @@ module.exports = {
     issuer: 'padelcloud-jugadores',
   },
   internalKey: requireEnv('INTERNAL_KEY'),
-  reservasUrl: requireEnv('RESERVAS_URL'),
+  reservasUrl: url('RESERVAS_URL'),
   ranking: {
-    url: requireEnv('RANKING_URL'),
+    url: url('RANKING_URL'),
     apiKey: requireEnv('RANKING_API_KEY'),
   },
 };

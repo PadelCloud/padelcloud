@@ -22,7 +22,9 @@ beforeAll(async () => {
 afterAll(() => new Promise((resolve) => server.close(resolve)));
 beforeEach(() => {
   received = [];
+  jest.spyOn(console, 'error').mockImplementation(() => {});
 });
+afterEach(() => jest.restoreAllMocks());
 
 const reply = (status, body) => (req, res) => {
   res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -83,7 +85,6 @@ describe('Cliente HTTP · respuestas', () => {
 
   test('401 del servicio llamado es un fallo de integración → 500', async () => {
     responder = reply(401, { error: 'UNAUTHORIZED' });
-    jest.spyOn(console, 'error').mockImplementation(() => {});
 
     await expect(newClient().request({ method: 'GET', path: '/r1' })).rejects.toMatchObject({ status: 500, code: 'INTERNAL_ERROR' });
   });
@@ -96,6 +97,28 @@ describe('Cliente HTTP · respuestas', () => {
       code: 'SERVICE_UNAVAILABLE',
       details: [{ field: 'dependency', message: 'reservas' }],
     });
+  });
+
+  test.each([408, 429])('%i (servicio saturado) es un fallo temporal → 503, no del usuario', async (status) => {
+    responder = reply(status, { error: 'TOO_MANY_REQUESTS' });
+
+    await expect(newClient({ retryDelays: [] }).request({ method: 'POST', body: {} })).rejects.toMatchObject({ status: 503 });
+  });
+
+  test('un 2xx que no es JSON cuenta como fallo → 503', async () => {
+    responder = (req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end('<html>proxy</html>');
+    };
+
+    await expect(newClient().request({ method: 'POST', body: {} })).rejects.toMatchObject({ status: 503 });
+  });
+
+  test('el 503 deja en el log la causa y el X-Request-Id', async () => {
+    responder = (req, res) => setTimeout(() => reply(200, {})(req, res), 400);
+
+    await newClient({ retryDelays: [] }).request({ method: 'GET', path: '/lenta', ctx: { requestId: 'req-9' } }).catch(() => {});
+    expect(console.error).toHaveBeenCalledWith('[req-9] reservas no disponible: timeout');
   });
 
   test('timeout → 503', async () => {
@@ -147,6 +170,14 @@ describe('Cliente HTTP · circuit breaker', () => {
     await expect(client.request({ method: 'GET', path: '/r1' })).rejects.toMatchObject({ status: 503 });
     expect(client.circuit.opened).toBe(true);
     expect(received).toHaveLength(0);
+  });
+
+  test('los 429 sí abren el breaker', async () => {
+    responder = reply(429);
+    const client = newClient();
+    await fallar(client, 5);
+
+    expect(client.circuit.opened).toBe(true);
   });
 
   test('los 4xx no abren el breaker', async () => {
