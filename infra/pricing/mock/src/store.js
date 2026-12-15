@@ -4,9 +4,17 @@ const SEED = require('./seed.json');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * Like addMonths from date-fns, which SPACE uses: if the day does not exist in the target month,
+ * it is clamped to that month's last day (Jan 31 + 1 month = Feb 28). In UTC, as SPACE in Docker.
+ */
 function addMonths(date, months) {
   const next = new Date(date);
+  const day = next.getUTCDate();
+  next.setUTCDate(1);
   next.setUTCMonth(next.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
+  next.setUTCDate(Math.min(day, lastDay));
   return next;
 }
 
