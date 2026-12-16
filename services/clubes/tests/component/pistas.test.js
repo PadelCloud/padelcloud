@@ -7,12 +7,12 @@ const request = require('supertest');
 const app = require('../../src/app');
 const space = require('../../src/clients/space');
 const relay = require('../../src/events/relay');
-const AppError = require('../../src/errors/AppError');
 const Club = require('../../src/models/Club');
 const OutboxEvent = require('../../src/models/OutboxEvent');
 const Pista = require('../../src/models/Pista');
 const { tokenAdmin, tokenJugador, bearer, ADMIN_ID } = require('../helpers/auth');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
+const { expectError, spaceDown } = require('../helpers/errors');
 
 const REQUEST_ID = 'req-pistas';
 const OTRO_ADMIN_ID = '6751a0c2e4b0a1b2c3d4e6ff';
@@ -49,13 +49,6 @@ async function createPista(clubId, body = PISTA) {
 
 const events = async (type) => (await OutboxEvent.find({ type }).sort({ _id: 1 }).lean()).map((e) => e.data);
 const allowPistas = (limit) => space.getLimit.mockResolvedValue({ limit, used: null });
-const spaceDown = () => new AppError(503, 'SERVICE_UNAVAILABLE', 'SPACE no responde', [{ field: 'dependency', message: 'space' }]);
-
-function expectError(res, status, error, details) {
-  expect(res.status).toBe(status);
-  expect(res.body).toMatchObject({ error, message: expect.any(String), requestId: REQUEST_ID });
-  if (details) expect(res.body.details).toEqual(details);
-}
 
 // El 404 propio, no el de una ruta que no existe.
 const expectNoClub = (res) => expect(res.body).toMatchObject({ error: 'NOT_FOUND', message: 'El club no existe' });
