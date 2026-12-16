@@ -521,6 +521,18 @@ describe('DELETE /clubes/{id}/pistas/{pistaId}', () => {
     expect(await events('pista.eliminada')).toEqual([{ pistaId: pista.id, clubId }]);
   });
 
+  test('si Mongo no puede guardar el pista.eliminada, no borra la pista y repetir el DELETE la borra y publica', async () => {
+    const clubId = await createClub();
+    const pista = await createPista(clubId);
+    jest.spyOn(OutboxEvent, 'fromEvent').mockRejectedValueOnce(new Error('Mongo caído'));
+
+    expectError(await api.remove(clubId, pista.id), 500, 'INTERNAL_ERROR');
+    expect((await api.get(clubId, pista.id)).status).toBe(200);
+
+    expect((await api.remove(clubId, pista.id)).status).toBe(204);
+    expect(await events('pista.eliminada')).toEqual([{ pistaId: pista.id, clubId }]);
+  });
+
   test('devuelve 400 INVALID_ID con el campo pistaId si el id de la pista está mal formado', async () => {
     const clubId = await createClub();
 
@@ -561,6 +573,26 @@ describe('servicio de pistas', () => {
 
     expect((await api.list(clubId)).body).toEqual([]);
     expect((await api.get(otroClub, ajena.id)).status).toBe(200);
+    expect(await events('pista.eliminada')).toEqual([
+      { pistaId: p1.id, clubId },
+      { pistaId: p2.id, clubId },
+    ]);
+  });
+
+  test('si Mongo no puede guardar un pista.eliminada a mitad de deleteAllOfClub, repetirlo publica el de cada pista', async () => {
+    const clubId = await createClub();
+    const p1 = await createPista(clubId, { ...PISTA, nombre: 'Pista 1' });
+    const p2 = await createPista(clubId, { ...PISTA, nombre: 'Pista 2' });
+    const { fromEvent } = OutboxEvent;
+    jest.spyOn(OutboxEvent, 'fromEvent')
+      .mockImplementationOnce((event) => fromEvent.call(OutboxEvent, event))
+      .mockRejectedValueOnce(new Error('Mongo caído'));
+    const club = await Club.findById(clubId);
+
+    await expect(pistasService().deleteAllOfClub(club)).rejects.toThrow('Mongo caído');
+    await pistasService().deleteAllOfClub(club);
+
+    expect((await api.list(clubId)).body).toEqual([]);
     expect(await events('pista.eliminada')).toEqual([
       { pistaId: p1.id, clubId },
       { pistaId: p2.id, clubId },
