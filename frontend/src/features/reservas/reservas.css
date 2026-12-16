@@ -106,3 +106,6 @@
   .booking { grid-template-columns: auto minmax(0, 1fr); }
   .booking .side { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; }
 }
+
+/* ---------- Duración de la reserva ---------- */
+.duracion { display: flex; align-items: center; gap: 12px; margin-top: 14px; }

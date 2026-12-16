@@ -36,12 +36,12 @@ function estadoFranja(pistaId, range, ocupacion) {
   return '';
 }
 
-/** Horas del día de una pista, en una cuadrícula que salta de línea. onPick({ pista, inicio, fin }) */
-export default function SlotGrid({ pista, franjas, date, ocupacion, onPick }) {
+/** Horas de inicio del día de una pista (libre si cabe la duración elegida), en una cuadrícula que salta de línea. onPick({ pista, inicio, fin }) */
+export default function SlotGrid({ pista, franjas, duracion, date, ocupacion, onPick }) {
   return (
     <div className="slots" role="group" aria-label={`Horas de ${pista.nombre}`}>
       {franjas.map((t) => {
-        const range = slotRange(date, t);
+        const range = slotRange(date, t, duracion);
         const estado = estadoFranja(pista.id, range, ocupacion);
         return (
           <button

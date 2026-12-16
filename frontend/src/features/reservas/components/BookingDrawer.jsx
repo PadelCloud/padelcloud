@@ -7,7 +7,7 @@ import ErrorNotice from '../../../components/ErrorNotice.jsx';
 import Notice from '../../../components/Notice.jsx';
 import { hasFeature } from '../../../plan/plans.js';
 import { formatEur, formatTime } from '../../../utils/format.js';
-import { diaLargo, precioDe } from '../horario.js';
+import { diaLargo, duracionTexto, precioDe } from '../horario.js';
 
 const MAX_JUGADORES = 4;
 
@@ -64,7 +64,12 @@ export default function BookingDrawer({ club, turf, seleccion, me, error, saving
             <dt>Día</dt><dd>{diaLargo(s.inicio)}</dd>
             <dt>Hora</dt><dd>{formatTime(s.inicio)} – {formatTime(s.fin)}</dd>
             <dt>Precio en el club</dt>
-            <dd>{formatEur(precio)}<br /><span className="tiny muted" style={{ fontWeight: 500 }}>{formatEur(precio / MAX_JUGADORES)} por jugador</span></dd>
+            <dd>
+              {formatEur(precio)}<br />
+              <span className="tiny muted" style={{ fontWeight: 500 }}>
+                {duracionTexto(s.inicio, s.fin)} × {formatEur(s.pista.precioHora)}/h · {formatEur(precio / MAX_JUGADORES)} por jugador
+              </span>
+            </dd>
           </dl>
           <AvisoTiempo pista={s.pista} plan={club.plan} />
           <Jugadores me={me} />

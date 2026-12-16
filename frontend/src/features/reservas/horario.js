@@ -1,6 +1,9 @@
-// Franjas de reserva y fechas (partidos de 90 minutos, como en el mockup).
+// Franjas de reserva y fechas. Se reserva por horas completas (inicios de hora en hora y
+// duración de 1 o 2 h), para que no queden medias horas sueltas entre reservas.
 // Las horas son locales (las del club); a la API se mandan en ISO UTC.
-export const DURACION_MIN = 90;
+export const PASO_MIN = 60;
+export const DURACIONES_MIN = [60, 120];
+export const DURACION_POR_DEFECTO = 60;
 const MS_MIN = 60_000;
 
 const aMinutos = (hhmm) => {
@@ -13,17 +16,18 @@ const aHora = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${Strin
 const diaSemana = (date) => date.getDay() || 7;
 
 /**
- * Franjas ("HH:MM") en las que se puede empezar un partido ese día, según el horario
- * del club: [{ dias: [1..7], apertura: "HH:MM", cierre: "HH:MM" }] (docs/clubes).
- * Cada partido tiene que acabar antes del cierre. Sin franjas ese día → [] (cerrado).
+ * Horas ("HH:MM") a las que se puede empezar una reserva de `duracion` minutos ese día,
+ * según el horario del club: [{ dias: [1..7], apertura: "HH:MM", cierre: "HH:MM" }]
+ * (docs/clubes). De hora en hora desde la apertura, y la reserva tiene que acabar antes
+ * del cierre. Sin franjas ese día → [] (cerrado).
  */
-export function franjasDelDia(horario = [], date) {
+export function franjasDelDia(horario = [], date, duracion = DURACION_POR_DEFECTO) {
   const dia = diaSemana(date);
   return horario
     .filter((f) => f.dias.includes(dia))
     .flatMap((f) => {
       const horas = [];
-      for (let t = aMinutos(f.apertura); t + DURACION_MIN <= aMinutos(f.cierre); t += DURACION_MIN) horas.push(t);
+      for (let t = aMinutos(f.apertura); t + duracion <= aMinutos(f.cierre); t += PASO_MIN) horas.push(t);
       return horas;
     })
     .sort((a, b) => a - b)
@@ -48,14 +52,14 @@ export function nextDays(n, now = new Date()) {
 }
 
 /** Franjas de ese día que aún no han empezado: las pasadas no se muestran */
-export const franjasReservables = (horario, date, now = new Date()) =>
-  franjasDelDia(horario, date).filter((hhmm) => slotRange(date, hhmm).inicio > now);
+export const franjasReservables = (horario, date, duracion = DURACION_POR_DEFECTO, now = new Date()) =>
+  franjasDelDia(horario, date, duracion).filter((hhmm) => slotRange(date, hhmm, duracion).inicio > now);
 
-/** Inicio y fin de la franja `hhmm` del día `date` */
-export function slotRange(date, hhmm) {
+/** Inicio y fin de una reserva de `duracion` minutos que empieza a `hhmm` el día `date` */
+export function slotRange(date, hhmm, duracion = DURACION_POR_DEFECTO) {
   const [h, m] = hhmm.split(':').map(Number);
   const inicio = new Date(date.getFullYear(), date.getMonth(), date.getDate(), h, m);
-  return { inicio, fin: new Date(inicio.getTime() + DURACION_MIN * MS_MIN) };
+  return { inicio, fin: new Date(inicio.getTime() + duracion * MS_MIN) };
 }
 
 /** Límites del día en ISO, para pedir la ocupación de ese día */
@@ -70,6 +74,9 @@ export const overlaps = (a, b) => new Date(a.inicio) < new Date(b.fin) && new Da
 
 /** Precio de la reserva según el precio por hora de la pista */
 export const precioDe = (pista, inicio, fin) => (pista.precioHora * (new Date(fin) - new Date(inicio))) / (60 * MS_MIN);
+
+/** "1 h", "2 h" (duración entre dos fechas) */
+export const duracionTexto = (inicio, fin) => `${(new Date(fin) - new Date(inicio)) / (60 * MS_MIN)} h`;
 
 /** "jue · 18:00 – 19:30" */
 export function franjaTexto(inicio, fin) {

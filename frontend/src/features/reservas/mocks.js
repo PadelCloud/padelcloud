@@ -5,7 +5,7 @@
 import { mockFetch, MockError, requireUser } from '../../api/mock.js';
 import { franjasDelDia, overlaps, slotRange } from './horario.js';
 
-// Horas de ejemplo para sembrar reservas y ocupación ficticia (un club que abre de 8 a 23).
+// Horas de ejemplo (de hora en hora) para sembrar reservas y ocupación ficticia (club de 8 a 23).
 const HORAS = franjasDelDia([{ dias: [1, 2, 3, 4, 5, 6, 7], apertura: '08:00', cierre: '23:00' }], new Date());
 
 const KEY = 'padelcloud.mock.reservas';
