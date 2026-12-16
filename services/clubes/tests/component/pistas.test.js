@@ -479,6 +479,28 @@ describe('servicio de pistas', () => {
     ]);
   });
 
+  test('resumenPistas devuelve por club el total, las exteriores y el precio más bajo, con ceros si no tiene', async () => {
+    const clubId = await createClub();
+    const otroClub = await createClub();
+    const sinPistas = await createClub();
+    await createPista(clubId, { ...PISTA, nombre: 'Pista 1', exterior: true, precioHora: 16 });
+    await createPista(clubId, { ...PISTA, nombre: 'Pista 2', exterior: false, precioHora: 12.5 });
+    await createPista(clubId, { ...PISTA, nombre: 'Pista 3', exterior: true, precioHora: 20 });
+    await createPista(otroClub, { ...PISTA, exterior: false, precioHora: 30 });
+
+    const resumen = await pistasService().resumenPistas([clubId, new mongoose.Types.ObjectId(otroClub), sinPistas]);
+
+    expect(resumen).toEqual({
+      [clubId]: { total: 3, exteriores: 2, precioDesde: 12.5 },
+      [otroClub]: { total: 1, exteriores: 0, precioDesde: 30 },
+      [sinPistas]: { total: 0, exteriores: 0, precioDesde: null },
+    });
+  });
+
+  test('resumenPistas sin clubes devuelve un objeto vacío', async () => {
+    await expect(pistasService().resumenPistas([])).resolves.toEqual({});
+  });
+
   test('republishAllOfClub publica pista.actualizada de cada pista con el geo actual del club', async () => {
     const clubId = await createClub();
     const pista = await createPista(clubId);
