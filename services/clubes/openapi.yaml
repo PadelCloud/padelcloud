@@ -250,7 +250,7 @@ paths:
       tags: [pistas]
       operationId: getPista
       security: []
-      summary: Una pista con el `geo` del club
+      summary: Una pista con el `geo` y el `horario` del club
       description: |
         Es la llamada de Reservas cuando le falta la pista en su vista materializada (comunicacion.md §7.3).
         `404` si la pista no existe o es de otro club.
@@ -488,7 +488,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/PistaInput'
         - type: object
-          required: [id, clubId, geo, creadoEn, actualizadoEn]
+          required: [id, clubId, geo, horario, creadoEn, actualizadoEn]
           properties:
             id: { type: string, example: 6751a0c2e4b0a1b2c3d4e5f7 }
             clubId: { type: string, example: 6751a0c2e4b0a1b2c3d4e5f6 }
@@ -496,6 +496,23 @@ components:
               allOf: [{ $ref: '#/components/schemas/Geo' }]
               nullable: true
               description: Ubicación del club
+            horario:
+              type: array
+              nullable: true
+              description: |
+                Horario del club, el mismo de `GET /clubes/{id}`. Las horas son hora local de España
+                (`Europe/Madrid`); `dias` va de 1 (lunes) a 7 (domingo); un día puede tener varias franjas
+                y `cierre` siempre es posterior a `apertura` (ninguna franja pasa de medianoche).
+              items:
+                type: object
+                required: [dias, apertura, cierre]
+                properties:
+                  dias:
+                    type: array
+                    items: { type: integer, minimum: 1, maximum: 7 }
+                    example: [1, 2, 3, 4, 5]
+                  apertura: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$', example: '08:00' }
+                  cierre: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$', example: '23:00' }
             creadoEn: { type: string, format: date-time }
             actualizadoEn: { type: string, format: date-time }
 
