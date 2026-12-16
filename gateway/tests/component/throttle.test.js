@@ -3,8 +3,9 @@ const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const { token } = require('../helpers/token');
 
-function buildApp() {
+function buildApp(spaceStub) {
   jest.resetModules();
+  if (spaceStub) Object.assign(require('../../src/clients/space').space, spaceStub);
   const app = express();
   app.use(require('../../src/middlewares/requestId'));
   app.use((req, _res, next) => {
@@ -105,4 +106,52 @@ describe('throttling del gateway (comunicacion.md §6)', () => {
     },
     30_000
   );
+});
+
+describe('throttling por plan del club (admin_club)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  const CLUB = '65a000000000000000000002';
+  const admin = (claims = {}) => ({ Authorization: `Bearer ${token({ sub: crypto.randomUUID(), rol: 'admin_club', clubId: CLUB, ...claims })}` });
+  const limitOf = async (app, headers) => (await request(app).get('/test').set(headers)).headers['ratelimit-limit'];
+
+  test('aplica peticionesMinuto del plan del club y devuelve 429 al superarlo', async () => {
+    const peticionesMinuto = jest.fn().mockResolvedValue(3);
+    const app = buildApp({ enabled: true, peticionesMinuto });
+    const headers = admin();
+    await sendN(app, 3, headers);
+    const res = await request(app).get('/test').set(headers);
+
+    expect(res.status).toBe(429);
+    expect(res.headers['ratelimit-limit']).toBe('3');
+    expect(peticionesMinuto).toHaveBeenCalledWith(CLUB);
+  });
+
+  test('todos los admin del mismo club comparten la cuota', async () => {
+    const app = buildApp({ enabled: true, peticionesMinuto: jest.fn().mockResolvedValue(3) });
+    await sendN(app, 3, admin());
+    expect((await request(app).get('/test').set(admin())).status).toBe(429);
+    expect((await request(app).get('/test').set(admin({ clubId: '65a000000000000000000003' }))).status).toBe(200);
+  });
+
+  test('si SPACE falla aplica el límite del plan Básico (60)', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const app = buildApp({ enabled: true, peticionesMinuto: jest.fn().mockRejectedValue(new Error('SPACE respondió 503')) });
+    expect(await limitOf(app, admin())).toBe('60');
+  });
+
+  test('sin SPACE_URL aplica el límite del plan Básico sin llamar a SPACE', async () => {
+    const peticionesMinuto = jest.fn();
+    const app = buildApp({ enabled: false, peticionesMinuto });
+    expect(await limitOf(app, admin())).toBe('60');
+    expect(peticionesMinuto).not.toHaveBeenCalled();
+  });
+
+  test('los jugadores y los admin sin club siguen con 120 y no se pregunta a SPACE', async () => {
+    const peticionesMinuto = jest.fn();
+    const app = buildApp({ enabled: true, peticionesMinuto });
+    expect(await limitOf(app, { Authorization: `Bearer ${token()}` })).toBe('120');
+    expect(await limitOf(app, admin({ clubId: undefined }))).toBe('120');
+    expect(peticionesMinuto).not.toHaveBeenCalled();
+  });
 });
