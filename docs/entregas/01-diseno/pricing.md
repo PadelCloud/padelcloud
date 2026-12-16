@@ -1,6 +1,6 @@
 # Pricing de PadelCloud
 
-> Definitivo · Responsable: P2 · Se especifica en Sphere y se sirve con SPACE.
+> Definitivo · Responsable: P2 · Se especifica en [Sphere](https://sphere.score.us.es/pricings/6aea32f561b075b132487146/padelcloud) y se sirve con SPACE.
 
 ## 1. Modelo de negocio
 
