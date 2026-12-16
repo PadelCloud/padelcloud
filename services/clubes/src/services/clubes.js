@@ -2,6 +2,7 @@ const Club = require('../models/Club');
 const AppError = require('../errors/AppError');
 const geocoding = require('../clients/geocoding');
 const space = require('../clients/space');
+const pistasService = require('./pistas');
 
 // Lo único que el admin puede fijar; el resto (adminId, geo, fotos, fechas) lo pone el servidor.
 const EDITABLE = ['nombre', 'direccion', 'horario'];
@@ -56,10 +57,18 @@ async function create(adminId, datos, options = {}) {
   return save(club);
 }
 
+const coordinates = ({ lat, lng }) => ({ lat, lng });
+const sameCoordinates = (a, b) => a.lat === b.lat && a.lng === b.lng;
+
+// Si cambian las coordenadas, las pistas se vuelven a publicar con el geo nuevo: si no, la PistaMV de
+// Reservas se queda con el viejo y el job de lluvia consulta el tiempo en otro sitio.
 async function replace(club, datos, options = {}) {
+  const geoAntes = coordinates(club.geo);
   setEditable(club, datos);
   if (club.isModified('direccion')) await locate(club, options);
-  return save(club);
+  const saved = await save(club);
+  if (!sameCoordinates(geoAntes, saved.geo)) await pistasService.republishAllOfClub(saved);
+  return saved;
 }
 
 async function remove(club) {
@@ -85,12 +94,14 @@ async function planOf(clubId, options) {
   return { plan: contract?.plan ?? null, destacado: destacado?.allowed === true };
 }
 
-// Hasta que existan las pistas (B4, #33), ningún club tiene.
-const resumenPistas = () => ({ total: 0, exteriores: 0, precioDesde: null });
+async function resumenPistasOf(clubId) {
+  return (await pistasService.resumenPistas([clubId]))[clubId];
+}
 
 // El club tal como sale por la API (decisión del 2026-12-06 en docs/clubes/README.md).
 async function toResponse(club, { requestId } = {}) {
-  return { ...club.toJSON(), ...(await planOf(club.id, { requestId })), resumenPistas: resumenPistas() };
+  const [plan, resumenPistas] = await Promise.all([planOf(club.id, { requestId }), resumenPistasOf(club.id)]);
+  return { ...club.toJSON(), ...plan, resumenPistas };
 }
 
 module.exports = { findById, create, replace, remove, toResponse };
