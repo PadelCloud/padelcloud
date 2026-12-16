@@ -14,10 +14,14 @@
     "test": "jest",
     "test:unit": "jest tests/unit",
     "test:component": "jest tests/component",
-    "test:outofprocess": "jest tests/outofprocess --passWithNoTests"
+    "test:outofprocess": "jest tests/outofprocess --testPathIgnorePatterns=/node_modules/"
   },
   "jest": {
     "testEnvironment": "node",
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "/tests/outofprocess/"
+    ],
     "setupFiles": [
       "<rootDir>/tests/env.js"
     ],
