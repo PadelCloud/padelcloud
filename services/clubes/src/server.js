@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const { getConfig } = require('./config');
 const broker = require('./events/broker');
+const relay = require('./events/relay');
 const app = require('./app');
 
 function listen(port) {
@@ -16,6 +17,7 @@ function closeOnSignals(server) {
   const shutdown = async (signal) => {
     console.info(`${signal} recibido: cerrando clubes`);
     await new Promise((resolve) => server.close(resolve));
+    await relay.stop();
     await Promise.allSettled([broker.close(), mongoose.disconnect()]);
     process.exit(0);
   };
@@ -24,10 +26,12 @@ function closeOnSignals(server) {
 }
 
 // Mongo es imprescindible; RabbitMQ no: se conecta en segundo plano y /health lo refleja.
+// Mientras no hay broker, los eventos esperan en el outbox y el relay los envía al volver.
 async function start() {
   const config = getConfig();
   await mongoose.connect(config.mongo.url);
   void broker.connect(config.rabbitmq.url);
+  relay.start();
   closeOnSignals(await listen(config.port));
 }
 

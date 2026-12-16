@@ -5,6 +5,7 @@ const RETRY_DELAY_MS = 5000;
 
 function fakeConnection() {
   const channel = new EventEmitter();
+  channel.assertExchange = jest.fn().mockResolvedValue({});
   const connection = new EventEmitter();
   connection.channel = channel;
   connection.createConfirmChannel = jest.fn().mockResolvedValue(channel);
@@ -42,6 +43,41 @@ describe('broker', () => {
     expect(amqp.connect).toHaveBeenCalledWith(URL);
     expect(broker.isConnected()).toBe(true);
     expect(broker.getChannel()).toBe(connection.channel);
+  });
+
+  test('al conectar declara el exchange padelcloud.events (topic, durable) como en infra/rabbitmq', async () => {
+    const connection = fakeConnection();
+    amqp.connect.mockResolvedValue(connection);
+
+    await broker.connect(URL);
+
+    expect(connection.channel.assertExchange).toHaveBeenCalledWith('padelcloud.events', 'topic', { durable: true });
+  });
+
+  test('si RabbitMQ rechaza el exchange, el error del canal no tumba el proceso: cierra la conexión y reintenta', async () => {
+    const first = fakeConnection();
+    const error = new Error('PRECONDITION_FAILED');
+    let emitThrew = false;
+    // Como amqplib: el canal emite 'error' y 'close' y la declaración se rechaza. Sin listener de
+    // 'error', emit() lanza y, fuera de este doble, el proceso caería.
+    first.channel.assertExchange.mockImplementation(() => {
+      try {
+        first.channel.emit('error', error);
+      } catch {
+        emitThrew = true;
+      }
+      first.channel.emit('close');
+      return Promise.reject(error);
+    });
+    amqp.connect.mockResolvedValueOnce(first).mockResolvedValueOnce(fakeConnection());
+
+    await broker.connect(URL);
+
+    expect(emitThrew).toBe(false);
+    expect(first.close).toHaveBeenCalled();
+    expect(broker.isConnected()).toBe(false);
+    await jest.advanceTimersByTimeAsync(RETRY_DELAY_MS);
+    expect(broker.isConnected()).toBe(true);
   });
 
   test('si RabbitMQ no responde al arrancar, no lanza y reintenta hasta conectar', async () => {
