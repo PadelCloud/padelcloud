@@ -45,7 +45,7 @@ function eventData(pista, club) {
 // otro PUT del club cambió entre medias el geo o el horario, republishAllOfClub aún no veía esta pista:
 // se publica con lo que tiene el club ahora. Si el club ya no existe, con lo que se cargó.
 async function currentClub(club) {
-  return (await Club.findById(club._id)) ?? club;
+  return (await Club.findById(club._id).select('geo horario')) ?? club;
 }
 
 const pickEditable = (input) => Object.fromEntries(EDITABLE.map((field) => [field, input[field]]));
