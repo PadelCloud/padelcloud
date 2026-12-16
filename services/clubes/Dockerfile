@@ -14,5 +14,5 @@ USER node
 EXPOSE 3000
 # /health da 503 sin Mongo o sin RabbitMQ: sirve de readiness, no para reiniciar el contenedor.
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
-  CMD wget -qO- http://localhost:3000/health || exit 1
+  CMD wget -qO- "http://localhost:${PORT:-3000}/health" || exit 1
 CMD ["node", "src/server.js"]
