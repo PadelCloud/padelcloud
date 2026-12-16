@@ -13,4 +13,12 @@ function expectError(res, status, error, details) {
 const spaceDown = () =>
   new AppError(503, 'SERVICE_UNAVAILABLE', 'SPACE no responde', [{ field: 'dependency', message: 'space' }]);
 
-module.exports = { expectError, spaceDown };
+// Lo que lanza nuestro cliente de geocoding (mockeado) cuando Nominatim no responde o su breaker está abierto.
+const geocodingDown = () =>
+  new AppError(503, 'SERVICE_UNAVAILABLE', 'Nominatim no responde', [{ field: 'dependency', message: 'geocoding' }]);
+
+// Lo que lanza cuando Nominatim no encuentra la dirección.
+const direccionNoEncontrada = () =>
+  new AppError(400, 'VALIDATION_ERROR', 'Los datos no son válidos', [{ field: 'direccion', message: 'No se encuentra la dirección' }]);
+
+module.exports = { expectError, spaceDown, geocodingDown, direccionNoEncontrada };
