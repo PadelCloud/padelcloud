@@ -9,11 +9,15 @@ const DIAS_SEMANA = [1, 7]; // 1 = lunes … 7 = domingo
 const text = (options) => ({ type: String, cast: false, trim: true, ...options });
 const hora = (extra = []) => text({ required: REQUIRED, validate: [{ validator: (v) => HORA.test(v), message: 'Debe tener el formato HH:MM' }, ...extra] });
 
+// Una lista no vacía; el resto de comprobaciones solo tienen sentido si lo es.
+const nonEmptyList = (message) => ({ validator: (list) => Array.isArray(list) && list.length > 0, message });
+const ifList = (check) => (list) => !Array.isArray(list) || check(list);
+
 const isDiaSemana = (d) => Number.isInteger(d) && d >= DIAS_SEMANA[0] && d <= DIAS_SEMANA[1];
 const diasValidator = [
-  { validator: (dias) => dias.length > 0, message: 'Indica al menos un día' },
-  { validator: (dias) => dias.every(isDiaSemana), message: 'Los días van de 1 (lunes) a 7 (domingo)' },
-  { validator: (dias) => new Set(dias).size === dias.length, message: 'Hay días repetidos' },
+  nonEmptyList('Indica al menos un día'),
+  { validator: ifList((dias) => dias.every(isDiaSemana)), message: 'Los días van de 1 (lunes) a 7 (domingo)' },
+  { validator: ifList((dias) => new Set(dias).size === dias.length), message: 'Hay días repetidos' },
 ];
 
 // `this` es la franja: las horas HH:MM se comparan bien como texto.
@@ -56,7 +60,10 @@ const clubSchema = new mongoose.Schema(
     horario: {
       type: [franjaSchema],
       required: REQUIRED,
-      validate: { validator: (franjas) => franjas.length > 0, message: 'Indica al menos una franja' },
+      validate: [
+        nonEmptyList('Indica al menos una franja'),
+        { validator: ifList((franjas) => franjas.every(Boolean)), message: 'Hay franjas vacías' },
+      ],
     },
     fotos: { type: [fotoSchema], default: [] },
     // Un club por admin (409 CONFLICT): el índice único lo garantiza aunque lleguen dos altas a la vez.
@@ -64,6 +71,8 @@ const clubSchema = new mongoose.Schema(
   },
   {
     collection: 'clubes',
+    // Cada save comprueba que nadie ha cambiado el club desde que se cargó (PUT a la vez → 409).
+    optimisticConcurrency: true,
     timestamps: { createdAt: 'creadoEn', updatedAt: 'actualizadoEn' },
     toJSON: { transform: toApi },
   },

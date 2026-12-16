@@ -7,6 +7,7 @@ const clubesService = require('../services/clubes');
 const ISSUER = 'padelcloud-jugadores';
 const ROLES = ['jugador', 'admin_club'];
 const BEARER = /^Bearer (\S+)$/;
+const OBJECT_ID = /^[0-9a-f]{24}$/i;
 
 const unauthorized = (message) => new AppError(401, 'UNAUTHORIZED', message);
 const forbidden = (message) => new AppError(403, 'FORBIDDEN', message);
@@ -28,7 +29,7 @@ function verifyToken(token) {
 }
 
 function toUser({ sub, rol, clubId, nombre }) {
-  if (!sub || !ROLES.includes(rol)) throw unauthorized('El token no es válido');
+  if (!OBJECT_ID.test(sub ?? '') || !ROLES.includes(rol)) throw unauthorized('El token no es válido');
   return { id: sub, rol, clubId, nombre };
 }
 

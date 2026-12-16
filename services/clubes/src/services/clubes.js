@@ -7,12 +7,15 @@ const space = require('../clients/space');
 const EDITABLE = ['nombre', 'direccion', 'horario'];
 const DUPLICATE_KEY = 11000;
 
+const { VersionError } = require('mongoose').Error;
+
 const conflict = () => new AppError(409, 'CONFLICT', 'Ya administras un club');
+const notFound = () => new AppError(404, 'NOT_FOUND', 'El club no existe');
 
 // Un id mal formado lanza CastError, que el manejador de errores convierte en 400 INVALID_ID.
 async function findById(id) {
   const club = await Club.findById(id);
-  if (!club) throw new AppError(404, 'NOT_FOUND', 'El club no existe');
+  if (!club) throw notFound();
   return club;
 }
 
@@ -27,12 +30,21 @@ async function locate(club, { requestId }) {
   club.geo = await geocoding.geocode(club.direccion, { requestId });
 }
 
+const editConflict = () => new AppError(409, 'CONFLICT', 'El club ha cambiado mientras lo editabas, vuelve a cargarlo');
+
+// Errores de guardar que no son del servidor: otro club del mismo admin, o el club ha cambiado
+// (otra edición) o se ha borrado desde que se cargó. Mongoose da VersionError en los dos casos.
+async function saveError(club, err) {
+  if (err.code === DUPLICATE_KEY) return conflict();
+  if (err instanceof VersionError) return (await Club.exists({ _id: club._id })) ? editConflict() : notFound();
+  return err;
+}
+
 async function save(club) {
   try {
     return await club.save();
   } catch (err) {
-    if (err.code === DUPLICATE_KEY) throw conflict();
-    throw err;
+    throw await saveError(club, err);
   }
 }
 

@@ -2,15 +2,15 @@ const AppError = require('../errors/AppError');
 const clubesService = require('../services/clubes');
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const invalid = (field, message) => new AppError(400, 'VALIDATION_ERROR', 'Los datos no son válidos', [{ field, message }]);
 
-// El cuerpo tiene que ser un objeto JSON; el detalle de cada campo lo valida el esquema.
+// La forma del cuerpo se comprueba aquí; el detalle de cada campo lo valida el esquema. Una franja
+// suelta en `horario` se comprueba aquí porque Mongoose la metería en una lista sin avisar.
 function clubBody(req) {
-  if (!isObject(req.body)) {
-    throw new AppError(400, 'VALIDATION_ERROR', 'Los datos no son válidos', [
-      { field: 'body', message: 'Debe ser un objeto JSON con los datos del club' },
-    ]);
-  }
-  return req.body;
+  const body = req.body;
+  if (!isObject(body)) throw invalid('body', 'Debe ser un objeto JSON con los datos del club');
+  if (body.horario != null && !Array.isArray(body.horario)) throw invalid('horario', 'Debe ser una lista de franjas');
+  return body;
 }
 
 const respond = (req, club) => clubesService.toResponse(club, { requestId: req.id });
