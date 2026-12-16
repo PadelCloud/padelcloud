@@ -99,7 +99,9 @@ paths:
       description: |
         Solo el `admin_club` dueño del club. **Reemplaza** el recurso: hay que enviar todos los campos
         editables (`nombre`, `direccion`, `horario`); si falta alguno, `400`. Los campos que calcula
-        el servidor se ignoran. Si cambia `direccion`, se vuelven a calcular las coordenadas.
+        el servidor se ignoran. Si cambia `direccion`, se vuelven a calcular las coordenadas; si
+        cambian, se publica un `pista.actualizada` por cada pista del club con el `geo` nuevo, para
+        que Reservas actualice su vista materializada.
       requestBody:
         required: true
         content:
