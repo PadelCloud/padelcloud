@@ -29,22 +29,24 @@ const OTRO_SITIO = { geo: { lat: 40.42, lng: -3.7 }, horario: [{ dias: [1, 2, 3,
 const PISTA = { nombre: 'Pista 1', tipo: 'cristal', exterior: true, precioHora: 16 };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
-// El modelo Club completo llega con A4: hasta entonces el club se guarda directamente en la colección.
+// El club se guarda directamente en la colección, sin pasar por el modelo Club: estos tests solo
+// necesitan el dueño, el geo y el horario, y así pueden crear clubes sin geo ni horario, como los antiguos.
 // Cada admin tiene un solo club (índice único de A4): los otros clubes de un test son de otros admins.
 async function createClub({ adminId = ADMIN_ID, geo = GEO, horario = HORARIO } = {}) {
   const { insertedId } = await Club.collection.insertOne({ adminId: new mongoose.Types.ObjectId(adminId), geo, horario });
   return insertedId.toString();
 }
 
-// Otra petición cambia la ubicación y el horario del club (PUT del club, A4).
-const moveClub = (clubId, cambio = OTRO_SITIO) =>
-  Club.collection.updateOne({ _id: new mongoose.Types.ObjectId(clubId) }, { $set: cambio });
+const clubFilter = (clubId) => ({ _id: new mongoose.Types.ObjectId(clubId) });
 
-// Simula ese PUT del club entre que se carga el club y se guarda la pista.
-function moveClubBeforeSave(clubId) {
+// Otra petición cambia la ubicación y el horario del club (PUT del club, A4).
+const moveClub = (clubId, cambio = OTRO_SITIO) => Club.collection.updateOne(clubFilter(clubId), { $set: cambio });
+
+// Otra petición hace algo (recibe la pista) justo antes de que se guarde la pista.
+function beforePistaSave(meanwhile) {
   const { save } = Pista.prototype;
-  jest.spyOn(Pista.prototype, 'save').mockImplementationOnce(async function movedMeanwhile(...args) {
-    await moveClub(clubId);
+  jest.spyOn(Pista.prototype, 'save').mockImplementationOnce(async function savedAfterMeanwhile(...args) {
+    await meanwhile(this);
     return save.apply(this, args);
   });
 }
@@ -117,11 +119,7 @@ describe('POST /clubes/{id}/pistas', () => {
 
   test('si el club se borra mientras se guarda la pista, la publica con el geo y el horario que tenía', async () => {
     const clubId = await createClub();
-    const { save } = Pista.prototype;
-    jest.spyOn(Pista.prototype, 'save').mockImplementationOnce(async function clubDeletedMeanwhile(...args) {
-      await Club.collection.deleteOne({ _id: new mongoose.Types.ObjectId(clubId) });
-      return save.apply(this, args);
-    });
+    beforePistaSave(() => Club.collection.deleteOne(clubFilter(clubId)));
 
     const res = await api.create(clubId, PISTA);
 
@@ -132,7 +130,7 @@ describe('POST /clubes/{id}/pistas', () => {
 
   test('publica la pista con el geo y el horario que tiene el club al guardarla, aunque cambien mientras tanto', async () => {
     const clubId = await createClub();
-    moveClubBeforeSave(clubId);
+    beforePistaSave(() => moveClub(clubId));
 
     const res = await api.create(clubId, PISTA);
 
@@ -392,7 +390,7 @@ describe('PUT /clubes/{id}/pistas/{pistaId}', () => {
   test('publica la edición con el geo y el horario que tiene el club al guardarla, aunque cambien mientras tanto', async () => {
     const clubId = await createClub();
     const pista = await createPista(clubId);
-    moveClubBeforeSave(clubId);
+    beforePistaSave(() => moveClub(clubId));
 
     const res = await api.replace(clubId, pista.id, CAMBIO);
 
@@ -464,11 +462,7 @@ describe('PUT /clubes/{id}/pistas/{pistaId}', () => {
   test('devuelve 404 si otra petición borra la pista mientras se edita', async () => {
     const clubId = await createClub();
     const pista = await createPista(clubId);
-    const { save } = Pista.prototype;
-    jest.spyOn(Pista.prototype, 'save').mockImplementationOnce(async function deletedMeanwhile(...args) {
-      await Pista.deleteOne({ _id: this._id });
-      return save.apply(this, args);
-    });
+    beforePistaSave((saving) => Pista.deleteOne({ _id: saving._id }));
 
     const res = await api.replace(clubId, pista.id, CAMBIO);
 
