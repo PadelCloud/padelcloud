@@ -433,6 +433,33 @@ describe('DELETE /clubes/{id}/pistas/{pistaId}', () => {
     expect(await events('pista.eliminada')).toEqual([]);
   });
 
+  test('devuelve 404 sin publicar si otra petición borra la pista después de leerla', async () => {
+    const clubId = await createClub();
+    const pista = await createPista(clubId);
+    const { findOne } = Pista;
+    jest.spyOn(Pista, 'findOne').mockImplementationOnce(async (...args) => {
+      const leida = await findOne.apply(Pista, args);
+      await Pista.deleteOne({ _id: leida._id });
+      return leida;
+    });
+
+    const res = await api.remove(clubId, pista.id);
+
+    expectError(res, 404, 'NOT_FOUND');
+    expectNoPista(res);
+    expect(await events('pista.eliminada')).toEqual([]);
+  });
+
+  test('con dos DELETE a la vez (doble clic) uno da 204, el otro 404 y se publica un solo evento', async () => {
+    const clubId = await createClub();
+    const pista = await createPista(clubId);
+
+    const results = await Promise.all([api.remove(clubId, pista.id), api.remove(clubId, pista.id)]);
+
+    expect(results.map((res) => res.status).sort()).toEqual([204, 404]);
+    expect(await events('pista.eliminada')).toEqual([{ pistaId: pista.id, clubId }]);
+  });
+
   test('devuelve 400 INVALID_ID con el campo pistaId si el id de la pista está mal formado', async () => {
     const clubId = await createClub();
 
