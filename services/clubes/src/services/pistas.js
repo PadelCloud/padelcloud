@@ -18,8 +18,7 @@ const nameTaken = () =>
     { field: 'nombre', message: 'Ya hay una pista con ese nombre en el club' },
   ]);
 
-// El geo y el horario son del club. Mientras el modelo Club no los declare (llegan con A4), get() los
-// lee igualmente; con A4, get() devuelve subdocumentos y aquí se pasan a objetos planos.
+// El geo y el horario son del club: get() devuelve subdocumentos de Mongoose y aquí se pasan a objetos planos.
 function geoOf(club) {
   const geo = club.get('geo');
   return geo ? { lat: geo.lat, lng: geo.lng } : null;
@@ -27,7 +26,7 @@ function geoOf(club) {
 
 function horarioOf(club) {
   const horario = club.get('horario');
-  return horario ? horario.map(({ dias, apertura, cierre }) => ({ dias: [...dias], apertura, cierre })) : null;
+  return horario.map(({ dias, apertura, cierre }) => ({ dias: [...dias], apertura, cierre }));
 }
 
 function toPista(pista, club) {
