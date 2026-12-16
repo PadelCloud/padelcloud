@@ -10,7 +10,7 @@ const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
 const { expectError } = require('../helpers/errors');
 const clubes = require('../helpers/clubes');
 
-// App mínima con los middlewares reales: aún no hay rutas de clubes montadas (llegan con A4).
+// App mínima con los middlewares reales, sin las rutas de clubes: así se prueba cada middleware solo.
 const app = express()
   .use(requestId)
   .get('/perfil', authenticate, (req, res) => res.json(req.user))
@@ -99,6 +99,7 @@ describe('authenticate', () => {
     ['sin sub', { rol: 'jugador' }],
     ['sin rol', { sub: JUGADOR_ID }],
     ['con un rol desconocido', { sub: JUGADOR_ID, rol: 'superadmin' }],
+    ['con un sub que no es un ObjectId', { sub: 'luis', rol: 'admin_club' }],
   ])('devuelve 401 si el token viene %s', async (_caso, payload) => {
     const res = await get('/perfil', bearer(signToken(payload)));
 

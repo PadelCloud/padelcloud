@@ -3,6 +3,7 @@ const app = require('../../src/app');
 const Club = require('../../src/models/Club');
 const AppError = require('../../src/errors/AppError');
 const space = require('../../src/clients/space');
+const clubesService = require('../../src/services/clubes');
 const { tokenAdmin, tokenJugador, bearer, ADMIN_ID } = require('../helpers/auth');
 const { datosClub, crearClub } = require('../helpers/clubes');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
@@ -123,6 +124,9 @@ describe('POST /api/v1/clubes', () => {
     ['un día no es entero', { horario: [{ dias: [1.5], apertura: '08:00', cierre: '23:00' }] }, 'horario.0.dias'],
     ['un día se repite', { horario: [{ dias: [1, 1], apertura: '08:00', cierre: '23:00' }] }, 'horario.0.dias'],
     ['una franja no tiene días', { horario: [{ dias: [], apertura: '08:00', cierre: '23:00' }] }, 'horario.0.dias'],
+    ['los días de una franja son null', { horario: [{ dias: null, apertura: '08:00', cierre: '23:00' }] }, 'horario.0.dias'],
+    ['una franja es null', { horario: [null] }, 'horario'],
+    ['el horario es una franja suelta y no una lista', { horario: { dias: [1], apertura: '08:00', cierre: '23:00' } }, 'horario'],
   ])('devuelve 400 VALIDATION_ERROR si %s', async (_caso, cambio, field) => {
     const res = await postClub(datosClub(cambio));
 
@@ -146,11 +150,14 @@ describe('POST /api/v1/clubes', () => {
     expectValidationError(res, 'body');
   });
 
-  test('no devuelve mensajes internos de Mongoose en los errores de validación', async () => {
-    const res = await postClub(datosClub({ nombre: 123 }));
+  test.each([
+    ['un texto con otro tipo', { nombre: 123 }, 'nombre'],
+    ['días que no son una lista', { horario: [{ dias: null, apertura: '08:00', cierre: '23:00' }] }, 'horario.0.dias'],
+  ])('no devuelve mensajes internos de Mongoose ni de JavaScript con %s', async (_caso, cambio, field) => {
+    const res = await postClub(datosClub(cambio));
 
-    expectValidationError(res, 'nombre');
-    expect(JSON.stringify(res.body)).not.toMatch(/Cast to|failed for value|Path `/);
+    expectValidationError(res, field);
+    expect(JSON.stringify(res.body)).not.toMatch(/Cast to|failed for value|Path `|Cannot read|undefined|null \(/);
   });
 
   test('devuelve 401 UNAUTHORIZED sin token', async () => {
@@ -275,6 +282,28 @@ describe('PUT /api/v1/clubes/{id}', () => {
 
     expectValidationError(res, 'horario.0.dias');
     expect((await Club.findById(club.id)).horario[0].dias).toEqual(datosClub().horario[0].dias);
+  });
+
+  test('devuelve 409 CONFLICT si el club ha cambiado mientras se editaba, sin guardar la segunda edición', async () => {
+    const club = await crearClub();
+    const [copiaA, copiaB] = await Promise.all([clubesService.findById(club.id), clubesService.findById(club.id)]);
+    await clubesService.replace(copiaA, nuevosDatos());
+
+    const err = await clubesService.replace(copiaB, datosClub({ nombre: 'Edición perdida' })).catch((e) => e);
+
+    expect(err).toMatchObject({ status: 409, code: 'CONFLICT' });
+    expect((await Club.findById(club.id)).nombre).toBe(nuevosDatos().nombre);
+  });
+
+  test('devuelve 404 NOT_FOUND si el club se borra mientras se editaba', async () => {
+    const club = await crearClub();
+    const copia = await clubesService.findById(club.id);
+    await Club.deleteOne({ _id: club.id });
+
+    const err = await clubesService.replace(copia, nuevosDatos()).catch((e) => e);
+
+    expect(err).toMatchObject({ status: 404, code: 'NOT_FOUND', message: 'El club no existe' });
+    expect(await Club.exists({ _id: club.id })).toBeNull();
   });
 
   test('devuelve 401 UNAUTHORIZED sin token', async () => {
