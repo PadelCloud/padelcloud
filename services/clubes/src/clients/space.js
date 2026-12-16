@@ -14,7 +14,7 @@ const CONTRACT_NOT_FOUND = 'Contract with userId';
 
 const spaceId = (name) => `${SERVICE}-${name}`;
 
-// SPACE ha contestado, pero con un código que no es 2xx.
+// SPACE ha contestado, pero con un código que no es 2xx o con un cuerpo que no es JSON.
 class SpaceResponseError extends Error {
   constructor(status, body) {
     super(`SPACE respondió ${status}`);
@@ -34,6 +34,16 @@ function headersFor({ body, requestId }) {
   return headers;
 }
 
+// Un 200 que no es JSON (p. ej. SPACE_URL apuntando al frontend) es un fallo nuestro, no una caída:
+// como SpaceResponseError da 500 y no cuenta para el breaker.
+function parseJson(status, text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new SpaceResponseError(status, text);
+  }
+}
+
 async function send(request) {
   const { method, path, body, allowNotFound } = request;
   const res = await fetch(`${getConfig().space.url}/api/v1${path}`, {
@@ -42,8 +52,9 @@ async function send(request) {
     body: body && JSON.stringify(body),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (res.ok) return res.status === 204 ? undefined : res.json();
+  if (res.status === 204) return undefined;
   const text = await res.text();
+  if (res.ok) return parseJson(res.status, text);
   if (res.status === 404 && allowNotFound && text.includes(CONTRACT_NOT_FOUND)) return undefined;
   throw new SpaceResponseError(res.status, text);
 }
