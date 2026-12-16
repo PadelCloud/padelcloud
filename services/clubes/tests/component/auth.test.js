@@ -8,6 +8,7 @@ const Club = require('../../src/models/Club');
 const { publicKey, newKeyPair, signToken, tokenJugador, tokenAdmin, bearer, JUGADOR_ID, ADMIN_ID } = require('../helpers/auth');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
 const { expectError } = require('../helpers/errors');
+const clubes = require('../helpers/clubes');
 
 // App mínima con los middlewares reales: aún no hay rutas de clubes montadas (llegan con A4).
 const app = express()
@@ -143,7 +144,7 @@ describe('requireClubOwner', () => {
     await Club.deleteMany({});
   });
 
-  const crearClub = (adminId = ADMIN_ID) => Club.create({ adminId });
+  const crearClub = (adminId = ADMIN_ID) => clubes.crearClub({ adminId });
 
   test('deja pasar al admin dueño del club y deja el club en req.club', async () => {
     const club = await crearClub();
