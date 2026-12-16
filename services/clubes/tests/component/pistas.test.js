@@ -494,7 +494,7 @@ describe('DELETE /clubes/{id}/pistas/{pistaId}', () => {
     expect(await events('pista.eliminada')).toEqual([]);
   });
 
-  // En la API, la otra petición habría publicado el suyo: este sale repetido y Reservas lo admite.
+  // En la API, la otra petición habría publicado el suyo: este sale repetido y Reservas tiene que admitirlo.
   test('devuelve 404 si otra petición borra la pista después de leerla, con su pista.eliminada ya guardado', async () => {
     const clubId = await createClub();
     const pista = await createPista(clubId);
