@@ -4,7 +4,7 @@
 //   node --env-file=infra/pricing/.env infra/pricing/scripts/space-real.js seed
 //
 // Lee SPACE_URL y SPACE_API_KEY del entorno. infra/pricing/.env está en .gitignore: la clave
-// nunca va al repo. Funciona igual contra el mock (SPACE_URL=http://localhost:5403).
+// nunca va al repo. Contra el mock, solo si arranca con una clave fija (README §1, «SPACE real»).
 'use strict';
 
 const SEED = require('../mock/src/seed.json');
@@ -43,11 +43,16 @@ const subscription = (plan, addOns) => ({
   subscriptionAddOns: addOns && Object.keys(addOns).length ? { [SERVICE]: addOns } : {},
 });
 
+// Sin pricingToken (401, 404…) devuelve pricingContext null y la respuesta, para que falle solo la
+// comprobación que lo usa y se vea por qué.
 async function pricingContext(clubId) {
-  const { body } = await call('POST', `/features/${clubId}/pricing-token`);
-  const payload = body.pricingToken.split('.')[1];
-  return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  const response = await call('POST', `/features/${clubId}/pricing-token`);
+  const token = response.body?.pricingToken;
+  if (typeof token !== 'string') return { pricingContext: null, response };
+  return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
 }
+
+const usageLimits = (token) => token.pricingContext?.usageLimits ?? token.response;
 
 const consumedReservas = (contract) => contract.usageLevels?.[SERVICE]?.reservasMes?.consumed ?? 0;
 
@@ -94,7 +99,7 @@ async function checkContractLifecycle(c) {
   const torneosBasico = await call('POST', featurePath(TEMP_CLUB, 'torneos'));
   c.expect('Básico: torneos da eval false', torneosBasico.body?.eval === false, torneosBasico);
   const basico = await pricingContext(TEMP_CLUB);
-  c.expect('Básico: el pricing token trae maxPistas 2', basico.pricingContext?.usageLimits?.[`${SERVICE}-maxPistas`] === 2, basico.pricingContext?.usageLimits);
+  c.expect('Básico: el pricing token trae maxPistas 2', basico.pricingContext?.usageLimits?.[`${SERVICE}-maxPistas`] === 2, usageLimits(basico));
 
   const upgraded = await call('PUT', `${contractPath(TEMP_CLUB)}?keepBillingPeriod=true`, {
     body: subscription('pro', { packReservas: 1 }),
@@ -103,7 +108,7 @@ async function checkContractLifecycle(c) {
   const torneosPro = await call('POST', featurePath(TEMP_CLUB, 'torneos'));
   c.expect('Pro: torneos da eval true', torneosPro.body?.eval === true, torneosPro);
   const pro = await pricingContext(TEMP_CLUB);
-  c.expect('Pro + packReservas: reservasMes 1500', pro.pricingContext?.usageLimits?.[`${SERVICE}-reservasMes`] === 1500, pro.pricingContext?.usageLimits);
+  c.expect('Pro + packReservas: reservasMes 1500', pro.pricingContext?.usageLimits?.[`${SERVICE}-reservasMes`] === 1500, usageLimits(pro));
 }
 
 async function checkConsumption(c) {
@@ -170,11 +175,12 @@ async function upsertContract({ clubId, username, plan, addOns }) {
 // Solo sube el consumo: SPACE no deja bajarlo sin el consumptionId (README §3.3).
 async function reachConsumption(club, contract) {
   const target = club.consumed?.reservasMes;
-  if (target === undefined) return '';
+  if (target === undefined) return { ok: true, text: '' };
   const missing = target - consumedReservas(contract);
-  if (missing <= 0) return `reservasMes ya en ${consumedReservas(contract)}`;
+  if (missing <= 0) return { ok: true, text: `reservasMes ya en ${consumedReservas(contract)}` };
   const res = await call('POST', featurePath(club.clubId, 'reservasOnline'), { body: { [`${SERVICE}-reservasMes`]: missing } });
-  return res.body?.eval ? `reservasMes ${target}/${target}` : `no se pudo consumir: ${JSON.stringify(res.body)}`;
+  if (res.body?.eval === true) return { ok: true, text: `reservasMes ${target}/${target}` };
+  return { ok: false, text: `no se pudo consumir: ${res.status} ${JSON.stringify(res.body)}` };
 }
 
 async function seed() {
@@ -188,7 +194,8 @@ async function seed() {
       continue;
     }
     const extra = await reachConsumption(club, res.body);
-    console.log(`  ok   ${club.clubId}  ${club.username.padEnd(26)} ${action}${extra ? ` · ${extra}` : ''}`);
+    if (!extra.ok) failures += 1;
+    console.log(`${extra.ok ? '  ok ' : ' FAIL'}  ${club.clubId}  ${club.username.padEnd(26)} ${action}${extra.text ? ` · ${extra.text}` : ''}`);
   }
   return failures ? 1 : 0;
 }
