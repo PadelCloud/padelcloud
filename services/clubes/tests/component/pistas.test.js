@@ -494,8 +494,8 @@ describe('DELETE /clubes/{id}/pistas/{pistaId}', () => {
     expect(await events('pista.eliminada')).toEqual([]);
   });
 
-  // La otra petición publica su propio pista.eliminada; el de esta sale repetido y Reservas lo admite.
-  test('devuelve 404 si otra petición borra la pista después de leerla', async () => {
+  // En la API, la otra petición habría publicado el suyo: este sale repetido y Reservas lo admite.
+  test('devuelve 404 si otra petición borra la pista después de leerla, con su pista.eliminada ya guardado', async () => {
     const clubId = await createClub();
     const pista = await createPista(clubId);
     const { findOne } = Pista;
@@ -509,6 +509,7 @@ describe('DELETE /clubes/{id}/pistas/{pistaId}', () => {
 
     expectError(res, 404, 'NOT_FOUND');
     expectNoPista(res);
+    expect(await events('pista.eliminada')).toEqual([{ pistaId: pista.id, clubId }]);
   });
 
   test('con dos DELETE a la vez (doble clic) uno da 204, el otro 404 y los eventos son de esa pista', async () => {
@@ -533,6 +534,22 @@ describe('DELETE /clubes/{id}/pistas/{pistaId}', () => {
 
     expect((await api.remove(clubId, pista.id)).status).toBe(204);
     expect(await events('pista.eliminada')).toEqual([{ pistaId: pista.id, clubId }]);
+  });
+
+  test('si Mongo falla al borrar después de guardar el pista.eliminada, da 500, la pista sigue y el reintento la borra', async () => {
+    const clubId = await createClub();
+    const pista = await createPista(clubId);
+    jest.spyOn(Pista, 'deleteOne').mockRejectedValueOnce(new Error('Mongo caído'));
+
+    expectError(await api.remove(clubId, pista.id), 500, 'INTERNAL_ERROR');
+    expect((await api.get(clubId, pista.id)).status).toBe(200);
+    expect(await events('pista.eliminada')).toEqual([{ pistaId: pista.id, clubId }]);
+
+    expect((await api.remove(clubId, pista.id)).status).toBe(204);
+    expect(await events('pista.eliminada')).toEqual([
+      { pistaId: pista.id, clubId },
+      { pistaId: pista.id, clubId },
+    ]);
   });
 
   test('devuelve 400 INVALID_ID con el campo pistaId si el id de la pista está mal formado', async () => {
@@ -592,6 +609,8 @@ describe('servicio de pistas', () => {
     const club = await Club.findById(clubId);
 
     await expect(pistasService().deleteAllOfClub(club)).rejects.toThrow('Mongo caído');
+    expect(await Pista.findById(p1.id)).toBeNull();
+    expect(await Pista.findById(p2.id)).not.toBeNull();
     await pistasService().deleteAllOfClub(club);
 
     expect((await api.list(clubId)).body).toEqual([]);
