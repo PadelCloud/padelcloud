@@ -1,6 +1,13 @@
+// Sin broker: los eventos se quedan en el outbox, que es lo que se comprueba.
+jest.mock('../../src/events/broker', () => ({ getChannel: jest.fn(() => null) }));
+
 const request = require('supertest');
 const app = require('../../src/app');
 const Club = require('../../src/models/Club');
+const Pista = require('../../src/models/Pista');
+const OutboxEvent = require('../../src/models/OutboxEvent');
+const relay = require('../../src/events/relay');
+const geocoding = require('../../src/clients/geocoding');
 const AppError = require('../../src/errors/AppError');
 const space = require('../../src/clients/space');
 const clubesService = require('../../src/services/clubes');
@@ -55,8 +62,13 @@ afterAll(disconnectDb);
 beforeEach(() => mockPlan());
 afterEach(async () => {
   jest.resetAllMocks();
-  await Club.deleteMany({});
+  jest.restoreAllMocks();
+  await relay.stop();
+  await Promise.all([Club.deleteMany({}), Pista.deleteMany({}), OutboxEvent.deleteMany({})]);
 });
+
+const crearPista = (clubId, datos) => Pista.create({ clubId, tipo: 'cristal', ...datos });
+const eventos = async (type) => (await OutboxEvent.find({ type }).sort({ _id: 1 }).lean()).map((e) => e.data);
 
 describe('POST /api/v1/clubes', () => {
   test('crea el club del admin y responde 201 con Location y el club', async () => {
@@ -449,5 +461,53 @@ describe('plan, destacado y resumen de pistas en las respuestas', () => {
     for (const res of [alta, edicion]) {
       expect(res.body).toMatchObject({ plan: 'pro', destacado: false, resumenPistas: SIN_PISTAS });
     }
+  });
+});
+
+describe('resumen de pistas y pistas del club al cambiar la dirección', () => {
+  test('el GET resume las pistas del club: total, exteriores y precio más barato', async () => {
+    const club = await crearClub();
+    const otro = await crearClub({ adminId: OTRO_ADMIN_ID });
+    await crearPista(club.id, { nombre: 'Pista 1', exterior: true, precioHora: 16 });
+    await crearPista(club.id, { nombre: 'Pista 2', exterior: false, precioHora: 12.5 });
+    await crearPista(otro.id, { nombre: 'Ajena', exterior: true, precioHora: 5 });
+
+    const res = await getClub(club.id);
+
+    expect(res.body.resumenPistas).toEqual({ total: 2, exteriores: 1, precioDesde: 12.5 });
+  });
+
+  test('si cambian las coordenadas del club, publica pista.actualizada de cada pista con el geo nuevo', async () => {
+    const club = await crearClub({ geo: { lat: 37.1, lng: -5.9 } });
+    const pista = await crearPista(club.id, { nombre: 'Pista 1', exterior: true, precioHora: 16 });
+    jest.spyOn(geocoding, 'geocode').mockResolvedValue({ lat: 37.4, lng: -6 });
+
+    const res = await putClub(club.id, datosClub({ direccion: 'Calle Betis 41, Sevilla' }));
+
+    expect(res.body.geo).toEqual({ lat: 37.4, lng: -6 });
+    expect(await eventos('pista.actualizada')).toEqual([
+      { pistaId: pista.id, clubId: club.id, nombre: 'Pista 1', tipo: 'cristal', exterior: true, precioHora: 16, geo: { lat: 37.4, lng: -6 } },
+    ]);
+  });
+
+  test('no publica nada si la dirección cambia pero las coordenadas son las mismas', async () => {
+    const club = await crearClub({ geo: { lat: 37.1, lng: -5.9 } });
+    await crearPista(club.id, { nombre: 'Pista 1', exterior: true, precioHora: 16 });
+    jest.spyOn(geocoding, 'geocode').mockResolvedValue({ lat: 37.1, lng: -5.9 });
+
+    await putClub(club.id, datosClub({ direccion: 'Avenida de Eduardo Dato 22, 41005 Sevilla' }));
+
+    expect(await eventos('pista.actualizada')).toEqual([]);
+  });
+
+  test('no vuelve a geocodificar ni publica nada si la dirección no cambia', async () => {
+    const club = await crearClub();
+    await crearPista(club.id, { nombre: 'Pista 1', exterior: true, precioHora: 16 });
+    const geocode = jest.spyOn(geocoding, 'geocode');
+
+    await putClub(club.id, datosClub({ nombre: 'Nombre nuevo' }));
+
+    expect(geocode).not.toHaveBeenCalled();
+    expect(await eventos('pista.actualizada')).toEqual([]);
   });
 });
