@@ -40,7 +40,7 @@ Dos cosas de SPHERE que conviene saber al leer `pricing.md`:
 
 El SPACE de la nube no lo desplegamos nosotros: lo aloja el SCORE Lab de la US para la asignatura en **<https://space.score.us.es>**, con una organización por grupo. La nuestra es **`fis-2627-g4`**.
 
-- **Pricing cargado:** servicio `PadelCloud` con [`PadelCloud.yml`](PadelCloud.yml) `1.0.0`, el mismo fichero que lee el mock.
+- **Pricing cargado:** servicio `PadelCloud` con [`PadelCloud.yml`](PadelCloud.yml) `1.0.0`, el mismo fichero que lee el mock. Comprobado el 2026-12-16 con `space-real.js check`: las 21 comprobaciones dan lo mismo que en el mock, y los 6 clubes de prueba de §8 ya están cargados.
 - **Acceso al panel:** «Continue with SCORETech Identity», con la misma cuenta que en SPHERE. Para añadir a alguien a la organización (Members → Add Member, por su usuario, que es el uvus), tiene que haber entrado antes una vez. Si al entrar sale «Verify your email in SCORETech Identity», hay que vincular la cuenta de la Universidad de Sevilla en <https://identity.score.us.es> (Security → Connected identities): el correo de verificación no llega.
 - **API key:** en API Keys. Se pone directamente en las variables de cada app de Kubero; no se pasa por el chat del grupo ni se sube al repo.
 - **Quién la usa en Kubero:** las apps que consultan SPACE, con las dos variables de la tabla: `gateway` (ya configurado en `stage`), `clubes`, `reservas` y `partidos`. El frontend no: nunca habla con SPACE ([§7](#7-frontend-toggles-por-plan)).
