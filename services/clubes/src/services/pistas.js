@@ -94,13 +94,16 @@ async function replace(club, pistaId, input) {
   return toPista(pista, club);
 }
 
+// false si otra petición ya la había borrado: entonces no se publica otra vez pista.eliminada.
 async function deleteAndPublish(pista) {
-  await pista.deleteOne();
+  const { deletedCount } = await Pista.deleteOne({ _id: pista._id });
+  if (deletedCount === 0) return false;
   await publish('pista.eliminada', { pistaId: pista.id, clubId: String(pista.clubId) });
+  return true;
 }
 
 async function remove(club, pistaId) {
-  await deleteAndPublish(await findInClub(club, pistaId));
+  if (!(await deleteAndPublish(await findInClub(club, pistaId)))) throw notFound();
 }
 
 const countByClub = (clubId) => Pista.countDocuments({ clubId });
