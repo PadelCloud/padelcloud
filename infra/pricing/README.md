@@ -277,6 +277,10 @@ Servidor Node en [`mock/`](mock/) con las mismas rutas y respuestas que el SPACE
 
 > Comprobado: las 20 peticiones de este documento (evaluaciones, consumos, reversiones, contratos y errores) dan la misma respuesta en el mock y en el SPACE real `1.9.1`. Solo cambian los ids, las fechas y la firma del pricing token.
 
+### En el compose global
+
+`infra/docker-compose.yml` ya incluye [`mock/docker-compose.yml`](mock/docker-compose.yml): con el entorno completo levantado, cada servicio llega al mock en `SPACE_URL=http://space-mock:5403`, con cualquier `SPACE_API_KEY` (por ejemplo `org_dev`). Desde el host escucha en `http://localhost:5403`. En la nube no va el mock (sus rutas de control no piden API key): va el SPACE real (B6).
+
 ### Añadirlo a vuestro compose
 
 ```yaml
