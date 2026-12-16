@@ -16,10 +16,10 @@ Todo lo que necesita un servicio para aplicar el plan de un club con SPACE: cone
 
 Diseño comercial y customer agreement: [`docs/entregas/01-diseno/pricing.md`](../../docs/entregas/01-diseno/pricing.md) y [`customer-agreement.md`](../../docs/entregas/01-diseno/customer-agreement.md).
 
-Dos cosas que en SPHERE no se ven igual que en `pricing.md`:
+Dos cosas de SPHERE que conviene saber al leer `pricing.md`:
 
 - **«Ilimitado»** sale como `1000000` (por ejemplo, «1000000 pistas» en Premium), porque Pricing2Yaml no tiene un valor infinito y es el número que usa SPACE ([§2](#2-nombres-exactos)).
-- **`peticionesMinuto`** es un límite no renovable de valor fijo, no «renovable cada minuto» como lo describe `pricing.md` §3: SPACE no lo consume, solo da el valor, y la ventana de un minuto la aplica el gateway. Marcarlo como renovable haría que SPACE llevara un contador que nadie usa.
+- **`peticionesMinuto`** es un límite no renovable de valor fijo (`pricing.md` §3): SPACE no lo consume, solo da el valor, y la ventana de un minuto la aplica el gateway. Marcarlo como renovable haría que SPACE llevara un contador que nadie usa.
 
 ---
 
