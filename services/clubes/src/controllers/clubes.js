@@ -30,7 +30,7 @@ async function replace(req, res) {
 }
 
 async function remove(req, res) {
-  await clubesService.remove(req.club);
+  await clubesService.remove(req.club, { requestId: req.id });
   res.status(204).end();
 }
 
