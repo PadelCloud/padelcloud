@@ -1,8 +1,8 @@
-const AppError = require('../errors/AppError');
+const { validationError } = require('../errors/common');
 const clubesService = require('../services/clubes');
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const invalid = (field, message) => new AppError(400, 'VALIDATION_ERROR', 'Los datos no son válidos', [{ field, message }]);
+const invalid = (field, message) => validationError([{ field, message }]);
 
 // La forma del cuerpo se comprueba aquí; el detalle de cada campo lo valida el esquema. Una franja
 // suelta en `horario` se comprueba aquí porque Mongoose la metería en una lista sin avisar.
