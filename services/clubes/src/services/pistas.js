@@ -106,11 +106,13 @@ async function replace(club, pistaId, input) {
 }
 
 // false si otra petición ya la había borrado: entonces no se publica otra vez pista.eliminada.
+// El evento se guarda antes de borrar: si Mongo falla entre medias, la pista sigue ahí y el reintento
+// lo vuelve a publicar. Al revés, se perdería y Reservas se quedaría con la pista y sus reservas.
+// Con dos borrados a la vez sale dos veces, y Reservas admite un pista.eliminada repetido.
 async function deleteAndPublish(pista) {
-  const { deletedCount } = await Pista.deleteOne({ _id: pista._id });
-  if (deletedCount === 0) return false;
   await publish('pista.eliminada', { pistaId: pista.id, clubId: String(pista.clubId) });
-  return true;
+  const { deletedCount } = await Pista.deleteOne({ _id: pista._id });
+  return deletedCount > 0;
 }
 
 async function remove(club, pistaId) {
