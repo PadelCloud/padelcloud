@@ -52,12 +52,21 @@ async function save(club) {
   }
 }
 
+// Si el borrado también falla, se registra y se responde con el error de SPACE, que es el que explica el fallo.
+async function discard(club, requestId) {
+  try {
+    await Club.deleteOne({ _id: club._id });
+  } catch (err) {
+    console.error(`[${requestId ?? '-'}] No se pudo borrar el club ${club.id}, que se ha quedado sin contrato: ${err.message}`);
+  }
+}
+
 // Un club no existe sin contrato: si SPACE falla, se borra el club recién guardado y sube el error.
 async function createContract(club, { requestId }) {
   try {
     await space.createContract(club.id, { plan: PLAN_INICIAL, nombre: club.nombre }, { requestId });
   } catch (err) {
-    await Club.deleteOne({ _id: club._id });
+    await discard(club, requestId);
     throw err;
   }
 }
