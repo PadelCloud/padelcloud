@@ -52,7 +52,7 @@ node --env-file=infra/pricing/.env infra/pricing/scripts/space-real.js check   #
 node --env-file=infra/pricing/.env infra/pricing/scripts/space-real.js seed    # los 6 clubes de prueba del mock (§8), con sus planes y add-ons
 ```
 
-`check` termina con código 1 si alguna respuesta no es la que dice este README. `seed` se puede repetir: crea los contratos que faltan y deja los demás con el plan del mock. A diferencia del mock, en el SPACE real **los contratos de prueba se quedan** (no hay `reset`), y el club `…06` vuelve a 0 reservas en cada renovación mensual: basta con lanzar `seed` otra vez. Los dos comandos funcionan igual contra el mock (`SPACE_URL=http://localhost:5403`).
+`check` termina con código 1 si alguna respuesta no es la que dice este README. `seed` se puede repetir: crea los contratos que faltan y deja los demás con el plan del mock. A diferencia del mock, en el SPACE real **los contratos de prueba se quedan** (no hay `reset`), y el club `…06` vuelve a 0 reservas en cada renovación mensual: basta con lanzar `seed` otra vez. Contra el mock (`SPACE_URL=http://localhost:5403`) funcionan igual **solo si el mock arranca con una clave fija** y el script usa esa misma clave en `SPACE_API_KEY`: en el compose, con `SPACE_MOCK_API_KEY=<clave>`; con `npm start`, con `SPACE_API_KEY=<clave>`. Sin clave fija el mock acepta cualquiera, y `check` falla en «con una clave inventada da 401» (el mock responde `404` porque el contrato no existe).
 
 ## 2. Nombres exactos
 
