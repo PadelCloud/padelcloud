@@ -10,7 +10,9 @@ Todo lo que necesita un servicio para aplicar el plan de un club con SPACE: cone
 | [`ejemplos.http`](ejemplos.http) | Las peticiones de este documento, ejecutables con la extensión REST Client de VS Code |
 | `mock/` | Mock de SPACE para desarrollo y tests (ver [§8](#8-mock-de-space)) |
 
-**Pricing publicado en SPHERE:** <https://sphere.score.us.es/pricings/6aea32f561b075b132487146/padelcloud> (público, en la organización Grupo-4). Es [`PadelCloud.yml`](PadelCloud.yml) `1.0.0` sin cambios: pasa las 14 comprobaciones de SPHERE, incluida «Ready for enforcement».
+**Pricing publicado en SPHERE:** <https://sphere.score.us.es/pricings/6aea32f561b075b132487146/padelcloud> (público, en la organización Grupo-4). Es [`PadelCloud.yml`](PadelCloud.yml) `1.0.0` y pasa las 14 comprobaciones de SPHERE, incluida «Ready for enforcement». La copia de SPHERE está en la sintaxis `3.1` (`variables: {}` y otro formato del YAML) porque se convirtió al validarla con Pricing4TS; planes, límites, precios y add-ons son los mismos. El repo sigue en `3.0`, que es la que está probada con SPACE 1.9.1 y con el mock.
+
+> Pricing4TS (`retrievePricingFromPath`) **reescribe el fichero que lee** a la última sintaxis. Para validar el YAML con él, pasadle una copia, no `infra/pricing/PadelCloud.yml`.
 
 Diseño comercial y customer agreement: [`docs/entregas/01-diseno/pricing.md`](../../docs/entregas/01-diseno/pricing.md) y [`customer-agreement.md`](../../docs/entregas/01-diseno/customer-agreement.md).
 
