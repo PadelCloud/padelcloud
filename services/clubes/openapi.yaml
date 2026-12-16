@@ -119,6 +119,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Otra petición ha cambiado el club mientras se editaba (`CONFLICT`); hay que volver a cargarlo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '500': { $ref: '#/components/responses/InternalError' }
     delete:
       tags: [clubes]
