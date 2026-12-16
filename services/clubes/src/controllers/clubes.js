@@ -13,18 +13,20 @@ function clubBody(req) {
   return req.body;
 }
 
+const respond = (req, club) => clubesService.toResponse(club, { requestId: req.id });
+
 async function create(req, res) {
   const club = await clubesService.create(req.user.id, clubBody(req), { requestId: req.id });
-  res.status(201).location(`/api/v1/clubes/${club.id}`).json(club);
+  res.status(201).location(`/api/v1/clubes/${club.id}`).json(await respond(req, club));
 }
 
 async function get(req, res) {
-  res.json(await clubesService.findById(req.params.id));
+  res.json(await respond(req, await clubesService.findById(req.params.id)));
 }
 
 // requireClubOwner ya ha cargado el club y comprobado que es del admin.
 async function replace(req, res) {
-  res.json(await clubesService.replace(req.club, clubBody(req), { requestId: req.id }));
+  res.json(await respond(req, await clubesService.replace(req.club, clubBody(req), { requestId: req.id })));
 }
 
 async function remove(req, res) {

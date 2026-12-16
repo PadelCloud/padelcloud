@@ -1,6 +1,7 @@
 const Club = require('../models/Club');
 const AppError = require('../errors/AppError');
 const geocoding = require('../clients/geocoding');
+const space = require('../clients/space');
 
 // Lo único que el admin puede fijar; el resto (adminId, geo, fotos, fechas) lo pone el servidor.
 const EDITABLE = ['nombre', 'direccion', 'horario'];
@@ -53,4 +54,31 @@ async function remove(club) {
   await club.deleteOne();
 }
 
-module.exports = { findById, create, replace, remove };
+// Leer un club no depende de SPACE: si falla, el club sale sin plan y sin destacar, que no regala
+// nada del plan. El cliente ya ha dejado el motivo en el log. Un error que no es suyo sí sube.
+async function orNull(spaceCall) {
+  try {
+    return await spaceCall;
+  } catch (err) {
+    if (err instanceof AppError) return null;
+    throw err;
+  }
+}
+
+async function planOf(clubId, options) {
+  const [contract, destacado] = await Promise.all([
+    orNull(space.getContract(clubId, options)),
+    orNull(space.evaluateFeature(clubId, 'destacadoCercania', options)),
+  ]);
+  return { plan: contract?.plan ?? null, destacado: destacado?.allowed === true };
+}
+
+// Hasta que existan las pistas (B4, #33), ningún club tiene.
+const resumenPistas = () => ({ total: 0, exteriores: 0, precioDesde: null });
+
+// El club tal como sale por la API (decisión del 2026-12-06 en docs/clubes/README.md).
+async function toResponse(club, { requestId } = {}) {
+  return { ...club.toJSON(), ...(await planOf(club.id, { requestId })), resumenPistas: resumenPistas() };
+}
+
+module.exports = { findById, create, replace, remove, toResponse };
