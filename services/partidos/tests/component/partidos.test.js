@@ -326,6 +326,34 @@ describe('DELETE /partidos/{id}', () => {
     expect(await Partido.findById(partido.id)).not.toBeNull();
   });
 
+  test('409 INVALID_STATE si el partido ya se ha jugado, sin llamar a Reservas', async () => {
+    const jugadores = [organizadorId, amigo, unido, newId()];
+    const partido = await guardarPartido({
+      organizadorId,
+      jugadores,
+      estado: 'jugado',
+      resultado: [{ pareja1: 6, pareja2: 3 }, { pareja1: 6, pareja2: 4 }],
+    });
+
+    const res = await borrar(tokenJugador(organizadorId), partido.id);
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('INVALID_STATE');
+    expect(reservas.obtener).not.toHaveBeenCalled();
+    expect(await Partido.findById(partido.id)).not.toBeNull();
+  });
+
+  test('204 si el partido está cancelado', async () => {
+    const partido = await guardarPartido({ organizadorId, estado: 'cancelado' });
+    reservas.obtener.mockResolvedValue(reservaDelPartido(partido, { estado: 'cancelada' }));
+    reservas.actualizar.mockRejectedValue(new AppError(409, 'INVALID_STATE', 'La reserva está cancelada'));
+
+    const res = await borrar(tokenJugador(organizadorId), partido.id);
+
+    expect(res.status).toBe(204);
+    expect(await Partido.findById(partido.id)).toBeNull();
+  });
+
   test('404 NOT_FOUND si no existe', async () => {
     const res = await borrar(tokenJugador(), newId());
 
