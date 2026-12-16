@@ -144,6 +144,13 @@ describe('contratos', () => {
     });
   });
 
+  test('createContract guarda el nombre del club como username si se le pasa', async () => {
+    respond(json(201, contractWith('basico')));
+
+    await space.createContract(CLUB, { plan: 'basico', nombre: 'Club Pádel Nervión' });
+    expect(lastCall().body.userContact).toEqual({ userId: CLUB, username: 'Club Pádel Nervión' });
+  });
+
   test('updateContract cambia el plan sin reiniciar la facturación y no manda los add-ons a 0', async () => {
     respond(json(200, contractWith('pro', { packPistas: 2 })));
 
@@ -154,6 +161,27 @@ describe('contratos', () => {
       method: 'PUT',
       body: { subscriptionPlans: { padelcloud: 'pro' }, subscriptionAddOns: { padelcloud: { packPistas: 2 } } },
     });
+  });
+
+  // Errores de validación de SPACE con su forma real (infra/pricing/README.md §5).
+  const invalidSubscription = (status, code, path) =>
+    json(status, { error: 'Invalid subscription: …', errors: [{ code, service: 'padelcloud', path, message: `${code} in the request organization` }] });
+
+  test.each([
+    ['un pack en Premium', 400, 'ADDON_NOT_AVAILABLE', 'subscriptionAddOns.padelcloud.packPistas', 'addOns.packPistas'],
+    ['una cantidad fuera de 1–10', 400, 'QUANTITY_OUT_OF_RANGE', 'subscriptionAddOns.padelcloud.packReservas', 'addOns.packReservas'],
+    ['un plan que no existe', 404, 'PLAN_NOT_FOUND', 'subscriptionPlans.padelcloud', 'plan'],
+  ])('updateContract con %s da 400 VALIDATION_ERROR con el campo de nuestra API', async (_caso, status, code, path, field) => {
+    respond(invalidSubscription(status, code, path));
+
+    const err = await expectAppError(space.updateContract(CLUB, { plan: 'premium', addOns: { packPistas: 1 } }), 400, 'VALIDATION_ERROR');
+    expect(err.details).toEqual([{ field, message: expect.stringContaining(code) }]);
+  });
+
+  test('updateContract de un club sin contrato sigue dando 500, no 400', async () => {
+    respond(json(404, { error: `Contract with userId ${CLUB} not found` }));
+
+    await expectAppError(space.updateContract(CLUB, { plan: 'pro', addOns: {} }), 500, 'INTERNAL_ERROR');
   });
 
   test('updateContract sin add-ons manda subscriptionAddOns vacío', async () => {
