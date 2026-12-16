@@ -91,7 +91,10 @@ beforeEach(async () => {
   await Promise.all(Object.values(mongoose.connection.collections).map((c) => c.deleteMany({})));
 });
 
-afterEach(() => relay.stop());
+afterEach(() => {
+  relay.stop();
+  jest.restoreAllMocks();
+});
 
 describe('POST /clubes/{id}/pistas', () => {
   test('crea la pista: 201 con Location, la pista con el geo y el horario del club y el evento pista.creada', async () => {
@@ -109,6 +112,21 @@ describe('POST /clubes/{id}/pistas', () => {
       actualizadoEn: expect.stringMatching(ISO_DATE),
     });
     expect(res.headers.location).toBe(`/api/v1/clubes/${clubId}/pistas/${res.body.id}`);
+    expect(await events('pista.creada')).toEqual([{ pistaId: res.body.id, clubId, ...PISTA, ...DEL_CLUB }]);
+  });
+
+  test('si el club se borra mientras se guarda la pista, la publica con el geo y el horario que tenía', async () => {
+    const clubId = await createClub();
+    const { save } = Pista.prototype;
+    jest.spyOn(Pista.prototype, 'save').mockImplementationOnce(async function clubDeletedMeanwhile(...args) {
+      await Club.collection.deleteOne({ _id: new mongoose.Types.ObjectId(clubId) });
+      return save.apply(this, args);
+    });
+
+    const res = await api.create(clubId, PISTA);
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject(DEL_CLUB);
     expect(await events('pista.creada')).toEqual([{ pistaId: res.body.id, clubId, ...PISTA, ...DEL_CLUB }]);
   });
 
@@ -320,6 +338,15 @@ describe('GET /clubes/{id}/pistas/{pistaId}', () => {
     expect(res.body).toMatchObject({ id: pista.id, clubId, ...PISTA, ...DEL_CLUB });
   });
 
+  test('devuelve geo y horario null si el club aún no los tiene', async () => {
+    const { insertedId } = await Club.collection.insertOne({ adminId: new mongoose.Types.ObjectId(ADMIN_ID) });
+    const pista = await createPista(insertedId.toString());
+
+    const res = await api.get(insertedId.toString(), pista.id);
+
+    expect(res.body).toMatchObject({ geo: null, horario: null });
+  });
+
   test('devuelve 404 si la pista es de otro club', async () => {
     const clubId = await createClub();
     const otroClub = await createClub({ adminId: OTRO_ADMIN_ID });
@@ -369,6 +396,7 @@ describe('PUT /clubes/{id}/pistas/{pistaId}', () => {
 
     const res = await api.replace(clubId, pista.id, CAMBIO);
 
+    expect(res.status).toBe(200);
     expect(res.body).toMatchObject(OTRO_SITIO);
     expect(await events('pista.actualizada')).toEqual([{ pistaId: pista.id, clubId, ...CAMBIO, ...OTRO_SITIO }]);
   });
