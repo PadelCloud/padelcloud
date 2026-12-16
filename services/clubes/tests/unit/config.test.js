@@ -37,8 +37,15 @@ describe('loadConfig', () => {
       jwt: { publicKey },
       space: { url: 'http://localhost:5403/api/v1', apiKey: 'space-key' },
       geocoding: { url: 'https://nominatim.openstreetmap.org', minIntervalMs: 1500 },
+      pricing: { file: expect.stringMatching(/infra[\\/]pricing[\\/]PadelCloud\.yml$/) },
       aws: { region: 'eu-west-1', accessKeyId: 'aws-id', secretAccessKey: 'aws-secret', s3Bucket: 'padelcloud-clubes' },
     });
+  });
+
+  test('sin PRICING_FILE usa el PadelCloud.yml del repo, y con ella el que se indique', () => {
+    const { existsSync } = require('node:fs');
+    expect(existsSync(loadConfig(validEnv()).pricing.file)).toBe(true);
+    expect(loadConfig({ ...validEnv(), PRICING_FILE: '/app/PadelCloud.yml' }).pricing.file).toBe('/app/PadelCloud.yml');
   });
 
   test('usa el puerto 3000 si no se indica PORT', () => {
