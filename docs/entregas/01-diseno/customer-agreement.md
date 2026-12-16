@@ -25,7 +25,7 @@ Los **jugadores** son usuarios finales gratuitos. Aceptan las condiciones de uso
 
 - Tres planes: **Básico** (0 €/mes), **Pro** (29 €/mes) y **Premium** (59 €/mes).
 - Dos add-ons: **Pack +2 pistas** (9 €/mes) y **Pack +500 reservas** (15 €/mes), para Básico y Pro.
-- Las funcionalidades, límites y precios vigentes son los de la especificación publicada en Sphere ([pricing.md](pricing.md)).
+- Las funcionalidades, límites y precios vigentes son los de la especificación publicada en Sphere: <https://sphere.score.us.es/pricings/6aea32f561b075b132487146/padelcloud> (resumen en [pricing.md](pricing.md)).
 - Todo club empieza en **Básico** al darse de alta.
 
 ## 4. Facturación y cambios de plan
