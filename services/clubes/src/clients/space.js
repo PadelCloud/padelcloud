@@ -72,10 +72,30 @@ function integrationError(requestId, detail) {
   return new AppError(500, 'INTERNAL_ERROR', 'Error interno del servidor');
 }
 
+// Ruta del error en SPACE → campo de nuestra API (subscriptionAddOns.padelcloud.packPistas → addOns.packPistas).
+const apiField = (path) =>
+  path.replace(`subscriptionPlans.${SERVICE}`, 'plan').replace(`subscriptionAddOns.${SERVICE}.`, 'addOns.');
+
+// SPACE rechaza el plan o los add-ons pedidos con errors[] (README §5): es un error de entrada, 400.
+// Un 404 sin errors[] es un club sin contrato y sigue siendo un fallo de integración.
+function validationError(err) {
+  let errors;
+  try {
+    errors = JSON.parse(err.body).errors;
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(errors) || !errors.length) return null;
+  const details = errors.map(({ path, message }) => ({ field: apiField(path ?? ''), message }));
+  return new AppError(400, 'VALIDATION_ERROR', 'El plan o los add-ons no son válidos', details);
+}
+
 async function call(request) {
   try {
     return await breaker.fire(request);
   } catch (err) {
+    const invalid = request.validates && !isDown(err) && validationError(err);
+    if (invalid) throw invalid;
     if (isDown(err)) {
       if (!isOpenBreaker(err)) console.error(`[${request.requestId ?? '-'}] SPACE no disponible: ${err.message}`);
       throw unavailable();
@@ -130,21 +150,22 @@ async function getContract(clubId, { requestId } = {}) {
   return toSubscription(await call({ method: 'GET', path: `/contracts/${clubPath(clubId)}`, requestId }));
 }
 
-async function createContract(clubId, { plan }, { requestId } = {}) {
+// nombre es opcional: sin él, el contrato se identifica en SPACE por el clubId.
+async function createContract(clubId, { plan, nombre }, { requestId } = {}) {
   const body = {
-    userContact: { userId: clubId, username: clubId },
+    userContact: { userId: clubId, username: nombre ?? clubId },
     billingPeriod: { autoRenew: true, renewalDays: 30 },
     subscriptionPlans: { [SERVICE]: plan },
     subscriptionAddOns: {},
   };
-  return toSubscription(await call({ method: 'POST', path: '/contracts', body, requestId }));
+  return toSubscription(await call({ method: 'POST', path: '/contracts', body, requestId, validates: true }));
 }
 
 // keepBillingPeriod=true: sin él, SPACE reinicia el periodo de facturación (README §5).
 async function updateContract(clubId, { plan, addOns }, { requestId } = {}) {
   const body = { subscriptionPlans: { [SERVICE]: plan }, subscriptionAddOns: contractedAddOns(addOns) };
   const path = `/contracts/${clubPath(clubId)}?keepBillingPeriod=true`;
-  return toSubscription(await call({ method: 'PUT', path, body, requestId }));
+  return toSubscription(await call({ method: 'PUT', path, body, requestId, validates: true }));
 }
 
 // Si el contrato ya no existe, la baja ya está hecha: así se puede repetir sin fallar.
