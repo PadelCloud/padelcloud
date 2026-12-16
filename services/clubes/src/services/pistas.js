@@ -2,10 +2,10 @@
 const mongoose = require('mongoose');
 const Pista = require('../models/Pista');
 const AppError = require('../errors/AppError');
+const { invalidId } = require('../errors/common');
 const { publish } = require('../events/publisher');
 
 const EDITABLE = ['nombre', 'tipo', 'exterior', 'precioHora'];
-const OBJECT_ID = /^[0-9a-f]{24}$/i;
 const DUPLICATE_KEY = 11000;
 // Orden del listado: «Pista 2» antes que «Pista 10».
 const POR_NOMBRE = { locale: 'es', numericOrdering: true };
@@ -15,11 +15,6 @@ const notFound = () => new AppError(404, 'NOT_FOUND', 'La pista no existe');
 const nameTaken = () =>
   new AppError(409, 'CONFLICT', 'Ya hay una pista con ese nombre en el club', [
     { field: 'nombre', message: 'Ya hay una pista con ese nombre en el club' },
-  ]);
-
-const invalidPistaId = () =>
-  new AppError(400, 'INVALID_ID', 'El identificador no tiene un formato válido', [
-    { field: 'pistaId', message: 'Debe ser un ObjectId de 24 caracteres hexadecimales' },
   ]);
 
 // El geo es del club. El modelo Club aún no lo declara (llega con A4): get() lo lee igualmente.
@@ -50,7 +45,7 @@ async function validate(input) {
 }
 
 async function findInClub(club, pistaId) {
-  if (!OBJECT_ID.test(pistaId)) throw invalidPistaId();
+  if (!mongoose.isObjectIdOrHexString(pistaId)) throw invalidId('pistaId');
   const pista = await Pista.findOne({ _id: pistaId, clubId: club._id });
   if (!pista) throw notFound();
   return pista;

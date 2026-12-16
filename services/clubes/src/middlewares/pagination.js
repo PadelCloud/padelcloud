@@ -1,4 +1,4 @@
-const AppError = require('../errors/AppError');
+const { validationError } = require('../errors/common');
 
 // Paginación común de los listados (comunicacion.md §2): ?limit= (20 por defecto, máximo 100) y ?offset=.
 const DEFAULT_LIMIT = 20;
@@ -20,7 +20,7 @@ function paginate(req, res, next) {
   const details = [];
   if (limit === null) details.push({ field: 'limit', message: `Debe ser un entero entre 1 y ${MAX_LIMIT}` });
   if (offset === null) details.push({ field: 'offset', message: 'Debe ser un entero mayor o igual que 0' });
-  if (details.length) throw new AppError(400, 'VALIDATION_ERROR', 'Los datos no son válidos', details);
+  if (details.length) throw validationError(details);
   req.page = { limit, offset };
   next();
 }
