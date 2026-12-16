@@ -1,9 +1,14 @@
 const request = require('supertest');
 const app = require('../../src/app');
 const Club = require('../../src/models/Club');
+const AppError = require('../../src/errors/AppError');
+const space = require('../../src/clients/space');
 const { tokenAdmin, tokenJugador, bearer, ADMIN_ID } = require('../helpers/auth');
 const { datosClub, crearClub } = require('../helpers/clubes');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
+
+// En los tests in-process se mockea nuestro cliente de SPACE (infra/pricing/README.md §8).
+jest.mock('../../src/clients/space');
 
 const REQUEST_ID = 'req-clubes';
 const OTRO_ADMIN_ID = '6751a0c2e4b0a1b2c3d4e6ff';
@@ -34,9 +39,23 @@ function expectValidationError(res, field) {
   expect(res.body.details).toEqual(expect.arrayContaining([{ field, message: expect.any(String) }]));
 }
 
+const SIN_PISTAS = { total: 0, exteriores: 0, precioDesde: null };
+const spaceDown = () => new AppError(503, 'SERVICE_UNAVAILABLE', 'SPACE no responde', [{ field: 'dependency', message: 'space' }]);
+const spaceIntegrationError = () => new AppError(500, 'INTERNAL_ERROR', 'Error interno del servidor');
+
+// Club en plan Pro, que no incluye destacadoCercania.
+function mockPlan(plan = 'pro', destacado = false) {
+  space.getContract.mockResolvedValue({ plan, addOns: { packPistas: 0, packReservas: 0 } });
+  space.evaluateFeature.mockResolvedValue({ allowed: destacado });
+}
+
 beforeAll(connectDb, DB_TIMEOUT);
 afterAll(disconnectDb);
-afterEach(() => Club.deleteMany({}));
+beforeEach(() => mockPlan());
+afterEach(async () => {
+  jest.resetAllMocks();
+  await Club.deleteMany({});
+});
 
 describe('POST /api/v1/clubes', () => {
   test('crea el club del admin y responde 201 con Location y el club', async () => {
@@ -330,5 +349,76 @@ describe('DELETE /api/v1/clubes/{id}', () => {
     const res = await deleteClub(NO_EXISTE);
 
     expectClubNotFound(res);
+  });
+});
+
+describe('plan, destacado y resumen de pistas en las respuestas', () => {
+  test('el GET incluye el plan del club, si es destacado y el resumen de pistas', async () => {
+    const club = await crearClub();
+
+    const res = await getClub(club.id);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ plan: 'pro', destacado: false, resumenPistas: SIN_PISTAS });
+  });
+
+  test('un club Premium sale destacado', async () => {
+    mockPlan('premium', true);
+    const club = await crearClub();
+
+    const res = await getClub(club.id);
+
+    expect(res.body).toMatchObject({ plan: 'premium', destacado: true });
+  });
+
+  test('pregunta a SPACE por el club de la ruta y reenvía el X-Request-Id', async () => {
+    const club = await crearClub();
+
+    await getClub(club.id);
+
+    expect(space.getContract).toHaveBeenCalledWith(club.id, { requestId: REQUEST_ID });
+    expect(space.evaluateFeature).toHaveBeenCalledWith(club.id, 'destacadoCercania', { requestId: REQUEST_ID });
+  });
+
+  test.each([
+    ['no responde (503)', spaceDown],
+    ['da un error de integración, como un club sin contrato (500)', spaceIntegrationError],
+  ])('si SPACE %s, el GET responde 200 con plan null y sin destacar', async (_caso, error) => {
+    space.getContract.mockRejectedValue(error());
+    space.evaluateFeature.mockRejectedValue(error());
+    const club = await crearClub();
+
+    const res = await getClub(club.id);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: club.id, plan: null, destacado: false, resumenPistas: SIN_PISTAS });
+  });
+
+  test('si solo falla la consulta de destacado, mantiene el plan y no lo destaca', async () => {
+    space.evaluateFeature.mockRejectedValue(spaceDown());
+    const club = await crearClub();
+
+    const res = await getClub(club.id);
+
+    expect(res.body).toMatchObject({ plan: 'pro', destacado: false });
+  });
+
+  test('un error que no viene de SPACE no se oculta: responde 500', async () => {
+    space.getContract.mockRejectedValue(new TypeError('fallo de programación'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const club = await crearClub();
+
+    const res = await getClub(club.id);
+
+    expectError(res, 500, 'INTERNAL_ERROR');
+  });
+
+  test('el alta y la edición también devuelven plan, destacado y resumen de pistas', async () => {
+    const alta = await postClub(datosClub());
+    const edicion = await putClub(alta.body.id, datosClub({ nombre: 'Nombre nuevo' }));
+
+    for (const res of [alta, edicion]) {
+      expect(res.body).toMatchObject({ plan: 'pro', destacado: false, resumenPistas: SIN_PISTAS });
+    }
   });
 });
