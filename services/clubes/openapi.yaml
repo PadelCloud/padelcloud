@@ -12,12 +12,132 @@ servers:
 security:
   - bearerAuth: []
 tags:
+  - name: clubes
+    description: Alta, consulta, edición y baja de clubes
   - name: técnico
     description: Estado del servicio
   - name: pistas
     description: Pistas de un club. Cada cambio publica su evento `pista.*` (comunicacion.md §8)
 
 paths:
+  /api/v1/clubes:
+    post:
+      tags: [clubes]
+      operationId: crearClub
+      summary: Da de alta el club del administrador
+      description: |
+        Solo `admin_club`. El club queda a nombre de quien lo da de alta (`adminId` = `sub` del token)
+        y cada administrador tiene como mucho un club.
+
+        `geo` se calcula a partir de `direccion`. Los campos que calcula el servidor (`id`, `adminId`,
+        `geo`, `fotos`, `creadoEn`, `actualizadoEn`) se ignoran si vienen en el cuerpo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClubInput' }
+      responses:
+        '201':
+          description: Club creado
+          headers:
+            Location:
+              description: URL del club creado
+              schema: { type: string, example: /api/v1/clubes/6751a0c2e4b0a1b2c3d4e5f6 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Club' }
+        '400':
+          description: Datos no válidos (`VALIDATION_ERROR`), con un elemento de `details` por campo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error: VALIDATION_ERROR
+                message: Los datos no son válidos
+                details:
+                  - { field: nombre, message: Debe tener al menos 3 caracteres }
+                  - { field: horario.0.cierre, message: Debe ser posterior a la apertura }
+                requestId: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: Quien lo da de alta no es `admin_club` (`FORBIDDEN`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: El administrador ya tiene un club (`CONFLICT`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error: CONFLICT
+                message: Ya administras un club
+                requestId: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/clubes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ClubId'
+    get:
+      tags: [clubes]
+      operationId: obtenerClub
+      security: []
+      summary: Ficha pública de un club
+      responses:
+        '200':
+          description: El club
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Club' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      tags: [clubes]
+      operationId: reemplazarClub
+      summary: Reemplaza los datos del club
+      description: |
+        Solo el `admin_club` dueño del club. **Reemplaza** el recurso: hay que enviar todos los campos
+        editables (`nombre`, `direccion`, `horario`); si falta alguno, `400`. Los campos que calcula
+        el servidor se ignoran. Si cambia `direccion`, se vuelven a calcular las coordenadas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClubInput' }
+      responses:
+        '200':
+          description: Club actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Club' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: No es `admin_club` o el club no es suyo (`FORBIDDEN`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [clubes]
+      operationId: borrarClub
+      summary: Da de baja el club
+      description: Solo el `admin_club` dueño del club. Borra el club de verdad; un `GET` posterior da `404`.
+      responses:
+        '204':
+          description: Club borrado
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: No es `admin_club` o el club no es suyo (`FORBIDDEN`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /health:
     get:
       tags: [técnico]
@@ -210,6 +330,59 @@ components:
       schema: { type: integer, minimum: 0, default: 0 }
 
   schemas:
+    Franja:
+      type: object
+      description: Días y horas en que abre el club. `cierre` es posterior a `apertura`.
+      required: [dias, apertura, cierre]
+      properties:
+        dias:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: Días de la semana, de 1 (lunes) a 7 (domingo)
+          items: { type: integer, minimum: 1, maximum: 7 }
+          example: [1, 2, 3, 4, 5]
+        apertura: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', example: '08:00' }
+        cierre: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', example: '23:00' }
+
+    ClubInput:
+      type: object
+      description: Campos editables del club. Se quitan los espacios de los extremos de los textos.
+      required: [nombre, direccion, horario]
+      properties:
+        nombre: { type: string, minLength: 3, maxLength: 100, example: Club Pádel Nervión }
+        direccion: { type: string, minLength: 5, maxLength: 200, example: 'Avenida de Eduardo Dato 22, Sevilla' }
+        horario:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/Franja' }
+
+    Club:
+      allOf:
+        - $ref: '#/components/schemas/ClubInput'
+        - type: object
+          required: [id, geo, fotos, adminId, creadoEn, actualizadoEn]
+          properties:
+            id: { type: string, example: 6751a0c2e4b0a1b2c3d4e5f6 }
+            geo:
+              type: object
+              description: Coordenadas calculadas a partir de `direccion`
+              required: [lat, lng]
+              properties:
+                lat: { type: number, example: 37.3826 }
+                lng: { type: number, example: -5.9733 }
+            fotos:
+              type: array
+              items:
+                type: object
+                required: [id, url]
+                properties:
+                  id: { type: string }
+                  url: { type: string, format: uri }
+            adminId: { type: string, description: Id del jugador `admin_club` dueño del club, example: 6751a0c2e4b0a1b2c3d4e600 }
+            creadoEn: { type: string, format: date-time, example: '2026-12-16T10:12:00.000Z' }
+            actualizadoEn: { type: string, format: date-time, example: '2026-12-16T10:12:00.000Z' }
+
     Health:
       type: object
       required: [status, service, version, checks]
