@@ -16,12 +16,14 @@ const { expectError, spaceDown } = require('../helpers/errors');
 
 const REQUEST_ID = 'req-pistas';
 const OTRO_ADMIN_ID = '6751a0c2e4b0a1b2c3d4e6ff';
+const TERCER_ADMIN_ID = '6751a0c2e4b0a1b2c3d4e6fe';
 const NO_EXISTE = '6751a0c2e4b0a1b2c3d4e5aa';
 const GEO = { lat: 37.38, lng: -5.97 };
 const PISTA = { nombre: 'Pista 1', tipo: 'cristal', exterior: true, precioHora: 16 };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 // El modelo Club completo llega con A4: hasta entonces el club se guarda directamente en la colección.
+// Cada admin tiene un solo club (índice único de A4): los otros clubes de un test son de otros admins.
 async function createClub({ adminId = ADMIN_ID, geo = GEO } = {}) {
   const { insertedId } = await Club.collection.insertOne({ adminId: new mongoose.Types.ObjectId(adminId), geo });
   return insertedId.toString();
@@ -41,8 +43,10 @@ const api = {
     withAuth(request(app).delete(`${base(clubId)}/${pistaId}`).set('X-Request-Id', REQUEST_ID), token),
 };
 
-async function createPista(clubId, body = PISTA) {
-  const res = await api.create(clubId, body);
+const tokenOtroAdmin = () => tokenAdmin({ sub: OTRO_ADMIN_ID });
+
+async function createPista(clubId, body = PISTA, token = tokenAdmin()) {
+  const res = await api.create(clubId, body, token);
   expect(res.status).toBe(201);
   return res.body;
 }
@@ -181,9 +185,9 @@ describe('POST /clubes/{id}/pistas', () => {
   });
 
   test('deja repetir el nombre de una pista de otro club', async () => {
-    const otroClub = await createClub();
+    const otroClub = await createClub({ adminId: OTRO_ADMIN_ID });
     const clubId = await createClub();
-    await createPista(otroClub, PISTA);
+    await createPista(otroClub, PISTA, tokenOtroAdmin());
 
     expect((await api.create(clubId, PISTA)).status).toBe(201);
   });
@@ -224,9 +228,9 @@ describe('POST /clubes/{id}/pistas', () => {
 describe('GET /clubes/{id}/pistas', () => {
   test('lista sin token las pistas del club por nombre, en orden numérico, con X-Total-Count', async () => {
     const clubId = await createClub();
-    const otroClub = await createClub();
+    const otroClub = await createClub({ adminId: OTRO_ADMIN_ID });
     for (const nombre of ['Pista 10', 'Pista 2', 'Central']) await createPista(clubId, { ...PISTA, nombre });
-    await createPista(otroClub, { ...PISTA, nombre: 'Ajena' });
+    await createPista(otroClub, { ...PISTA, nombre: 'Ajena' }, tokenOtroAdmin());
 
     const res = await api.list(clubId);
 
@@ -287,8 +291,8 @@ describe('GET /clubes/{id}/pistas/{pistaId}', () => {
 
   test('devuelve 404 si la pista es de otro club', async () => {
     const clubId = await createClub();
-    const otroClub = await createClub();
-    const pista = await createPista(otroClub);
+    const otroClub = await createClub({ adminId: OTRO_ADMIN_ID });
+    const pista = await createPista(otroClub, PISTA, tokenOtroAdmin());
 
     const res = await api.get(clubId, pista.id);
 
@@ -370,10 +374,10 @@ describe('PUT /clubes/{id}/pistas/{pistaId}', () => {
     expectError(await api.replace(clubId, NO_EXISTE, CAMBIO), 403, 'FORBIDDEN');
   });
 
-  test('devuelve 404 si la pista es de otro club del mismo admin', async () => {
+  test('devuelve 404 si la pista es de otro club', async () => {
     const clubId = await createClub();
-    const otroClub = await createClub();
-    const pista = await createPista(otroClub);
+    const otroClub = await createClub({ adminId: OTRO_ADMIN_ID });
+    const pista = await createPista(otroClub, PISTA, tokenOtroAdmin());
 
     const res = await api.replace(clubId, pista.id, CAMBIO);
 
@@ -484,10 +488,10 @@ describe('servicio de pistas', () => {
 
   test('deleteAllOfClub borra las pistas del club y publica un pista.eliminada por cada una', async () => {
     const clubId = await createClub();
-    const otroClub = await createClub();
+    const otroClub = await createClub({ adminId: OTRO_ADMIN_ID });
     const p1 = await createPista(clubId, { ...PISTA, nombre: 'Pista 1' });
     const p2 = await createPista(clubId, { ...PISTA, nombre: 'Pista 2' });
-    const ajena = await createPista(otroClub);
+    const ajena = await createPista(otroClub, PISTA, tokenOtroAdmin());
 
     await pistasService().deleteAllOfClub(await Club.findById(clubId));
 
@@ -501,12 +505,12 @@ describe('servicio de pistas', () => {
 
   test('resumenPistas devuelve por club el total, las exteriores y el precio más bajo, con ceros si no tiene', async () => {
     const clubId = await createClub();
-    const otroClub = await createClub();
-    const sinPistas = await createClub();
+    const otroClub = await createClub({ adminId: OTRO_ADMIN_ID });
+    const sinPistas = await createClub({ adminId: TERCER_ADMIN_ID });
     await createPista(clubId, { ...PISTA, nombre: 'Pista 1', exterior: true, precioHora: 16 });
     await createPista(clubId, { ...PISTA, nombre: 'Pista 2', exterior: false, precioHora: 12.5 });
     await createPista(clubId, { ...PISTA, nombre: 'Pista 3', exterior: true, precioHora: 20 });
-    await createPista(otroClub, { ...PISTA, exterior: false, precioHora: 30 });
+    await createPista(otroClub, { ...PISTA, exterior: false, precioHora: 30 }, tokenOtroAdmin());
 
     const resumen = await pistasService().resumenPistas([clubId, new mongoose.Types.ObjectId(otroClub), sinPistas]);
 
