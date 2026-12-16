@@ -14,6 +14,7 @@ const clubesService = require('../../src/services/clubes');
 const { tokenAdmin, tokenJugador, bearer, ADMIN_ID } = require('../helpers/auth');
 const { datosClub, crearClub } = require('../helpers/clubes');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
+const { expectError, spaceDown } = require('../helpers/errors');
 
 // En los tests in-process se mockea nuestro cliente de SPACE (infra/pricing/README.md §8).
 jest.mock('../../src/clients/space');
@@ -31,11 +32,6 @@ const getClub = (id) => send('get', `/clubes/${id}`);
 const putClub = (id, body, token = tokenAdmin()) => send('put', `/clubes/${id}`, token).send(body);
 const deleteClub = (id, token = tokenAdmin()) => send('delete', `/clubes/${id}`, token);
 
-function expectError(res, status, error) {
-  expect(res.status).toBe(status);
-  expect(res.body).toMatchObject({ error, message: expect.any(String), requestId: REQUEST_ID });
-}
-
 // El 404 del club y no el genérico de una ruta que no existe.
 function expectClubNotFound(res) {
   expectError(res, 404, 'NOT_FOUND');
@@ -48,7 +44,6 @@ function expectValidationError(res, field) {
 }
 
 const SIN_PISTAS = { total: 0, exteriores: 0, precioDesde: null };
-const spaceDown = () => new AppError(503, 'SERVICE_UNAVAILABLE', 'SPACE no responde', [{ field: 'dependency', message: 'space' }]);
 const spaceIntegrationError = () => new AppError(500, 'INTERNAL_ERROR', 'Error interno del servidor');
 
 // Club en plan Pro, que no incluye destacadoCercania.
