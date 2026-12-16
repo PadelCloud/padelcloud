@@ -338,13 +338,13 @@ describe('GET /clubes/{id}/pistas/{pistaId}', () => {
     expect(res.body).toMatchObject({ id: pista.id, clubId, ...PISTA, ...DEL_CLUB });
   });
 
-  test('devuelve geo y horario null si el club aún no los tiene', async () => {
+  test('devuelve geo null y horario vacío si el club se guardó sin ellos (antes de que A4 los exigiera)', async () => {
     const { insertedId } = await Club.collection.insertOne({ adminId: new mongoose.Types.ObjectId(ADMIN_ID) });
     const pista = await createPista(insertedId.toString());
 
     const res = await api.get(insertedId.toString(), pista.id);
 
-    expect(res.body).toMatchObject({ geo: null, horario: null });
+    expect(res.body).toMatchObject({ geo: null, horario: [] });
   });
 
   test('devuelve 404 si la pista es de otro club', async () => {

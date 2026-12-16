@@ -506,7 +506,7 @@ describe('resumen de pistas y pistas del club al cambiar la dirección', () => {
 
     expect(res.body.geo).toEqual({ lat: 37.4, lng: -6 });
     expect(await eventos('pista.actualizada')).toEqual([
-      { pistaId: pista.id, clubId: club.id, nombre: 'Pista 1', tipo: 'cristal', exterior: true, precioHora: 16, geo: { lat: 37.4, lng: -6 } },
+      { pistaId: pista.id, clubId: club.id, nombre: 'Pista 1', tipo: 'cristal', exterior: true, precioHora: 16, geo: { lat: 37.4, lng: -6 }, horario: datosClub().horario },
     ]);
   });
 
