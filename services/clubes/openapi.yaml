@@ -14,6 +14,8 @@ security:
 tags:
   - name: técnico
     description: Estado del servicio
+  - name: pistas
+    description: Pistas de un club. Cada cambio publica su evento `pista.*` (comunicacion.md §8)
 
 paths:
   /health:
@@ -39,6 +41,123 @@ paths:
                 version: 0.1.0
                 checks: { mongo: ok, rabbitmq: down }
 
+  /api/v1/clubes/{id}/pistas:
+    parameters:
+      - $ref: '#/components/parameters/ClubId'
+    get:
+      tags: [pistas]
+      operationId: listPistas
+      security: []
+      summary: Pistas del club, por nombre en orden numérico («Pista 2» antes que «Pista 10»)
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Página de pistas del club
+          headers:
+            X-Total-Count:
+              description: Número total de pistas del club
+              schema: { type: integer, example: 6 }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Pista' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [pistas]
+      operationId: createPista
+      summary: Añade una pista al club (solo su `admin_club`)
+      description: |
+        Comprueba el límite `maxPistas` del plan del club en SPACE: el del plan más 2 por cada
+        `packPistas`; Premium no tiene límite. Publica `pista.creada`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PistaInput' }
+      responses:
+        '201':
+          description: Pista creada
+          headers:
+            Location:
+              description: URL de la pista creada
+              schema: { type: string, example: /api/v1/clubes/6751a0c2e4b0a1b2c3d4e5f6/pistas/6751a0c2e4b0a1b2c3d4e5f7 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pista' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: Sin permiso sobre el club (`FORBIDDEN`) o el club ha llegado a `maxPistas` (`PLAN_LIMIT_EXCEEDED`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error: PLAN_LIMIT_EXCEEDED
+                message: El club ha llegado al límite de su plan
+                details: [{ field: maxPistas, message: 2/2 }]
+                requestId: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/NombrePistaRepetido' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/clubes/{id}/pistas/{pistaId}:
+    parameters:
+      - $ref: '#/components/parameters/ClubId'
+      - $ref: '#/components/parameters/PistaId'
+    get:
+      tags: [pistas]
+      operationId: getPista
+      security: []
+      summary: Una pista con el `geo` del club
+      description: |
+        Es la llamada de Reservas cuando le falta la pista en su vista materializada (comunicacion.md §7.3).
+        `404` si la pista no existe o es de otro club.
+      responses:
+        '200':
+          description: La pista
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pista' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [pistas]
+      operationId: replacePista
+      summary: Reemplaza la pista (solo el `admin_club` del club)
+      description: |
+        Hay que enviar todos los campos editables; `id`, `clubId`, `geo` y las fechas se ignoran.
+        No comprueba el límite del plan. Publica `pista.actualizada`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PistaInput' }
+      responses:
+        '200':
+          description: Pista reemplazada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pista' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/NombrePistaRepetido' }
+    delete:
+      tags: [pistas]
+      operationId: deletePista
+      summary: Borra la pista (solo el `admin_club` del club)
+      description: Un `GET` posterior da `404`. Publica `pista.eliminada`, con la que Reservas cancela sus reservas futuras.
+      responses:
+        '204': { description: Pista borrada }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -63,6 +182,30 @@ components:
         no está entre las rutas públicas del contrato (comunicacion.md §5). Sin token solo responde
         si se llama a Clubes directamente por la red interna, como hace Reservas cuando le falta
         una pista en su vista materializada (comunicacion.md §7.3).
+
+  parameters:
+    ClubId:
+      name: id
+      in: path
+      required: true
+      description: Id del club
+      schema: { type: string, pattern: '^[0-9a-fA-F]{24}$', example: 6751a0c2e4b0a1b2c3d4e5f6 }
+    PistaId:
+      name: pistaId
+      in: path
+      required: true
+      description: Id de la pista
+      schema: { type: string, pattern: '^[0-9a-fA-F]{24}$', example: 6751a0c2e4b0a1b2c3d4e5f7 }
+    Limit:
+      name: limit
+      in: query
+      description: Elementos por página
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Offset:
+      name: offset
+      in: query
+      description: Elementos que se saltan
+      schema: { type: integer, minimum: 0, default: 0 }
 
   schemas:
     Health:
@@ -101,6 +244,48 @@ components:
           type: string
           example: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
 
+    Geo:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat: { type: number, example: 37.38 }
+        lng: { type: number, example: -5.97 }
+
+    PistaInput:
+      type: object
+      required: [nombre, tipo, exterior, precioHora]
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Único dentro del club sin distinguir mayúsculas. Se recortan los espacios
+          example: Pista 3
+        tipo: { type: string, enum: [cristal, muro] }
+        exterior: { type: boolean, description: 'Las exteriores entran en la cancelación por lluvia' }
+        precioHora:
+          type: number
+          minimum: 0.01
+          maximum: 1000
+          multipleOf: 0.01
+          description: Euros con 2 decimales como mucho
+          example: 16.00
+
+    Pista:
+      allOf:
+        - $ref: '#/components/schemas/PistaInput'
+        - type: object
+          required: [id, clubId, geo, creadoEn, actualizadoEn]
+          properties:
+            id: { type: string, example: 6751a0c2e4b0a1b2c3d4e5f7 }
+            clubId: { type: string, example: 6751a0c2e4b0a1b2c3d4e5f6 }
+            geo:
+              allOf: [{ $ref: '#/components/schemas/Geo' }]
+              nullable: true
+              description: Ubicación del club
+            creadoEn: { type: string, format: date-time }
+            actualizadoEn: { type: string, format: date-time }
+
   # Respuestas de error reutilizables por los endpoints de clubes, pistas, fotos y suscripción.
   responses:
     BadRequest:
@@ -137,6 +322,16 @@ components:
             error: SERVICE_UNAVAILABLE
             message: El servicio de pricing no está disponible, inténtalo más tarde
             details: [{ field: dependency, message: space }]
+            requestId: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
+    NombrePistaRepetido:
+      description: El club ya tiene una pista con ese nombre (`CONFLICT`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: CONFLICT
+            message: Ya hay una pista con ese nombre en el club
+            details: [{ field: nombre, message: Ya hay una pista con ese nombre en el club }]
             requestId: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
     InternalError:
       description: Error no previsto (`INTERNAL_ERROR`)
