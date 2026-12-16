@@ -1,5 +1,6 @@
 // Pistas de un club (B4). Cada cambio se guarda y después se publica su evento pista.* (comunicacion.md §8).
 const mongoose = require('mongoose');
+const Club = require('../models/Club');
 const Pista = require('../models/Pista');
 const AppError = require('../errors/AppError');
 const { invalidId } = require('../errors/common');
@@ -17,21 +18,35 @@ const nameTaken = () =>
     { field: 'nombre', message: 'Ya hay una pista con ese nombre en el club' },
   ]);
 
-// El geo es del club. El modelo Club aún no lo declara (llega con A4): get() lo lee igualmente.
+// El geo y el horario son del club. Mientras el modelo Club no los declare (llegan con A4), get() los
+// lee igualmente; con A4, get() devuelve subdocumentos y aquí se pasan a objetos planos.
 function geoOf(club) {
   const geo = club.get('geo');
   return geo ? { lat: geo.lat, lng: geo.lng } : null;
 }
 
+function horarioOf(club) {
+  const horario = club.get('horario');
+  return horario ? horario.map(({ dias, apertura, cierre }) => ({ dias: [...dias], apertura, cierre })) : null;
+}
+
 function toPista(pista, club) {
   const { id, nombre, tipo, exterior, precioHora, creadoEn, actualizadoEn } = pista;
-  return { id, clubId: String(pista.clubId), nombre, tipo, exterior, precioHora, geo: geoOf(club), creadoEn, actualizadoEn };
+  const delClub = { geo: geoOf(club), horario: horarioOf(club) };
+  return { id, clubId: String(pista.clubId), nombre, tipo, exterior, precioHora, ...delClub, creadoEn, actualizadoEn };
 }
 
 // data de pista.creada y pista.actualizada: lo que guarda Reservas en su PistaMV.
 function eventData(pista, club) {
-  const { id: pistaId, clubId, nombre, tipo, exterior, precioHora, geo } = toPista(pista, club);
-  return { pistaId, clubId, nombre, tipo, exterior, precioHora, geo };
+  const { id: pistaId, clubId, nombre, tipo, exterior, precioHora, geo, horario } = toPista(pista, club);
+  return { pistaId, clubId, nombre, tipo, exterior, precioHora, geo, horario };
+}
+
+// El club se cargó al empezar la petición (requireClubOwner), antes de pedir el límite a SPACE. Si
+// otro PUT del club cambió entre medias el geo o el horario, republishAllOfClub aún no veía esta pista:
+// se publica con lo que tiene el club ahora. Si el club ya no existe, con lo que se cargó.
+async function currentClub(club) {
+  return (await Club.findById(club._id)) ?? club;
 }
 
 const pickEditable = (input) => Object.fromEntries(EDITABLE.map((field) => [field, input[field]]));
@@ -77,16 +92,18 @@ async function get(club, pistaId) {
 
 async function create(club, input) {
   const pista = await save(new Pista({ ...input, clubId: club._id }));
-  await publish('pista.creada', eventData(pista, club));
-  return toPista(pista, club);
+  const actual = await currentClub(club);
+  await publish('pista.creada', eventData(pista, actual));
+  return toPista(pista, actual);
 }
 
 async function replace(club, pistaId, input) {
   const pista = await findInClub(club, pistaId);
   pista.set(input);
   await save(pista);
-  await publish('pista.actualizada', eventData(pista, club));
-  return toPista(pista, club);
+  const actual = await currentClub(club);
+  await publish('pista.actualizada', eventData(pista, actual));
+  return toPista(pista, actual);
 }
 
 // false si otra petición ya la había borrado: entonces no se publica otra vez pista.eliminada.
