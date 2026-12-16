@@ -1,0 +1,67 @@
+name: clubes
+
+# Sin filtro `paths`, para que el check se pueda marcar como obligatorio (docs/infra/README.md):
+# service.yml y el job outofprocess se saltan su trabajo si el cambio no toca lo que usan.
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # npm ci → lint → tests (unitarios y de componente) → imagen Docker
+  clubes:
+    uses: ./.github/workflows/service.yml
+    with:
+      working-directory: services/clubes
+      image: clubes
+
+  # Levanta el compose del servicio (clubes + Mongo + RabbitMQ + mock de SPACE) y lanza los tests
+  # out-of-process contra el contenedor.
+  outofprocess:
+    needs: clubes
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/clubes
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Cambios en clubes o en lo que levanta su compose
+        id: changes
+        working-directory: .
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$BASE" HEAD -- services/clubes infra/rabbitmq infra/pricing/mock .github/workflows; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Sin cambios: se omiten los tests out-of-process."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.changes.outputs.changed == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: services/clubes/package-lock.json
+      - name: Instalar dependencias
+        if: steps.changes.outputs.changed == 'true'
+        run: npm ci
+      - name: Levantar el compose del servicio
+        if: steps.changes.outputs.changed == 'true'
+        run: docker compose up --build --wait --wait-timeout 180
+      - name: Tests out-of-process
+        if: steps.changes.outputs.changed == 'true'
+        run: npm run test:outofprocess
+      - name: Logs de los contenedores
+        if: failure() && steps.changes.outputs.changed == 'true'
+        run: docker compose logs --no-color
+      - name: Parar el compose
+        if: always() && steps.changes.outputs.changed == 'true'
+        run: docker compose down -v
