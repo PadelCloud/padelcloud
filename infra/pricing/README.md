@@ -279,7 +279,7 @@ Servidor Node en [`mock/`](mock/) con las mismas rutas y respuestas que el SPACE
 
 ### En el compose global
 
-`infra/docker-compose.yml` ya incluye [`mock/docker-compose.yml`](mock/docker-compose.yml): con el entorno completo levantado, cada servicio llega al mock en `SPACE_URL=http://space-mock:5403`, con cualquier `SPACE_API_KEY` (por ejemplo `org_dev`). Desde el host escucha en `http://localhost:5403`. En la nube no va el mock (sus rutas de control no piden API key): va el SPACE real (B6).
+`infra/docker-compose.yml` ya incluye [`mock/docker-compose.yml`](mock/docker-compose.yml): con el entorno completo levantado, cada servicio llega al mock en `SPACE_URL=http://space-mock:5403`, con cualquier `SPACE_API_KEY` (por ejemplo `org_dev`). Desde el host escucha en `http://localhost:5403`. El compose del mock no lee `SPACE_API_KEY` de vuestra terminal, así que tenerla exportada (por ejemplo con la clave del SPACE real) no cambia nada; para que el mock acepte solo una clave, levantadlo con `SPACE_MOCK_API_KEY=<clave>`. En la nube no va el mock (sus rutas de control no piden API key): va el SPACE real (B6).
 
 ### Añadirlo a vuestro compose
 
@@ -332,14 +332,14 @@ En los tests in-process se mockea vuestro propio `src/clients/space.js` (con `je
 | Variable | Por defecto | Para qué |
 |---|---|---|
 | `PORT` | `5403` | Puerto; si no es un entero positivo, no arranca |
-| `SPACE_API_KEY` | vacía | Si se define, solo vale esa clave; si no, cualquiera no vacía |
+| `SPACE_API_KEY` | vacía | Si se define, solo vale esa clave; si no, cualquiera no vacía. Con `mock/docker-compose.yml` se le da valor con `SPACE_MOCK_API_KEY` |
 | `MOCK_SPACE_DOWN` | `false` | `true` arranca caído |
 | `PRICING_FILE` | `infra/pricing/PadelCloud.yml` | Pricing que sirve (en la imagen, `/app/PadelCloud.yml`) |
 
 Desde `infra/pricing/mock/`:
 
 - `npm test` (= `npm run test:component`): tests in-process con supertest. Son los que pasa la CI.
-- `npm run test:outofprocess`: contra el contenedor levantado (`docker compose up --build -d`). Usa `SPACE_URL` (por defecto `http://localhost:5403`) y `SPACE_API_KEY`.
+- `npm run test:outofprocess`: contra el contenedor levantado (`docker compose up --build -d`). Usa `SPACE_URL` (por defecto `http://localhost:5403`) y la clave de `SPACE_MOCK_API_KEY` o, si no está, de `SPACE_API_KEY`.
 
 La CI ([`pricing-mock.yml`](../../.github/workflows/pricing-mock.yml)) ejecuta lint, `npm test` y la imagen solo cuando cambia `infra/pricing/mock/` o algún workflow. **Si cambiáis solo `PadelCloud.yml`, no se lanza**: pasad `npm test` en local antes del PR.
 
