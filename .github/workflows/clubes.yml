@@ -19,8 +19,9 @@ jobs:
       image: clubes
 
   # Levanta el compose del servicio (clubes + Mongo + RabbitMQ + mock de SPACE) y lanza los tests
-  # out-of-process contra el contenedor.
+  # out-of-process contra el contenedor. Con el prefijo, como `clubes / build`, para distinguir el check.
   outofprocess:
+    name: clubes / outofprocess
     needs: clubes
     runs-on: ubuntu-latest
     defaults:
@@ -38,7 +39,7 @@ jobs:
         run: |
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
-          elif git diff --quiet "$BASE" HEAD -- services/clubes infra/rabbitmq infra/pricing/mock .github/workflows; then
+          elif git diff --quiet "$BASE" HEAD -- services/clubes infra/rabbitmq infra/pricing .github/workflows; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "Sin cambios: se omiten los tests out-of-process."
           else
