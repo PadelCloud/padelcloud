@@ -10,6 +10,7 @@ const relay = require('../../src/events/relay');
 const AppError = require('../../src/errors/AppError');
 const Club = require('../../src/models/Club');
 const OutboxEvent = require('../../src/models/OutboxEvent');
+const Pista = require('../../src/models/Pista');
 const { tokenAdmin, tokenJugador, bearer, ADMIN_ID } = require('../helpers/auth');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
 
@@ -353,13 +354,12 @@ describe('PUT /clubes/{id}/pistas/{pistaId}', () => {
   test('devuelve 400 si falta un campo: PUT reemplaza el recurso completo', async () => {
     const clubId = await createClub();
     const pista = await createPista(clubId);
-    const { precioHora, ...sinPrecio } = CAMBIO;
+    const sinPrecio = { nombre: CAMBIO.nombre, tipo: CAMBIO.tipo, exterior: CAMBIO.exterior };
 
     const res = await api.replace(clubId, pista.id, sinPrecio);
 
     expectError(res, 400, 'VALIDATION_ERROR');
     expect(fields(res)).toEqual(['precioHora']);
-    expect(precioHora).toBeDefined();
   });
 
   test('devuelve 409 CONFLICT si se renombra como otra pista del club', async () => {
@@ -381,6 +381,27 @@ describe('PUT /clubes/{id}/pistas/{pistaId}', () => {
     const clubId = await createClub();
     const otroClub = await createClub();
     const pista = await createPista(otroClub);
+
+    const res = await api.replace(clubId, pista.id, CAMBIO);
+
+    expectError(res, 404, 'NOT_FOUND');
+    expectNoPista(res);
+  });
+
+  test('devuelve 400 INVALID_ID con el campo pistaId si el id de la pista está mal formado', async () => {
+    const clubId = await createClub();
+
+    expectError(await api.replace(clubId, 'no-es-un-id', CAMBIO), 400, 'INVALID_ID', [{ field: 'pistaId', message: expect.any(String) }]);
+  });
+
+  test('devuelve 404 si otra petición borra la pista mientras se edita', async () => {
+    const clubId = await createClub();
+    const pista = await createPista(clubId);
+    const { save } = Pista.prototype;
+    jest.spyOn(Pista.prototype, 'save').mockImplementationOnce(async function deletedMeanwhile(...args) {
+      await Pista.deleteOne({ _id: this._id });
+      return save.apply(this, args);
+    });
 
     const res = await api.replace(clubId, pista.id, CAMBIO);
 
@@ -410,6 +431,22 @@ describe('DELETE /clubes/{id}/pistas/{pistaId}', () => {
     expectError(res, 404, 'NOT_FOUND');
     expectNoPista(res);
     expect(await events('pista.eliminada')).toEqual([]);
+  });
+
+  test('devuelve 400 INVALID_ID con el campo pistaId si el id de la pista está mal formado', async () => {
+    const clubId = await createClub();
+
+    expectError(await api.remove(clubId, 'no-es-un-id'), 400, 'INVALID_ID', [{ field: 'pistaId', message: expect.any(String) }]);
+  });
+
+  test('devuelve 401 sin token y 403 en un club de otro admin, sin borrar la pista', async () => {
+    const clubId = await createClub({ adminId: OTRO_ADMIN_ID });
+    await Pista.create({ clubId, ...PISTA });
+    const [pista] = (await api.list(clubId)).body;
+
+    expectError(await api.remove(clubId, pista.id, null), 401, 'UNAUTHORIZED');
+    expectError(await api.remove(clubId, pista.id), 403, 'FORBIDDEN');
+    expect((await api.get(clubId, pista.id)).status).toBe(200);
   });
 
   test('devuelve 403 si lo intenta un jugador y no borra la pista', async () => {
