@@ -76,6 +76,17 @@ Qué se ha implementado al final (endpoints, modelos, eventos, características 
 
 Datos de prueba para trabajar sin backend: [mocks.js](../../frontend/src/features/clubes/mocks.js) (imita códigos de estado, límites del plan y `409 PLAN_DOWNGRADE_CONFLICT`).
 
+**Contenedor y despliegue (A9)**: lo que necesitan el compose global y Kubero.
+
+| | |
+|---|---|
+| Dockerfile | [`services/clubes/Dockerfile`](../../services/clubes/Dockerfile), con la raíz del repo como contexto |
+| Puerto | `3000` dentro del contenedor (variable `PORT`) |
+| Nombre en la red interna | `clubes` (el gateway usa `CLUBES_URL=http://clubes:3000` y Prometheus lee `clubes:3000/metrics`, que llegará con la tarea de métricas) |
+| Salud | `GET /health`: `200 ok` o `503 degraded` sin Mongo o sin RabbitMQ. En Kubero, **solo como readiness**: como liveness, un RabbitMQ caído reiniciaría clubes sin motivo |
+| Variables (todas obligatorias; sin ellas no arranca) | `MONGO_URL` (base `clubes`) · `RABBITMQ_URL` · `JWT_PUBLIC_KEY` (la del par de producción) · `SPACE_URL` y `SPACE_API_KEY` (SPACE real, B6; en local el mock) · `GOOGLE_MAPS_API_KEY` · `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` y `S3_BUCKET`. Valores de desarrollo en [`.env.example`](../../services/clubes/.env.example) |
+| CI | Workflow [`clubes`](../../.github/workflows/clubes.yml); el check obligatorio sería `clubes / build` |
+
 ## 4. Cambios en contratos compartidos
 
 Cambios que afectan a otras parejas (API, eventos, pricing): qué cambia, con quién se acordó y cuándo. Recuerda actualizar también CLAUDE.md.
