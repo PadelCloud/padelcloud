@@ -157,8 +157,21 @@ function contractedAddOns(addOns = {}) {
   return Object.keys(contracted).length ? { [SERVICE]: contracted } : {};
 }
 
+// Cuándo vuelven a 0 los límites que se consumen: la renovación del contrato (docs/clubes/README.md).
+// Todos los planes tienen reservasMes y torneosMes, aunque sean ilimitados.
+const RENEWABLE = ['reservasMes', 'torneosMes'];
+
+function renewalOf(contract, requestId) {
+  const levels = contract.usageLevels?.[SERVICE] ?? {};
+  const resetTimeStamp = RENEWABLE.map((name) => levels[name]?.resetTimeStamp).find(Boolean);
+  if (!resetTimeStamp) throw integrationError(requestId, `el contrato no trae resetTimeStamp en usageLevels.${SERVICE}`);
+  return resetTimeStamp;
+}
+
+// renovacion es el resetTimeStamp tal cual: puede estar en el pasado (pricing/renewal.js).
 async function getContract(clubId, { requestId } = {}) {
-  return toSubscription(await call({ method: 'GET', path: `/contracts/${clubPath(clubId)}`, requestId }));
+  const contract = await call({ method: 'GET', path: `/contracts/${clubPath(clubId)}`, requestId });
+  return { ...toSubscription(contract), renovacion: renewalOf(contract, requestId) };
 }
 
 // nombre es opcional: sin él, el contrato se identifica en SPACE por el clubId.
