@@ -4,10 +4,13 @@
 import { MockError, requireUser } from '../../api/mock.js';
 import { effectiveLimit, monthlyPrice, PLANS } from '../../plan/plans.js';
 import { TURF, turfFor } from '../../components/CourtArt.jsx';
+import { nextRenewal } from './renovacion.js';
 
 const KEY = 'padelcloud.mock.clubes';
 const CLAIMS_KEY = 'padelcloud.mock.claims';
 const GUADALQUIVIR = '6751a0c2e4b0a1b2c3d4e5f6';
+// Alta de los clubes guardados antes de que el mock tuviera altaEn
+const ALTA_ANTIGUA = '2026-09-14T10:00:00.000Z';
 
 let seq = 0x700;
 const oid = () => `6751a0c2e4b0a1b2c3d4${(seq++).toString(16).padStart(4, '0')}`;
@@ -26,11 +29,11 @@ const horario = (apertura = '08:00', cierre = '23:00') => [{ dias: [1, 2, 3, 4, 
 
 function seed() {
   const clubs = [
-    { id: GUADALQUIVIR, nombre: 'Club Pádel Guadalquivir', direccion: 'Calle Betis 41, Sevilla', geo: { lat: 37.3826, lng: -6.004 }, adminId: '6751a0c2e4b0a1b2c3d4e601', plan: 'pro', addOns: { packPistas: 0, packReservas: 0 } },
-    { id: oid(), nombre: 'Nervión Indoor Pádel', direccion: 'Avenida de Eduardo Dato 22, Sevilla', geo: { lat: 37.383, lng: -5.972 }, adminId: oid(), plan: 'premium', addOns: {} },
-    { id: oid(), nombre: 'Pádel Cartuja', direccion: 'Calle Leonardo da Vinci 8, Sevilla', geo: { lat: 37.408, lng: -6.005 }, adminId: oid(), plan: 'pro', addOns: {} },
-    { id: oid(), nombre: 'Club Bellavista Pádel', direccion: 'Avenida de Jerez 60, Sevilla', geo: { lat: 37.336, lng: -5.967 }, adminId: oid(), plan: 'pro', addOns: {} },
-    { id: oid(), nombre: 'Aljarafe Pádel', direccion: 'Calle Real 12, Tomares', geo: { lat: 37.372, lng: -6.046 }, adminId: oid(), plan: 'basico', addOns: {} },
+    { id: GUADALQUIVIR, nombre: 'Club Pádel Guadalquivir', direccion: 'Calle Betis 41, Sevilla', geo: { lat: 37.3826, lng: -6.004 }, adminId: '6751a0c2e4b0a1b2c3d4e601', plan: 'pro', altaEn: '2026-09-14T10:00:00.000Z', addOns: { packPistas: 0, packReservas: 0 } },
+    { id: oid(), nombre: 'Nervión Indoor Pádel', direccion: 'Avenida de Eduardo Dato 22, Sevilla', geo: { lat: 37.383, lng: -5.972 }, adminId: oid(), plan: 'premium', altaEn: '2026-06-03T09:15:00.000Z', addOns: {} },
+    { id: oid(), nombre: 'Pádel Cartuja', direccion: 'Calle Leonardo da Vinci 8, Sevilla', geo: { lat: 37.408, lng: -6.005 }, adminId: oid(), plan: 'pro', altaEn: '2026-10-27T17:40:00.000Z', addOns: {} },
+    { id: oid(), nombre: 'Club Bellavista Pádel', direccion: 'Avenida de Jerez 60, Sevilla', geo: { lat: 37.336, lng: -5.967 }, adminId: oid(), plan: 'pro', altaEn: '2026-08-31T12:00:00.000Z', addOns: {} },
+    { id: oid(), nombre: 'Aljarafe Pádel', direccion: 'Calle Real 12, Tomares', geo: { lat: 37.372, lng: -6.046 }, adminId: oid(), plan: 'basico', altaEn: '2026-11-20T08:30:00.000Z', addOns: {} },
   ].map((c) => ({ ...c, horario: horario(), fotos: [], cambioPendiente: null }));
 
   const [g, n, ca, b, a] = clubs;
@@ -52,7 +55,12 @@ function seed() {
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
-    if (saved?.clubs) return saved;
+    if (saved?.clubs) {
+      saved.clubs.forEach((c) => {
+        c.altaEn ??= ALTA_ANTIGUA;
+      });
+      return saved;
+    }
   } catch {
     /* datos corruptos: se vuelve a sembrar */
   }
@@ -134,10 +142,6 @@ function limitExceeded(limit, used, max) {
   ]);
 }
 
-const firstOfNextMonth = () => {
-  const d = new Date();
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString();
-};
 const suscripcionOf = (c) => ({ clubId: c.id, plan: c.plan, addOns: { packPistas: 0, packReservas: 0, ...c.addOns }, cambioPendiente: c.cambioPendiente });
 
 /* ---------- Manejadores ---------- */
@@ -173,7 +177,7 @@ export default [
       validateClub(body);
       // Geocoding simulado: un punto cerca del centro de Sevilla
       const geo = { lat: 37.389 + (Math.random() - 0.5) * 0.05, lng: -5.984 + (Math.random() - 0.5) * 0.07 };
-      const c = { id: oid(), nombre: body.nombre.trim(), direccion: body.direccion.trim(), geo, horario: body.horario, fotos: [], adminId: user.sub, plan: 'basico', addOns: {}, cambioPendiente: null };
+      const c = { id: oid(), nombre: body.nombre.trim(), direccion: body.direccion.trim(), geo, horario: body.horario, fotos: [], adminId: user.sub, plan: 'basico', addOns: {}, altaEn: new Date().toISOString(), cambioPendiente: null };
       db.clubs.push(c);
       // Simula el evento club.creado → Jugadores asigna el clubId (aparece en el siguiente login)
       const claims = JSON.parse(localStorage.getItem(CLAIMS_KEY) || '{}');
@@ -304,11 +308,12 @@ export default [
       ].filter(Boolean);
       if (conflicts.length) throw new MockError(409, 'PLAN_DOWNGRADE_CONFLICT', 'El club supera los límites del nuevo plan', conflicts);
 
-      // Subir de plan o añadir packs: inmediato. Bajar o quitar packs: el mes siguiente.
+      // Subir de plan o añadir packs: inmediato. Bajar o quitar packs: en la siguiente renovación del contrato,
+      // cuando SPACE pone a 0 reservasMes y torneosMes (cada mes desde el alta, no el día 1).
       if (monthlyPrice(body.plan, addOns) >= monthlyPrice(c.plan, c.addOns)) {
         Object.assign(c, { plan: body.plan, addOns, cambioPendiente: null });
       } else {
-        c.cambioPendiente = { plan: body.plan, addOns, efectivoEn: firstOfNextMonth() };
+        c.cambioPendiente = { plan: body.plan, addOns, efectivoEn: nextRenewal(c.altaEn) };
       }
       save();
       return { body: suscripcionOf(c) };

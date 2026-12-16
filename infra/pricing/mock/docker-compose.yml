@@ -1,0 +1,11 @@
+# Mock de SPACE suelto: docker compose -f infra/pricing/mock/docker-compose.yml up --build
+services:
+  space-mock:
+    build:
+      context: ../../..
+      dockerfile: infra/pricing/mock/Dockerfile
+    ports:
+      - "5403:5403"
+    environment:
+      SPACE_API_KEY: ${SPACE_API_KEY:-}
+      MOCK_SPACE_DOWN: ${MOCK_SPACE_DOWN:-false}

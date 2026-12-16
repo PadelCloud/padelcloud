@@ -181,6 +181,8 @@ Funcionalidades sin límite (`cancelacionLluvia`, `matchmaking`, `rankingClub`, 
 
 **Renovación de `reservasMes` y `torneosMes`:** SPACE los pone a 0 **cada mes contado desde el alta del contrato** (`resetTimeStamp` del contrato), no el día 1 de cada mes. Así lo recogen `pricing.md` §3 y el customer agreement.
 
+Cada renovación suma un mes **al reset anterior**, no a la fecha de alta, con `addMonths` de `date-fns`, que recorta al último día del mes si el día no existe. Por eso, si el alta es un día 29, 30 o 31, desde el primer mes que no tiene ese día la renovación pasa a ese último día y se queda ahí: un alta el 31 de enero renueva el 28 de febrero, el 28 de marzo, el 28 de abril… (SPACE v1.9.1, [`ContractService.ts`](https://github.com/SCORELabUS/space/blob/v1.9.1/api/src/main/services/ContractService.ts#L1653-L1657) y [`utils/helpers.ts`](https://github.com/SCORELabUS/space/blob/v1.9.1/api/src/main/utils/helpers.ts#L45-L73)). El mock hace lo mismo.
+
 ## 5. Contratos (solo Clubes)
 
 ### Crear (alta de club)
@@ -271,7 +273,71 @@ El frontend no habla con SPACE. Lo que necesita (plan del club y funcionalidades
 
 ## 8. Mock de SPACE
 
-Pendiente (issue B2): mock con las mismas rutas y respuestas que este documento, para usarlo en el compose y en los tests sin el SPACE real.
+Servidor Node en [`mock/`](mock/) con las mismas rutas y respuestas que el SPACE real, para desarrollar y probar sin él. Lee [`PadelCloud.yml`](PadelCloud.yml), así que siempre tiene los mismos planes y límites.
+
+> Comprobado: las 20 peticiones de este documento (evaluaciones, consumos, reversiones, contratos y errores) dan la misma respuesta en el mock y en el SPACE real `1.9.1`. Solo cambian los ids, las fechas y la firma del pricing token.
+
+### Añadirlo a vuestro compose
+
+```yaml
+space-mock:
+  build:
+    context: ../..                               # raíz del repo (en infra/docker-compose.yml: ..)
+    dockerfile: infra/pricing/mock/Dockerfile
+  environment:
+    SPACE_API_KEY: org_dev                       # opcional: si se define, solo vale esta clave
+```
+
+Y en vuestro servicio: `SPACE_URL=http://space-mock:5403` y `SPACE_API_KEY=org_dev`. Al pasar al SPACE real solo cambian esas dos variables.
+
+Sin Docker: `cd infra/pricing/mock && npm install && npm start` (escucha en `http://localhost:5403`).
+
+### Clubes de prueba
+
+Ya tienen contrato al arrancar:
+
+| `clubId` | Plan | Para probar |
+|---|---|---|
+| `65a000000000000000000001` | `basico` | Funcionalidad fuera del plan (`torneos`, `cancelacionLluvia`) |
+| `65a000000000000000000002` | `pro` | Caso normal |
+| `65a000000000000000000003` | `premium` | Valores máximos, `destacadoCercania`, `rankingClub` |
+| `65a000000000000000000004` | `basico` + 1 `packPistas` | Límite ampliado por add-on (`maxPistas` 4) |
+| `65a000000000000000000005` | `pro` + 1 `packReservas` | Límite ampliado por add-on (`reservasMes` 1.500) |
+| `65a000000000000000000006` | `basico` con `reservasMes` a 100/100 | `403 PLAN_LIMIT_EXCEEDED` |
+
+Para clubes vuestros, cread el contrato con `POST /api/v1/contracts` (§5). Los datos viven en memoria: se pierden al reiniciar.
+
+### Rutas de control (no existen en el SPACE real)
+
+| Ruta | Efecto |
+|---|---|
+| `POST /__mock/down` | Todo responde `503`: para probar vuestro circuit breaker y el `503 SERVICE_UNAVAILABLE` |
+| `POST /__mock/up` | Vuelve a funcionar |
+| `POST /__mock/reset` | Vuelve a los clubes de prueba y borra consumos |
+
+También se puede arrancar caído con `MOCK_SPACE_DOWN=true`.
+
+> Estas rutas no piden API key: **el mock no se despliega expuesto**, es solo para local y la CI. En la nube va el SPACE real (B6).
+
+### En los tests de componente
+
+En los tests in-process se mockea vuestro propio `src/clients/space.js` (con `jest.mock`), no hace falta el mock de SPACE. El mock sirve para el desarrollo con `docker compose`, los tests out-of-process y los de integración.
+
+### Variables y tests del propio mock
+
+| Variable | Por defecto | Para qué |
+|---|---|---|
+| `PORT` | `5403` | Puerto; si no es un entero positivo, no arranca |
+| `SPACE_API_KEY` | vacía | Si se define, solo vale esa clave; si no, cualquiera no vacía |
+| `MOCK_SPACE_DOWN` | `false` | `true` arranca caído |
+| `PRICING_FILE` | `infra/pricing/PadelCloud.yml` | Pricing que sirve (en la imagen, `/app/PadelCloud.yml`) |
+
+Desde `infra/pricing/mock/`:
+
+- `npm test` (= `npm run test:component`): tests in-process con supertest. Son los que pasa la CI.
+- `npm run test:outofprocess`: contra el contenedor levantado (`docker compose up --build -d`). Usa `SPACE_URL` (por defecto `http://localhost:5403`) y `SPACE_API_KEY`.
+
+La CI ([`pricing-mock.yml`](../../.github/workflows/pricing-mock.yml)) ejecuta lint, `npm test` y la imagen solo cuando cambia `infra/pricing/mock/` o algún workflow. **Si cambiáis solo `PadelCloud.yml`, no se lanza**: pasad `npm test` en local antes del PR.
 
 ## 9. Cambiar el pricing
 
