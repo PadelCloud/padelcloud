@@ -118,4 +118,37 @@ async function republishAllOfClub(club) {
   for (const pista of await pistasOf(club)) await publish('pista.actualizada', eventData(pista, club));
 }
 
-module.exports = { validate, list, get, create, replace, remove, countByClub, deleteAllOfClub, republishAllOfClub };
+const SIN_PISTAS = { total: 0, exteriores: 0, precioDesde: null };
+
+// resumenPistas de las respuestas de club (decisión del 2026-12-06): una sola consulta para todos los
+// clubes de un listado. Devuelve { [clubId]: { total, exteriores, precioDesde } }, con ceros si no tiene.
+async function resumenPistas(clubIds) {
+  const ids = clubIds.map((id) => new mongoose.Types.ObjectId(String(id)));
+  const grupos = await Pista.aggregate([
+    { $match: { clubId: { $in: ids } } },
+    {
+      $group: {
+        _id: '$clubId',
+        total: { $sum: 1 },
+        exteriores: { $sum: { $cond: ['$exterior', 1, 0] } },
+        precioDesde: { $min: '$precioHora' },
+      },
+    },
+  ]);
+  const resumen = Object.fromEntries(ids.map((id) => [String(id), { ...SIN_PISTAS }]));
+  for (const { _id, ...datos } of grupos) resumen[String(_id)] = datos;
+  return resumen;
+}
+
+module.exports = {
+  validate,
+  list,
+  get,
+  create,
+  replace,
+  remove,
+  countByClub,
+  deleteAllOfClub,
+  republishAllOfClub,
+  resumenPistas,
+};
