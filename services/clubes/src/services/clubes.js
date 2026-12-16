@@ -71,8 +71,11 @@ async function replace(club, datos, options = {}) {
   return saved;
 }
 
+// Borra por id y no con club.deleteOne(), que no avisa si otra petición ya lo ha borrado: así el
+// segundo de dos DELETE a la vez da 404 (y, con la A7, no repite club.eliminado ni la cascada).
 async function remove(club) {
-  await club.deleteOne();
+  const { deletedCount } = await Club.deleteOne({ _id: club._id });
+  if (deletedCount === 0) throw notFound();
 }
 
 // Leer un club no depende de SPACE: si falla, el club sale sin plan y sin destacar, que no regala
