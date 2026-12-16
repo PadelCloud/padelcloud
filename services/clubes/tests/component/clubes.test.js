@@ -472,9 +472,11 @@ describe('resumen de pistas y pistas del club al cambiar la dirección', () => {
     expect(res.body.resumenPistas).toEqual({ total: 2, exteriores: 1, precioDesde: 12.5 });
   });
 
-  test('si cambian las coordenadas del club, publica pista.actualizada de cada pista con el geo nuevo', async () => {
+  test('si cambian las coordenadas del club, publica pista.actualizada de cada pista suya con el geo nuevo, y no de las de otros clubes', async () => {
     const club = await crearClub({ geo: { lat: 37.1, lng: -5.9 } });
+    const otro = await crearClub({ adminId: OTRO_ADMIN_ID });
     const pista = await crearPista(club.id, { nombre: 'Pista 1', exterior: true, precioHora: 16 });
+    await crearPista(otro.id, { nombre: 'Ajena', exterior: true, precioHora: 10 });
     jest.spyOn(geocoding, 'geocode').mockResolvedValue({ lat: 37.4, lng: -6 });
 
     const res = await putClub(club.id, datosClub({ direccion: 'Calle Betis 41, Sevilla' }));
