@@ -242,6 +242,13 @@ describe('SPACE caído', () => {
     expect(fetchMock).toHaveBeenCalledTimes(10);
   });
 
+  test('un 200 que no es JSON (SPACE_URL apuntando a otra web) da 500 y no abre el breaker', async () => {
+    fetchMock.mockImplementation(async () => new Response('<!DOCTYPE html><html></html>', { status: 200 }));
+
+    for (let i = 0; i < 10; i += 1) await expectAppError(space.getContract(CLUB), 500, 'INTERNAL_ERROR');
+    expect(fetchMock).toHaveBeenCalledTimes(10);
+  });
+
   test('con el breaker abierto responde 503 sin llamar a SPACE', async () => {
     fetchMock.mockImplementation(async () => json(503, { error: 'Service unavailable' }));
     for (let i = 0; i < 5; i += 1) await expectAppError(space.getContract(CLUB), 503, 'SERVICE_UNAVAILABLE');
