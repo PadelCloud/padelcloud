@@ -571,6 +571,18 @@ describe('alta del club: contrato en SPACE y club.creado (A7)', () => {
     expect(await eventos('club.creado')).toEqual([]);
   });
 
+  test('si además falla el borrado del club, responde con el error de SPACE y lo deja en el log', async () => {
+    space.createContract.mockRejectedValue(spaceDown());
+    jest.spyOn(Club, 'deleteOne').mockRejectedValueOnce(new Error('Mongo no responde'));
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    const res = await postClub(datosClub());
+
+    expectError(res, 503, 'SERVICE_UNAVAILABLE', [{ field: 'dependency', message: 'space' }]);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining(REQUEST_ID));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('Mongo no responde'));
+  });
+
   test('después de un alta fallida por SPACE, el admin puede volver a intentarlo', async () => {
     space.createContract.mockRejectedValueOnce(spaceDown());
     await postClub(datosClub());
@@ -666,6 +678,19 @@ describe('baja del club: cascada de pistas, contrato y club.eliminado (A7)', () 
     const res = await deleteClub(club.id);
 
     expect(res.status).toBe(204);
+    expect(await tipos()).toEqual(['pista.eliminada', 'pista.eliminada', 'club.eliminado']);
+  });
+
+  test('si Mongo falla al borrar el club después de borrar las pistas, la baja se puede repetir y termina bien', async () => {
+    const { club } = await clubConPistas();
+    jest.spyOn(Club, 'deleteOne').mockRejectedValueOnce(new Error('Mongo no responde'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    expectError(await deleteClub(club.id), 500, 'INTERNAL_ERROR');
+
+    const res = await deleteClub(club.id);
+
+    expect(res.status).toBe(204);
+    expect(await Club.exists({ _id: club.id })).toBeFalsy();
     expect(await tipos()).toEqual(['pista.eliminada', 'pista.eliminada', 'club.eliminado']);
   });
 
