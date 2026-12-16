@@ -1,4 +1,5 @@
-// Pistas de un club (B4). Cada cambio se guarda y después se publica su evento pista.* (comunicacion.md §8).
+// Pistas de un club (B4). Cada alta o edición se guarda y después se publica su evento pista.*
+// (comunicacion.md §8); el borrado, al revés (ver deleteAndPublish).
 const mongoose = require('mongoose');
 const Club = require('../models/Club');
 const Pista = require('../models/Pista');
@@ -105,10 +106,9 @@ async function replace(club, pistaId, input) {
   return toPista(pista, actual);
 }
 
-// false si otra petición ya la había borrado: entonces no se publica otra vez pista.eliminada.
-// El evento se guarda antes de borrar: si Mongo falla entre medias, la pista sigue ahí y el reintento
-// lo vuelve a publicar. Al revés, se perdería y Reservas se quedaría con la pista y sus reservas.
-// Con dos borrados a la vez sale dos veces, y Reservas admite un pista.eliminada repetido.
+// false si otra petición ya la había borrado. El evento se guarda antes de borrar: si Mongo falla
+// entre medias, la pista sigue ahí y el reintento borra y vuelve a publicar. Al revés, el evento se
+// perdía y Reservas se quedaba con la pista y sus reservas. Puede salir repetido (docs/clubes/README.md).
 async function deleteAndPublish(pista) {
   await publish('pista.eliminada', { pistaId: pista.id, clubId: String(pista.clubId) });
   const { deletedCount } = await Pista.deleteOne({ _id: pista._id });
