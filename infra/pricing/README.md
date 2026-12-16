@@ -10,7 +10,14 @@ Todo lo que necesita un servicio para aplicar el plan de un club con SPACE: cone
 | [`ejemplos.http`](ejemplos.http) | Las peticiones de este documento, ejecutables con la extensión REST Client de VS Code |
 | `mock/` | Mock de SPACE para desarrollo y tests (ver [§8](#8-mock-de-space)) |
 
+**Pricing publicado en SPHERE:** <https://sphere.score.us.es/pricings/6aea32f561b075b132487146/padelcloud> (público, en la organización Grupo-4). Es [`PadelCloud.yml`](PadelCloud.yml) `1.0.0` sin cambios: pasa las 14 comprobaciones de SPHERE, incluida «Ready for enforcement».
+
 Diseño comercial y customer agreement: [`docs/entregas/01-diseno/pricing.md`](../../docs/entregas/01-diseno/pricing.md) y [`customer-agreement.md`](../../docs/entregas/01-diseno/customer-agreement.md).
+
+Dos cosas que en SPHERE no se ven igual que en `pricing.md`:
+
+- **«Ilimitado»** sale como `1000000` (por ejemplo, «1000000 pistas» en Premium), porque Pricing2Yaml no tiene un valor infinito y es el número que usa SPACE ([§2](#2-nombres-exactos)).
+- **`peticionesMinuto`** es un límite no renovable de valor fijo, no «renovable cada minuto» como lo describe `pricing.md` §3: SPACE no lo consume, solo da el valor, y la ventana de un minuto la aplica el gateway. Marcarlo como renovable haría que SPACE llevara un contador que nadie usa.
 
 ---
 
@@ -342,6 +349,6 @@ La CI ([`pricing-mock.yml`](../../.github/workflows/pricing-mock.yml)) ejecuta l
 ## 9. Cambiar el pricing
 
 1. Editar [`PadelCloud.yml`](PadelCloud.yml) y subir `version`.
-2. Subirlo a SPHERE como nueva versión.
+2. Subirlo a SPHERE como nueva versión: en [la página del pricing](https://sphere.score.us.es/pricings/6aea32f561b075b132487146/padelcloud), «New version». Hace falta ser admin de Grupo-4; un *member* no puede subir pricings a la organización.
 3. Cargarlo en SPACE (`POST /api/v1/services/padelcloud/pricings`).
 4. Si cambia un id, plan o add-on: actualizar este README y **avisar a todas las parejas** antes de fusionar.
