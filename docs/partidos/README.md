@@ -21,6 +21,7 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p4--partidostorneos--ranking). Res
 | 2026-12-11 | **Unirse entra también en la reserva**: Reservas añade a la reserva el campo `abierta` y Partidos une al jugador en Reservas con **su** JWT **y** la cabecera `x-internal-key` (ver [Unirse y salir](#unirse-y-salir)) | Solo el JWT del que se une · solo una cabecera secreta | Así a quien se une le llegan los emails de cancelación y de lluvia. La clave interna evita que alguien se una llamando directamente a Reservas y se salte las comprobaciones de Partidos (nivel, `admin_club`). Acordado con P3 el 11 dic |
 | 2026-12-14 | **El organizador no puede salirse** de su partido (409 `CONFLICT`): si no quiere jugar, lo cancela. Cada jugador puede quitarse a sí mismo; el organizador y el `admin_club` del club pueden quitar a otros | Dejar que el organizador se salga | El organizador es el creador de la reserva, y Reservas no deja que el creador se salga de ella. Acordado con P3 en la revisión del #12 |
 | 2026-12-11 | Los partidos de torneo se reservan **por horas completas** (1 o 2 h, empezando a en punto), igual que en la pantalla de Reservas | Duraciones libres | Lo preguntó P3 el 11 dic; así las reservas de la saga son iguales que las demás |
+| 2026-12-16 | **Solo el creador de la reserva abre un partido** (`POST /partidos`): rol `jugador` y `reserva.jugadorId` igual al `sub` del JWT; si no, 403 `FORBIDDEN`. El partido guarda aparte los jugadores que **ya venían en la reserva** (`jugadoresReserva`, no sale en el JSON) y al borrarlo solo se quita de la reserva a los demás | Que también lo abra el `admin_club` del club · quitar a todos menos al organizador al borrar | «Elige una de tus reservas»: el organizador es quien la creó, y un `admin_club` tampoco puede unirse. Los amigos que el organizador añadió a su reserva no se unieron por el partido, así que no se les echa de ella |
 
 ### Abrir un partido
 
@@ -95,10 +96,18 @@ Qué se ha implementado al final (endpoints, modelos, eventos, características 
 
 ### Modelo `Partido`
 
-- [`src/models/partido.js`](../../services/partidos/src/models/partido.js): `reservaId` (único: una reserva, un partido), `clubId`, `organizadorId`, `torneoId?`, `jugadores` (máx. 4, sin repetidos), `nivelObjetivo?` (1–7), `estado` y `resultado` (sets `{ pareja1, pareja2 }`, máx. 3). Reglas entre campos: `abierto` tiene menos de 4 jugadores, `completo` y `jugado` tienen 4, y solo un partido `jugado` tiene `resultado` (y lo necesita), con una [pareja ganadora](#resultado-y-pareja-ganadora). Fechas `creadoEn`/`actualizadoEn` y `id` en el JSON (comunicacion.md §3).
+- [`src/models/partido.js`](../../services/partidos/src/models/partido.js): `reservaId` (único: una reserva, un partido), `clubId`, `organizadorId`, `torneoId?`, `jugadores` (máx. 4, sin repetidos), `jugadoresReserva` (interno, no sale en el JSON: los que venían en la reserva al abrir el partido), `nivelObjetivo?` (1–7), `estado` y `resultado` (sets `{ pareja1, pareja2 }`, máx. 3). Reglas entre campos: `abierto` tiene menos de 4 jugadores, `completo` y `jugado` tienen 4, y solo un partido `jugado` tiene `resultado` (y lo necesita), con una [pareja ganadora](#resultado-y-pareja-ganadora). Fechas `creadoEn`/`actualizadoEn` y `id` en el JSON (comunicacion.md §3).
 - **Parejas:** las define el orden de `jugadores`: `jugadores[0]` y `[1]` son la `pareja1`, y `jugadores[2]` y `[3]` la `pareja2`. Es el mismo orden que `parejas` en `POST /elo` (comunicacion.md §7.4), así que quien guarde un partido (también la saga de torneos) tiene que respetarlo.
 - [`src/models/partidoEstados.js`](../../services/partidos/src/models/partidoEstados.js): transiciones de [Estados de un partido](#estados-de-un-partido). Las comprueba el servicio antes de guardar (409 `INVALID_STATE`).
 - [`src/models/partidoResultado.js`](../../services/partidos/src/models/partidoResultado.js): reglas de [Resultado y pareja ganadora](#resultado-y-pareja-ganadora). `ganadora(sets)` devuelve `0`, `1` o `null`, con los valores de `ganadora` de `POST /elo` (comunicacion.md §7.4). La usa la validación y la usará T12 al llamar a la Lambda.
+
+### API de partidos (T11, [PR #95](https://github.com/PadelCloud/padelcloud/pull/95))
+
+- [`src/routes/v1/partidos.js`](../../services/partidos/src/routes/v1/partidos.js): todas las rutas piden JWT; `POST` solo el rol `jugador`.
+- [`src/controllers/partidos.js`](../../services/partidos/src/controllers/partidos.js) (solo HTTP: 201 + `Location`, `X-Total-Count`, 204) y [`src/controllers/paginacion.js`](../../services/partidos/src/controllers/paginacion.js) (`?limit=` 1–100, 20 por defecto; `?offset=` ≥ 0; fuera de rango → 400).
+- [`src/services/partidos.js`](../../services/partidos/src/services/partidos.js): `abrir` sigue [Abrir un partido](#abrir-un-partido) (la entrada se valida con las reglas del modelo **antes** de llamar a Reservas); `borrar`, lo descrito en [Otros casos](#estados-de-un-partido), y si la reserva ya no existe (404) también se borra el partido. El listado va del más nuevo al más antiguo.
+- La comprobación de `matchmaking` en SPACE al abrir con `nivelObjetivo` llega en T14.
+- Tests: [`tests/component/partidos.test.js`](../../services/partidos/tests/component/partidos.test.js) (34, con Reservas mockeado).
 
 ### Resultado y pareja ganadora
 
