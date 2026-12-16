@@ -15,7 +15,8 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#8-estructura-del-monorepo). Resume
 | 2026-12-07 (P1) | El compose global toma las variables de cada servicio de su `.env.example` (`env_file`) y solo sobrescribe lo propio del entorno (URLs internas, `MONGO_URL`) | Copiar las claves en el compose | Una sola copia del par de desarrollo. El compose es solo para local y CI: **producción** se despliega con Kubero, que construye cada servicio con su `Dockerfile` (las imágenes no incluyen `.env*`) y le pasa sus variables: el par JWT de producción y, en el gateway y en Jugadores, `TRUST_PROXY=loopback, uniquelocal` |
 | 2026-12-07 (P1) | Cada pareja añade su pieza al compose por PR: RabbitMQ (P3), SPACE (P2), Prometheus y Grafana (P4) y sus servicios | P1 deja contenedores provisionales | Lo asigna [reparto.md](../entregas/01-diseno/reparto.md) a cada pareja |
 | 2026-12-07 (P1) | Los workflows `<servicio>.yml` se ejecutan **en todos los PR y pushes** a `dev`/`main`, y `service.yml` salta lint, tests y build si no ha cambiado la carpeta del servicio (ni `.github/workflows/`) | Filtro `paths` en el `on:` | Con `paths`, un check obligatorio de un servicio que el PR no toca se queda «pendiente» para siempre y bloquea el PR. Así el check siempre informa y se puede marcar como obligatorio |
-| 2026-12-07 (P1) | El CD no se programa (`deploy.yml`): Kubero despliega con un webhook de GitHub + deploy keys, y las variables de entorno de cada microservicio se configuran en Kubero | CD desde GitHub Actions | Kubero despliega al recibir el push sin mirar GitHub Actions; la protección de ramas con checks obligatorios garantiza que solo llegue a `main` código en verde |
+| 2026-12-07 (P1) | ~~El CD no se programa (`deploy.yml`): Kubero despliega con un webhook de GitHub + deploy keys~~ (sustituida el 2026-12-16). Las variables de entorno de cada microservicio se configuran en Kubero | CD desde GitHub Actions | Kubero despliega al recibir el push sin mirar GitHub Actions; la protección de ramas con checks obligatorios garantiza que solo llegue a `main` código en verde |
+| 2026-12-16 (P1) | **CD con [`deploy.yml`](../../.github/workflows/deploy.yml)**: se quita el webhook de GitHub y, cuando la CI de **todas** las piezas está en verde para un push a `dev` (fase `stage`) o `main` (fase `production`), el workflow envía a Kubero el mismo aviso de push, firmado con `KUBERO_WEBHOOK_SECRET`. Kubero sigue construyendo desde el Dockerfile con la deploy key | Subir imágenes a GHCR y desplegar la etiqueta por la API (el repo es privado y Kubero no admite credenciales para descargarlas) · llamar a la API de Kubero con un token (caduca a las 10 h) o con usuario y contraseña | Antes Kubero desplegaba en cada push aunque los tests fallaran. El aviso reconstruye **todas** las apps de la rama, así que se espera a la CI de todas. En GitHub solo se guarda el secreto del webhook, sin usuarios de Kubero |
 | 2026-12-07 (P1) | **Todos los Dockerfile se construyen con la raíz del repo como contexto**: rutas `COPY <carpeta del servicio>/…`, un único `.dockerignore` en la raíz, y compose y CI con `context` en la raíz y `dockerfile` apuntando al del servicio | Dos Dockerfile por servicio (uno para Kubero y otro para compose) | Kubero usa la raíz como contexto. Con `build.context` + `build.dockerfile` el compose usa el mismo Dockerfile, así que basta con uno |
 | 2026-12-11 (P4) | **Monitorización** en `infra/monitoring/` con su propio compose, que el global incluye con `include:` (igual que RabbitMQ). Prometheus y Grafana con imágenes propias (configuración copiada dentro, contexto en la raíz) | Montar los ficheros con volúmenes | El mismo Dockerfile sirve en local, en la CI y en Kubero, que no monta ficheros |
 | 2026-12-11 (P4) | Prometheus recoge `/metrics` de `gateway`, `jugadores`, `clubes`, `reservas`, `partidos` y `rabbitmq` cada 15 s, con la etiqueta `service`. Grafana arranca con la fuente de datos `Prometheus` y carga los paneles de `infra/monitoring/grafana/dashboards/` | Que cada pareja configure su scraping | Nadie tiene que tocar la configuración: basta con exponer `/metrics` y estar en el compose con su nombre |
@@ -92,7 +93,28 @@ jobs:
 
 Requisitos del servicio: `package-lock.json`, los scripts `lint` y `test` y su `Dockerfile` en la carpeta del servicio con rutas desde la raíz (sección anterior): la CI ejecuta `docker build -f <carpeta>/Dockerfile .` desde la raíz.
 
+Añadid también el `name` de vuestro workflow a la lista `workflows` de [deploy.yml](../../.github/workflows/deploy.yml) (por PR; `clubes` y `reservas` ya están), para que el despliegue espere a vuestra CI.
+
 **Protección de `main` y `dev`** (*Settings → Branches*): PR obligatorio, aprobación del code owner, sin push directo ni force-push y como checks obligatorios `jugadores / build`, `gateway / build`, `frontend / build` y el `<servicio> / build` de cada pareja cuando exista.
+
+## CD con Kubero
+
+[deploy.yml](../../.github/workflows/deploy.yml) se dispara cada vez que termina un workflow de CI de un push a `dev` o `main`. Si todos los workflows de ese commit han terminado en verde, avisa a Kubero con un webhook de push firmado. Kubero reconstruye y despliega todas las apps que siguen esa rama: `dev` → fase `stage`, `main` → fase `production`. Si alguno falla, no se despliega nada.
+
+**Configuración (una vez):**
+
+1. **Kubero:** un pipeline con las fases `stage` (rama `dev`) y `production` (rama `main`). Cada app conectada al repo por SSH, con estrategia Dockerfile, la ruta `services/<servicio>/Dockerfile` (o la de su pieza) y sus variables de entorno. Es lo que ya hay.
+2. **Secreto:** el valor de `KUBERO_WEBHOOK_SECRET` de la instalación de Kubero (variable de entorno del servidor de Kubero). GitHub no deja volver a leerlo desde el webhook.
+3. **GitHub → Settings → Secrets and variables → Actions**, a nivel de repositorio (es el mismo para las dos fases): el secreto `KUBERO_WEBHOOK_SECRET` y la variable `KUBERO_WEBHOOK_URL`, con la *Payload URL* del webhook actual (`https://<kubero>/api/repo/webhooks/github`).
+4. **GitHub → Settings → Webhooks:** borrar el webhook de Kubero. Si se mantiene, Kubero seguiría desplegando en cada push sin esperar a los tests. La **deploy key se mantiene**: Kubero la usa para clonar.
+5. Los entornos `stage` y `production` se crean solos en la primera ejecución. **No se les pone aprobación manual** (*Required reviewers*): el despliegue a producción tiene que ser automático para que cuente como despliegue continuo.
+
+**Avisos:**
+
+- `workflow_run` solo funciona si `deploy.yml` está en la rama por defecto (`main`). Hasta que llegue a `main`, no despliega tampoco desde `dev`.
+- Kubero responde `ok` aunque la firma no valga. Si el workflow termina en verde pero no empieza ningún build en Kubero, revisa sus logs (`invalid signature`) y que el secreto y la URL coincidan.
+- Si alguien vuelve a conectar o editar el repositorio del pipeline desde el panel de Kubero, este vuelve a crear el webhook en GitHub: hay que borrarlo otra vez.
+- Kubero construye la última versión de la rama, no un commit concreto. Si llegan dos pushes seguidos, el despliegue del primero puede construir ya el segundo, que a su vez pasará su propia CI.
 
 ## Documentación de la API (para todas las parejas)
 
