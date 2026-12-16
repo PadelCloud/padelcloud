@@ -51,6 +51,23 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  # P2. Sin puerto publicado: se llega por el gateway (y el 3001 del host es de Grafana).
+  # SPACE_URL apunta al mock de SPACE de infra/pricing (PR #125).
+  clubes:
+    build:
+      context: ..
+      dockerfile: services/clubes/Dockerfile
+    env_file: ../services/clubes/.env.example
+    environment:
+      MONGO_URL: mongodb://mongo:27017/clubes
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672
+      SPACE_URL: http://space-mock:5403
+    depends_on:
+      mongo:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+
   mongo:
     image: mongo:7
     volumes:
