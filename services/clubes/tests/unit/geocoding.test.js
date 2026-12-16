@@ -108,7 +108,7 @@ describe('caché', () => {
 
   test('una dirección encontrada caduca a los 30 días', async () => {
     const now = jest.spyOn(Date, 'now').mockReturnValue(0);
-    fetchMock.mockResolvedValue(found());
+    fetchMock.mockImplementation(async () => found()); // un Response nuevo en cada llamada: su cuerpo solo se lee una vez
 
     await geocoding.geocode(DIRECCION);
     now.mockReturnValue(30 * DAY_MS - 1);
