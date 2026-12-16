@@ -110,10 +110,16 @@ async function liberarReserva(partido, ctx) {
   }
 }
 
-/** DELETE /partidos/{id}: solo el organizador o el admin_club del club. Si Reservas falla, el partido no se borra. */
+/**
+ * DELETE /partidos/{id}: solo el organizador o el admin_club del club. Si Reservas falla, el partido no se borra.
+ * Un partido jugado no se borra: su resultado ya cuenta en el ELO y en el ranking del club.
+ */
 async function borrar(id, usuario, ctx) {
   const partido = await obtener(id);
   if (!puedeGestionar(partido, usuario)) throw prohibido('Solo el organizador o el club pueden borrar el partido');
+  if (partido.estado === 'jugado') {
+    throw new AppError(409, 'INVALID_STATE', 'Un partido jugado no se puede borrar: su resultado ya cuenta en el ranking');
+  }
   await liberarReserva(partido, ctx);
   await partido.deleteOne();
 }
