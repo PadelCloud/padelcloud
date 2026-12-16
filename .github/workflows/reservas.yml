@@ -1,0 +1,16 @@
+name: reservas
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  reservas:
+    uses: ./.github/workflows/service.yml
+    with:
+      working-directory: services/reservas
+      image: reservas
