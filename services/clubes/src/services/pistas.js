@@ -1,4 +1,5 @@
 // Pistas de un club (B4). Cada cambio se guarda y después se publica su evento pista.* (comunicacion.md §8).
+const mongoose = require('mongoose');
 const Pista = require('../models/Pista');
 const AppError = require('../errors/AppError');
 const { publish } = require('../events/publisher');
@@ -55,11 +56,13 @@ async function findInClub(club, pistaId) {
   return pista;
 }
 
+// DocumentNotFoundError: otra petición ha borrado la pista entre leerla y guardarla.
 async function save(pista) {
   try {
     return await pista.save();
   } catch (err) {
     if (err.code === DUPLICATE_KEY) throw nameTaken();
+    if (err instanceof mongoose.Error.DocumentNotFoundError) throw notFound();
     throw err;
   }
 }
