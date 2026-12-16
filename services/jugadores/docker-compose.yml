@@ -1,3 +1,6 @@
+include:
+  - ../../infra/rabbitmq/docker-compose.yml   # broker de P3 ya configurado (infra/rabbitmq/README.md)
+
 services:
   jugadores:
     build:
@@ -8,8 +11,12 @@ services:
     env_file: .env
     environment:
       MONGO_URL: mongodb://mongo:27017/jugadores
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672
     depends_on:
-      - mongo
+      mongo:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
 
   mongo:
     image: mongo:7

@@ -18,6 +18,7 @@ const trustProxy = (value) => {
 module.exports = {
   port: Number(process.env.PORT) || 3000,
   trustProxy: trustProxy(process.env.TRUST_PROXY),
+  rabbitmqUrl: process.env.RABBITMQ_URL || '',
   mongoUrl: process.env.MONGO_URL,
   jwtPrivateKey: pem(process.env.JWT_PRIVATE_KEY),
   jwtPublicKey: pem(process.env.JWT_PUBLIC_KEY),

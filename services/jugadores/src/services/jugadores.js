@@ -1,4 +1,6 @@
+const mongoose = require('mongoose');
 const Jugador = require('../models/jugador');
+const { publisher } = require('../events/publisher');
 const { hashPassword } = require('./password');
 
 const MIN_PASSWORD = 8;
@@ -15,6 +17,14 @@ const editableFor = (rol) => (Object.hasOwn(EDITABLE, rol) ? EDITABLE[rol] : EDI
 
 const DEFAULTS = pick(new Jugador().toObject(), EDITABLE.jugador);
 
+const datosEvento = ({ id, nombre, nivel, elo, ciudad }) => ({ jugadorId: id, nombre, nivel, elo, ciudad });
+
+// Solo las cuentas jugador generan eventos (los admin_club no tienen datos de juego). Sin await: no retrasa la respuesta.
+function notify(type, jugador, data = datosEvento(jugador)) {
+  if (jugador.rol === 'jugador') void publisher.publish(type, data);
+  return jugador;
+}
+
 async function setPassword(jugador, password) {
   if (typeof password !== 'string' || password.length < MIN_PASSWORD) {
     jugador.invalidate('password', `Debe tener al menos ${MIN_PASSWORD} caracteres`);
@@ -26,7 +36,7 @@ async function setPassword(jugador, password) {
 async function create(data) {
   const jugador = new Jugador(pick(data, [...editableFor(data?.rol), 'rol']));
   await setPassword(jugador, data?.password);
-  return jugador.save();
+  return notify('jugador.creado', await jugador.save());
 }
 
 async function list({ nivel, ciudad, limit, offset }) {
@@ -47,12 +57,36 @@ async function update(id, data) {
   if (!jugador) return null;
   for (const field of editableFor(jugador.rol)) jugador.set(field, data?.[field] ?? DEFAULTS[field]);
   if (data?.password !== undefined) await setPassword(jugador, data.password);
-  return jugador.save();
+  return notify('jugador.actualizado', await jugador.save());
 }
 
 async function remove(id) {
-  const { deletedCount } = await Jugador.deleteOne({ _id: id });
-  return deletedCount === 1;
+  const jugador = await Jugador.findOneAndDelete({ _id: id });
+  if (jugador) notify('jugador.eliminado', jugador, { jugadorId: jugador.id });
+  return Boolean(jugador);
 }
 
-module.exports = { create, list, findById, update, remove };
+function asignarClub({ adminId, clubId }) {
+  return Jugador.updateOne({ _id: adminId, rol: 'admin_club' }, { clubId });
+}
+
+// Solo si sigue siendo el admin de ese club: un club.eliminado atrasado no borra el club nuevo.
+function quitarClub({ adminId, clubId }) {
+  return Jugador.updateOne({ _id: adminId, rol: 'admin_club', clubId }, { clubId: null });
+}
+
+// Ignora los ELO de un evento más antiguo que el último aplicado a ese jugador.
+async function actualizarElos({ elos = [] }, occurredAt) {
+  const fecha = new Date(occurredAt);
+  const ops = elos
+    .filter(({ jugadorId, elo }) => mongoose.isValidObjectId(jugadorId) && Number.isFinite(elo))
+    .map(({ jugadorId, elo }) => ({
+      updateOne: {
+        filter: { _id: jugadorId, rol: 'jugador', $or: [{ eloActualizadoEn: null }, { eloActualizadoEn: { $lt: fecha } }] },
+        update: { $set: { elo, eloActualizadoEn: fecha } },
+      },
+    }));
+  if (ops.length) await Jugador.bulkWrite(ops);
+}
+
+module.exports = { create, list, findById, update, remove, asignarClub, quitarClub, actualizarElos };

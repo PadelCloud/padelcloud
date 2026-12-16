@@ -64,6 +64,8 @@ const jugadorSchema = new mongoose.Schema(
     passwordHash: { type: String, select: false },
     nivel: { type: Number, required: [esJugador, OBLIGATORIO], min: [1, 'Debe estar entre 1 y 7'], max: [7, 'Debe estar entre 1 y 7'] },
     elo: { type: Number, default: soloJugador(() => 1500) },
+    // occurredAt del último elo.actualizado aplicado: los eventos pueden llegar desordenados.
+    eloActualizadoEn: { type: Date, select: false },
     posicion: {
       type: String,
       enum: { values: ['drive', 'reves', 'indiferente'], message: 'Debe ser drive, reves o indiferente' },
