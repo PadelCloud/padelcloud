@@ -386,6 +386,29 @@ describe('DELETE /api/v1/clubes/{id}', () => {
 
     expectClubNotFound(res);
   });
+
+  // Con la A7, el segundo borrado publicaría otro club.eliminado y repetiría la cascada.
+  test('devuelve 404 NOT_FOUND si otra petición borra el club después de leerlo', async () => {
+    const club = await crearClub();
+    const { findById } = Club;
+    jest.spyOn(Club, 'findById').mockImplementationOnce(async (...args) => {
+      const leido = await findById.apply(Club, args);
+      await Club.deleteOne({ _id: leido._id });
+      return leido;
+    });
+
+    const res = await deleteClub(club.id);
+
+    expectClubNotFound(res);
+  });
+
+  test('con dos DELETE a la vez (doble clic) uno da 204 y el otro 404', async () => {
+    const club = await crearClub();
+
+    const results = await Promise.all([deleteClub(club.id), deleteClub(club.id)]);
+
+    expect(results.map((res) => res.status).sort()).toEqual([204, 404]);
+  });
 });
 
 describe('plan, destacado y resumen de pistas en las respuestas', () => {
