@@ -2,9 +2,9 @@ const express = require('express');
 const request = require('supertest');
 const requestId = require('../../src/middlewares/requestId');
 const { errorHandler } = require('../../src/middlewares/errors');
-const AppError = require('../../src/errors/AppError');
 const space = require('../../src/clients/space');
 const { requireFeature, requireLimit } = require('../../src/middlewares/plan');
+const { spaceDown } = require('../helpers/errors');
 
 // En los tests in-process se mockea nuestro cliente de SPACE (infra/pricing/README.md §8).
 jest.mock('../../src/clients/space');
@@ -25,7 +25,6 @@ const postPista = () => request(app).post(`/clubes/${CLUB}/pistas`).set('X-Reque
 
 beforeEach(() => jest.clearAllMocks());
 
-const spaceDown = () => new AppError(503, 'SERVICE_UNAVAILABLE', 'SPACE no responde', [{ field: 'dependency', message: 'space' }]);
 
 describe('requireFeature', () => {
   test('deja pasar si el plan del club incluye la funcionalidad', async () => {
