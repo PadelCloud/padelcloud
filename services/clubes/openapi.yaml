@@ -361,7 +361,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/ClubInput'
         - type: object
-          required: [id, geo, fotos, adminId, creadoEn, actualizadoEn]
+          required: [id, geo, fotos, adminId, plan, destacado, resumenPistas, creadoEn, actualizadoEn]
           properties:
             id: { type: string, example: 6751a0c2e4b0a1b2c3d4e5f6 }
             geo:
@@ -380,6 +380,27 @@ components:
                   id: { type: string }
                   url: { type: string, format: uri }
             adminId: { type: string, description: Id del jugador `admin_club` dueño del club, example: 6751a0c2e4b0a1b2c3d4e600 }
+            plan:
+              type: string
+              nullable: true
+              enum: [basico, pro, premium, null]
+              description: Plan del club en SPACE. `null` si SPACE no responde o el club aún no tiene contrato
+              example: pro
+            destacado:
+              type: boolean
+              description: El plan incluye `destacadoCercania` (Premium). `false` si SPACE no responde
+              example: false
+            resumenPistas:
+              type: object
+              required: [total, exteriores, precioDesde]
+              properties:
+                total: { type: integer, example: 6 }
+                exteriores: { type: integer, example: 4 }
+                precioDesde:
+                  type: number
+                  nullable: true
+                  description: Precio por hora más barato, en euros. `null` si el club no tiene pistas
+                  example: 12.00
             creadoEn: { type: string, format: date-time, example: '2026-12-16T10:12:00.000Z' }
             actualizadoEn: { type: string, format: date-time, example: '2026-12-16T10:12:00.000Z' }
 
