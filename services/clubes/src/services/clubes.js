@@ -3,10 +3,13 @@ const AppError = require('../errors/AppError');
 const geocoding = require('../clients/geocoding');
 const space = require('../clients/space');
 const pistasService = require('./pistas');
+const { publish } = require('../events/publisher');
 
 // Lo único que el admin puede fijar; el resto (adminId, geo, fotos, fechas) lo pone el servidor.
 const EDITABLE = ['nombre', 'direccion', 'horario'];
 const DUPLICATE_KEY = 11000;
+// Todo club nace en Básico (pricing.md §5); el cambio de plan va por /suscripcion.
+const PLAN_INICIAL = 'basico';
 
 const { VersionError } = require('mongoose').Error;
 
@@ -49,12 +52,35 @@ async function save(club) {
   }
 }
 
+// Si el borrado también falla, se registra y se responde con el error de SPACE, que es el que explica el fallo.
+async function discard(club, requestId) {
+  try {
+    await Club.deleteOne({ _id: club._id });
+  } catch (err) {
+    console.error(`[${requestId ?? '-'}] No se pudo borrar el club ${club.id}, que se ha quedado sin contrato: ${err.message}`);
+  }
+}
+
+// Un club no existe sin contrato: si SPACE falla, se borra el club recién guardado y sube el error.
+async function createContract(club, { requestId }) {
+  try {
+    await space.createContract(club.id, { plan: PLAN_INICIAL, nombre: club.nombre }, { requestId });
+  } catch (err) {
+    await discard(club, requestId);
+    throw err;
+  }
+}
+
+// Orden de comunicacion.md §10: geocoding → guardar → contrato en SPACE → club.creado.
 async function create(adminId, datos, options = {}) {
   if (await Club.exists({ adminId })) throw conflict();
   const club = new Club({ adminId });
   setEditable(club, datos);
   await locate(club, options);
-  return save(club);
+  await save(club);
+  await createContract(club, options);
+  await publish('club.creado', { clubId: club.id, adminId: String(club.adminId), nombre: club.nombre });
+  return club;
 }
 
 const coordinates = ({ lat, lng }) => ({ lat, lng });
@@ -72,10 +98,20 @@ async function replace(club, datos, options = {}) {
 }
 
 // Borra por id y no con club.deleteOne(), que no avisa si otra petición ya lo ha borrado: así el
-// segundo de dos DELETE a la vez da 404 (y, con la A7, no repite club.eliminado ni la cascada).
-async function remove(club) {
+// segundo de dos DELETE a la vez da 404 y no repite club.eliminado.
+async function deleteClub(club) {
   const { deletedCount } = await Club.deleteOne({ _id: club._id });
   if (deletedCount === 0) throw notFound();
+}
+
+// El club se borra el último: si falla SPACE o Mongo a mitad, el club sigue ahí y la baja se puede
+// repetir (deleteContract y deleteAllOfClub ya no repiten lo hecho). club.eliminado sale después de
+// todos los pista.eliminada (comunicacion.md §8).
+async function remove(club, options = {}) {
+  await space.deleteContract(club.id, options);
+  await pistasService.deleteAllOfClub(club);
+  await deleteClub(club);
+  await publish('club.eliminado', { clubId: club.id, adminId: String(club.adminId) });
 }
 
 // Leer un club no depende de SPACE: si falla, el club sale sin plan y sin destacar, que no regala

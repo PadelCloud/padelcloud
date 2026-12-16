@@ -531,3 +531,202 @@ describe('resumen de pistas y pistas del club al cambiar la dirección', () => {
     expect(await eventos('pista.actualizada')).toEqual([]);
   });
 });
+
+describe('alta del club: contrato en SPACE y club.creado (A7)', () => {
+  test('crea en SPACE el contrato Básico del club, con su nombre, y reenvía el X-Request-Id', async () => {
+    const res = await postClub(datosClub());
+
+    expect(res.status).toBe(201);
+    expect(space.createContract).toHaveBeenCalledTimes(1);
+    expect(space.createContract).toHaveBeenCalledWith(
+      res.body.id,
+      { plan: 'basico', nombre: 'Club Pádel Nervión' },
+      { requestId: REQUEST_ID },
+    );
+  });
+
+  test('publica club.creado con el clubId, el adminId y el nombre', async () => {
+    const res = await postClub(datosClub());
+
+    expect(await eventos('club.creado')).toEqual([{ clubId: res.body.id, adminId: ADMIN_ID, nombre: 'Club Pádel Nervión' }]);
+  });
+
+  test('si SPACE no responde, devuelve 503 SERVICE_UNAVAILABLE, no deja el club guardado ni publica club.creado', async () => {
+    space.createContract.mockRejectedValue(spaceDown());
+
+    const res = await postClub(datosClub());
+
+    expectError(res, 503, 'SERVICE_UNAVAILABLE', [{ field: 'dependency', message: 'space' }]);
+    expect(await Club.countDocuments()).toBe(0);
+    expect(await eventos('club.creado')).toEqual([]);
+  });
+
+  test('si SPACE da un error de integración, devuelve 500 y tampoco deja el club guardado', async () => {
+    space.createContract.mockRejectedValue(spaceIntegrationError());
+
+    const res = await postClub(datosClub());
+
+    expectError(res, 500, 'INTERNAL_ERROR');
+    expect(await Club.countDocuments()).toBe(0);
+    expect(await eventos('club.creado')).toEqual([]);
+  });
+
+  test('si además falla el borrado del club, responde con el error de SPACE y lo deja en el log', async () => {
+    space.createContract.mockRejectedValue(spaceDown());
+    jest.spyOn(Club, 'deleteOne').mockRejectedValueOnce(new Error('Mongo no responde'));
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    const res = await postClub(datosClub());
+
+    expectError(res, 503, 'SERVICE_UNAVAILABLE', [{ field: 'dependency', message: 'space' }]);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining(REQUEST_ID));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('Mongo no responde'));
+  });
+
+  test('después de un alta fallida por SPACE, el admin puede volver a intentarlo', async () => {
+    space.createContract.mockRejectedValueOnce(spaceDown());
+    await postClub(datosClub());
+
+    const res = await postClub(datosClub());
+
+    expect(res.status).toBe(201);
+    expect(await Club.countDocuments({ adminId: ADMIN_ID })).toBe(1);
+  });
+
+  test.each([
+    ['el cuerpo no es válido', () => postClub(datosClub({ nombre: '' }))],
+    ['el admin ya tiene un club', async () => crearClub().then(() => postClub(datosClub({ nombre: 'Segundo club' })))],
+  ])('no crea contrato ni publica club.creado si %s', async (_caso, alta) => {
+    await alta();
+
+    expect(space.createContract).not.toHaveBeenCalled();
+    expect(await eventos('club.creado')).toEqual([]);
+  });
+
+  test('sin RabbitMQ el alta responde 201 y club.creado queda pendiente en el outbox', async () => {
+    const res = await postClub(datosClub());
+
+    expect(res.status).toBe(201);
+    const pendientes = await OutboxEvent.find({ type: 'club.creado', publishedAt: null }).lean();
+    expect(pendientes.map((e) => e.data.clubId)).toEqual([res.body.id]);
+  });
+});
+
+describe('baja del club: cascada de pistas, contrato y club.eliminado (A7)', () => {
+  const tipos = async () => (await OutboxEvent.find().sort({ _id: 1 }).lean()).map((e) => e.type);
+
+  async function clubConPistas() {
+    const club = await crearClub();
+    const pistas = [
+      await crearPista(club.id, { nombre: 'Pista 1', exterior: true, precioHora: 16 }),
+      await crearPista(club.id, { nombre: 'Pista 2', exterior: false, precioHora: 12 }),
+    ];
+    return { club, pistas };
+  }
+
+  test('borra las pistas del club y publica un pista.eliminada por cada una, sin tocar las de otros clubes', async () => {
+    const { club, pistas } = await clubConPistas();
+    const otro = await crearClub({ adminId: OTRO_ADMIN_ID });
+    await crearPista(otro.id, { nombre: 'Ajena', exterior: true, precioHora: 10 });
+
+    const res = await deleteClub(club.id);
+
+    expect(res.status).toBe(204);
+    expect(await Pista.countDocuments({ clubId: club.id })).toBe(0);
+    expect(await Pista.countDocuments({ clubId: otro.id })).toBe(1);
+    expect(await eventos('pista.eliminada')).toEqual(pistas.map((p) => ({ pistaId: p.id, clubId: club.id })));
+  });
+
+  test('publica club.eliminado con el clubId y el adminId después de todos los pista.eliminada', async () => {
+    const { club } = await clubConPistas();
+
+    await deleteClub(club.id);
+
+    expect(await tipos()).toEqual(['pista.eliminada', 'pista.eliminada', 'club.eliminado']);
+    expect(await eventos('club.eliminado')).toEqual([{ clubId: club.id, adminId: ADMIN_ID }]);
+  });
+
+  test('elimina el contrato del club en SPACE y reenvía el X-Request-Id', async () => {
+    const club = await crearClub();
+
+    await deleteClub(club.id);
+
+    expect(space.deleteContract).toHaveBeenCalledTimes(1);
+    expect(space.deleteContract).toHaveBeenCalledWith(club.id, { requestId: REQUEST_ID });
+  });
+
+  test.each([
+    ['no responde', spaceDown, 503, 'SERVICE_UNAVAILABLE'],
+    ['da un error de integración', spaceIntegrationError, 500, 'INTERNAL_ERROR'],
+  ])('si SPACE %s al eliminar el contrato, no borra nada ni publica eventos', async (_caso, error, status, code) => {
+    space.deleteContract.mockRejectedValue(error());
+    const { club } = await clubConPistas();
+
+    const res = await deleteClub(club.id);
+
+    expectError(res, status, code);
+    expect(await Club.exists({ _id: club.id })).toBeTruthy();
+    expect(await Pista.countDocuments({ clubId: club.id })).toBe(2);
+    expect(await tipos()).toEqual([]);
+  });
+
+  test('si SPACE falla, la baja se puede repetir y termina bien', async () => {
+    space.deleteContract.mockRejectedValueOnce(spaceDown());
+    const { club } = await clubConPistas();
+    await deleteClub(club.id);
+
+    const res = await deleteClub(club.id);
+
+    expect(res.status).toBe(204);
+    expect(await tipos()).toEqual(['pista.eliminada', 'pista.eliminada', 'club.eliminado']);
+  });
+
+  test('si Mongo falla al borrar el club después de borrar las pistas, la baja se puede repetir y termina bien', async () => {
+    const { club } = await clubConPistas();
+    jest.spyOn(Club, 'deleteOne').mockRejectedValueOnce(new Error('Mongo no responde'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    expectError(await deleteClub(club.id), 500, 'INTERNAL_ERROR');
+
+    const res = await deleteClub(club.id);
+
+    expect(res.status).toBe(204);
+    expect(await Club.exists({ _id: club.id })).toBeFalsy();
+    expect(await tipos()).toEqual(['pista.eliminada', 'pista.eliminada', 'club.eliminado']);
+  });
+
+  test('con dos DELETE a la vez, publica un solo club.eliminado y un solo pista.eliminada por pista', async () => {
+    const { club, pistas } = await clubConPistas();
+
+    await Promise.all([deleteClub(club.id), deleteClub(club.id)]);
+
+    expect(await eventos('club.eliminado')).toHaveLength(1);
+    expect((await eventos('pista.eliminada')).map((e) => e.pistaId).sort()).toEqual(pistas.map((p) => p.id).sort());
+  });
+
+  test('si otra petición borra el club después de leerlo, responde 404 y no publica club.eliminado', async () => {
+    const club = await crearClub();
+    const { findById } = Club;
+    jest.spyOn(Club, 'findById').mockImplementationOnce(async (...args) => {
+      const leido = await findById.apply(Club, args);
+      await Club.deleteOne({ _id: leido._id });
+      return leido;
+    });
+
+    const res = await deleteClub(club.id);
+
+    expectClubNotFound(res);
+    expect(await eventos('club.eliminado')).toEqual([]);
+  });
+
+  test.each([
+    ['sin token', (club) => deleteClub(club.id, null)],
+    ['si el club es de otro admin', (club) => deleteClub(club.id, tokenAdmin({ sub: OTRO_ADMIN_ID }))],
+  ])('no elimina el contrato ni publica nada %s', async (_caso, borrar) => {
+    const { club } = await clubConPistas();
+
+    await borrar(club);
+
+    expect(space.deleteContract).not.toHaveBeenCalled();
+    expect(await tipos()).toEqual([]);
+  });
+});
