@@ -1,6 +1,15 @@
 const { randomUUID } = require('node:crypto');
+const client = require('prom-client');
 const config = require('../config');
+const { register } = require('../middlewares/metrics');
 const broker = require('./broker');
+
+const publicados = new client.Counter({
+  name: 'eventos_publicados_total',
+  help: 'Eventos publicados en RabbitMQ por tipo y resultado (publicado, fallido)',
+  labelNames: ['type', 'resultado'],
+  registers: [register],
+});
 
 const ATTEMPTS = 3;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -30,10 +39,12 @@ function createPublisher({ enabled, getChannel = broker.getPublishChannel, retry
     for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
       try {
         await publishOnce(getChannel(), event);
+        publicados.inc({ type, resultado: 'publicado' });
         return true;
       } catch (err) {
         if (attempt === ATTEMPTS) {
           console.error(`[eventos] no se pudo publicar ${type} (${event.id}):`, err.message);
+          publicados.inc({ type, resultado: 'fallido' });
           return false;
         }
         await sleep(retryDelayMs * attempt);

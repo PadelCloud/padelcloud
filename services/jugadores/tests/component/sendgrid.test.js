@@ -1,4 +1,5 @@
-const { createSendgridClient, EmailError } = require('../../src/clients/sendgrid');
+const { createSendgridClient, EmailError, sendgrid } = require('../../src/clients/sendgrid');
+const { metricValue } = require('../helpers/metrics');
 
 const URL = 'https://sendgrid.test/v3/mail/send';
 const EMAIL = { to: 'ana@example.com', subject: 'Asunto', text: 'Texto', html: '<p>Texto</p>' };
@@ -99,6 +100,29 @@ describe('cliente de SendGrid', () => {
 
     await expect(sg.send(EMAIL)).rejects.toThrow('Cupo diario de emails agotado');
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  test('cuenta los emails por resultado en /metrics', async () => {
+    const before = {
+      enviado: await metricValue('emails_total', { resultado: 'enviado' }),
+      cupo: await metricValue('emails_total', { resultado: 'cupo_agotado' }),
+      error: await metricValue('emails_total', { resultado: 'error' }),
+    };
+    const sg = client(respond(202), { dailyLimit: 1 });
+    await sg.send(EMAIL);
+    await expect(sg.send(EMAIL)).rejects.toThrow('Cupo diario');
+    await expect(client(respond(400)).send(EMAIL)).rejects.toThrow();
+
+    expect(await metricValue('emails_total', { resultado: 'enviado' })).toBe(before.enviado + 1);
+    expect(await metricValue('emails_total', { resultado: 'cupo_agotado' })).toBe(before.cupo + 1);
+    expect(await metricValue('emails_total', { resultado: 'error' })).toBe(before.error + 1);
+  });
+
+  test('expone el estado del circuito de SendGrid', async () => {
+    expect(await metricValue('sendgrid_circuito_estado')).toBe(0);
+    sendgrid.breaker.open();
+    expect(await metricValue('sendgrid_circuito_estado')).toBe(2);
+    sendgrid.breaker.close();
   });
 
   test('si la cola está llena rechaza los emails que sobran', async () => {
