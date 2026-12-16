@@ -1,11 +1,72 @@
 const mongoose = require('mongoose');
 
-// Lo mínimo para comprobar quién es el dueño (A2). El resto de campos llega con A4.
+const { ObjectId } = mongoose.Schema.Types;
+const REQUIRED = [true, 'Es obligatorio'];
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DIAS_SEMANA = [1, 7]; // 1 = lunes … 7 = domingo
+
+// Sin conversión de tipos: un número donde va un texto es un error, no "123".
+const text = (options) => ({ type: String, cast: false, trim: true, ...options });
+const hora = (extra = []) => text({ required: REQUIRED, validate: [{ validator: (v) => HORA.test(v), message: 'Debe tener el formato HH:MM' }, ...extra] });
+
+const isDiaSemana = (d) => Number.isInteger(d) && d >= DIAS_SEMANA[0] && d <= DIAS_SEMANA[1];
+const diasValidator = [
+  { validator: (dias) => dias.length > 0, message: 'Indica al menos un día' },
+  { validator: (dias) => dias.every(isDiaSemana), message: 'Los días van de 1 (lunes) a 7 (domingo)' },
+  { validator: (dias) => new Set(dias).size === dias.length, message: 'Hay días repetidos' },
+];
+
+// `this` es la franja: las horas HH:MM se comparan bien como texto.
+function cierraDespues(cierre) {
+  return !HORA.test(this.apertura) || cierre > this.apertura;
+}
+
+const franjaSchema = new mongoose.Schema(
+  {
+    dias: { type: [{ type: Number, cast: false }], validate: diasValidator },
+    apertura: hora(),
+    cierre: hora([{ validator: cierraDespues, message: 'Debe ser posterior a la apertura' }]),
+  },
+  { _id: false },
+);
+
+const geoSchema = new mongoose.Schema(
+  {
+    lat: { type: Number, required: REQUIRED, min: -90, max: 90 },
+    lng: { type: Number, required: REQUIRED, min: -180, max: 180 },
+  },
+  { _id: false },
+);
+
+// Las fotos las gestiona B8 (S3): aquí solo se guardan y se devuelven.
+const fotoSchema = new mongoose.Schema({ url: { type: String, required: REQUIRED } });
+
+// Recurso tal cual sale por la API (comunicacion.md §3): el id como `id`, sin `_id` ni `__v`.
+function toApi(_doc, { _id, __v, ...rest }) {
+  return { id: String(_id), ...rest };
+}
+
+fotoSchema.set('toJSON', { transform: toApi });
+
 const clubSchema = new mongoose.Schema(
   {
-    adminId: { type: mongoose.Schema.Types.ObjectId, required: [true, 'Es obligatorio'] },
+    nombre: text({ required: REQUIRED, minlength: [3, 'Debe tener al menos 3 caracteres'], maxlength: [100, 'Máximo 100 caracteres'] }),
+    direccion: text({ required: REQUIRED, minlength: [5, 'Debe tener al menos 5 caracteres'], maxlength: [200, 'Máximo 200 caracteres'] }),
+    geo: { type: geoSchema, required: REQUIRED },
+    horario: {
+      type: [franjaSchema],
+      required: REQUIRED,
+      validate: { validator: (franjas) => franjas.length > 0, message: 'Indica al menos una franja' },
+    },
+    fotos: { type: [fotoSchema], default: [] },
+    // Un club por admin (409 CONFLICT): el índice único lo garantiza aunque lleguen dos altas a la vez.
+    adminId: { type: ObjectId, required: REQUIRED, unique: true },
   },
-  { collection: 'clubes' },
+  {
+    collection: 'clubes',
+    timestamps: { createdAt: 'creadoEn', updatedAt: 'actualizadoEn' },
+    toJSON: { transform: toApi },
+  },
 );
 
 module.exports = mongoose.model('Club', clubSchema);
