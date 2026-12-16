@@ -85,6 +85,7 @@ Errores de Reservas al unirse: 403 si la reserva no está abierta · 409 `INVALI
 **Otros casos:**
 - Si llega `reserva.cancelada` de un partido ya `cancelado`, se ignora: no pasa a `aplazado`.
 - `DELETE /partidos/{id}` **borra** el partido (no es cancelar). Solo el organizador o el admin del club; el resto → 403. **La reserva no se borra**, porque es del organizador: con su JWT, Partidos la **cierra** (`PUT` con `abierta: false`) y quita a cada jugador que se unió (`DELETE /reservas/{id}/jugadores/{jugadorId}`, 404 cuenta como hecho). Después borra el partido.
+  - **Un partido `jugado` no se borra** → 409 `INVALID_STATE`, sin llamar a Reservas: su resultado ya cuenta en el ELO y en el ranking del club, y los eventos ya se han publicado. Uno `cancelado` sí se puede borrar.
   - Si el `PUT` da 409 `INVALID_STATE` (la reserva está cancelada o ya ha empezado), no hay nada que cerrar y se borra el partido.
   - Si Reservas falla → 503 y el partido **no** se borra.
   - `DELETE /reservas/{id}` solo se usa en la compensación de la saga de torneos, con las reservas que ha creado la propia saga.
@@ -107,7 +108,7 @@ Qué se ha implementado al final (endpoints, modelos, eventos, características 
 - [`src/controllers/partidos.js`](../../services/partidos/src/controllers/partidos.js) (solo HTTP: 201 + `Location`, `X-Total-Count`, 204) y [`src/controllers/paginacion.js`](../../services/partidos/src/controllers/paginacion.js) (`?limit=` 1–100, 20 por defecto; `?offset=` ≥ 0; fuera de rango → 400).
 - [`src/services/partidos.js`](../../services/partidos/src/services/partidos.js): `abrir` sigue [Abrir un partido](#abrir-un-partido) (la entrada se valida con las reglas del modelo **antes** de llamar a Reservas); `borrar`, lo descrito en [Otros casos](#estados-de-un-partido), y si la reserva ya no existe (404) también se borra el partido. El listado va del más nuevo al más antiguo.
 - La comprobación de `matchmaking` en SPACE al abrir con `nivelObjetivo` llega en T14.
-- Tests: [`tests/component/partidos.test.js`](../../services/partidos/tests/component/partidos.test.js) (34, con Reservas mockeado).
+- Tests: [`tests/component/partidos.test.js`](../../services/partidos/tests/component/partidos.test.js) (36, con Reservas mockeado).
 
 ### Resultado y pareja ganadora
 

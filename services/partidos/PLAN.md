@@ -39,7 +39,7 @@ Leyenda de lo que cubre cada tarea:
 
 | Otros requisitos de nivel | Nivel | Estado |
 |---|---|---|
-| ≥ 30 pruebas de componente, positivas y negativas | N9 | 58/30 (34 de `/partidos`, 24 de `/health`, errores y JWT) |
+| ≥ 30 pruebas de componente, positivas y negativas | N9 | 60/30 (36 de `/partidos`, 24 de `/health`, errores y JWT) |
 | OpenAPI (Swagger) de `/partidos`, `/torneos`, `/ranking` | N7 | ☐ |
 | Análisis de la suscripción óptima de AWS Lambda | N9 | ☐ |
 
@@ -134,3 +134,4 @@ Cada uno tiene **código propio en backend, frontend y tests** para que quede ev
 | 11 dic | Modelo `Partido` (T10): `reservaId` único (un partido por reserva), `nivelObjetivo` opcional (sin nivel no hay matchmaking), `abierto` < 4 jugadores y `completo`/`jugado` = 4 (así T11 puede guardar como `completo` una reserva que ya trae 4), `resultado` en sets `{ pareja1, pareja2 }` solo si `jugado`. Las transiciones están en `partidoEstados.js` y las aplica el servicio (T12), no el modelo. Tests del traductor de errores de Mongoose pendientes de T02 y `INTERNAL_KEY` (clave compartida con Reservas para T13) obligatoria en la config. Los tests del modelo van en `tests/unit/` y no cuentan para los 30 de componente | [PR #15](https://github.com/PadelCloud/padelcloud/pull/15) |
 | 14 dic | Revisión de Jesús en el PR #15: un partido `jugado` necesita una pareja ganadora con la regla de los clubes: más sets terminados y, si empatan, quien vaya por delante en el set a medias, que solo puede ser el último (`ganadora(sets)`, reutilizable en T12) y las parejas las define el orden de `jugadores` (`[0]` y `[1]` contra `[2]` y `[3]`; T21 tiene que respetarlo) | `docs/partidos/README.md` §3 · [PR #15](https://github.com/PadelCloud/padelcloud/pull/15) |
 | 16 dic | API de partidos (T11): solo el **creador de la reserva** abre un partido (un `admin_club` → 403). Nuevo campo interno `jugadoresReserva` (los que venían en la reserva) para que el `DELETE` solo quite de la reserva a quien se unió por el partido. Si al borrar la reserva ya no existe o está cancelada/empezada, se borra el partido sin más. La comprobación de `matchmaking` en SPACE al abrir pasa a T14. `src/controllers/paginacion.js` sirve también para `/torneos` (T20) | `docs/partidos/README.md` §2 y §3 · [PR #95](https://github.com/PadelCloud/padelcloud/pull/95) |
+| 16 dic | Un partido `jugado` no se borra: `DELETE` → 409 `INVALID_STATE` sin llamar a Reservas, porque su resultado ya cuenta en el ELO y en el ranking del club. Uno `cancelado` sí | `docs/partidos/README.md` §2 · [PR #95](https://github.com/PadelCloud/padelcloud/pull/95) |
