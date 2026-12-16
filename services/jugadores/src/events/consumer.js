@@ -1,3 +1,5 @@
+const client = require('prom-client');
+const { register } = require('../middlewares/metrics');
 const ProcessedEvent = require('../models/processedEvent');
 const jugadores = require('../services/jugadores');
 const notificaciones = require('../services/notificaciones');
@@ -19,6 +21,15 @@ const HANDLERS = {
   'club.creado': (data) => jugadores.asignarClub(data),
   'club.eliminado': (data) => jugadores.quitarClub(data),
 };
+
+const consumidos = new client.Counter({
+  name: 'eventos_consumidos_total',
+  help: 'Eventos de jugadores.events por tipo y resultado (procesado, repetido, ignorado, reintento, dlq)',
+  labelNames: ['type', 'resultado'],
+  registers: [register],
+});
+// Solo los tipos conocidos como etiqueta: un type arbitrario no infla la cardinalidad.
+const count = (type, resultado) => consumidos.inc({ type: Object.hasOwn(HANDLERS, type) ? type : 'otro', resultado });
 
 async function markProcessed(event) {
   try {
@@ -54,12 +65,14 @@ function createConsumer({ retryDelayMs = 1000 } = {}) {
     const retries = Number(msg.properties.headers?.['x-retries']) || 0;
     if (retries >= MAX_RETRIES) {
       console.error(`[eventos] ${event.type} (${event.id}) a la DLQ tras ${retries} reintentos:`, err.message);
+      count(event.type, 'dlq');
       return channel.nack(msg, false, false);
     }
     await sleep(retryDelayMs * (retries + 1));
     const { contentType, messageId, headers } = msg.properties;
     channel.sendToQueue(QUEUE, msg.content, { persistent: true, contentType, messageId, headers: { ...headers, 'x-retries': retries + 1 } });
     channel.ack(msg);
+    count(event.type, 'reintento');
   }
 
   async function onMessage(channel, msg) {
@@ -67,10 +80,11 @@ function createConsumer({ retryDelayMs = 1000 } = {}) {
     const event = parse(msg);
     if (!event) {
       console.error('[eventos] mensaje mal formado, a la DLQ:', msg.properties.messageId);
+      count('otro', 'dlq');
       return channel.nack(msg, false, false);
     }
     try {
-      await processEvent(event);
+      count(event.type, await processEvent(event));
       channel.ack(msg);
     } catch (err) {
       await retryOrDeadLetter(channel, msg, event, err);
