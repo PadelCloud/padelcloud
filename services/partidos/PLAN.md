@@ -69,7 +69,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 ### Torneos + saga (Jesús)
 - [ ] **T20** Modelo `Torneo` (estados `pendiente`, `confirmado`, `rechazado`) y CRUD `/torneos` para `admin_club`. · **B**
 - [ ] **T21** `services/torneoSaga.js`: comprueba `torneos`/`torneosMes` en SPACE → reserva cada partido → si falla una, `DELETE` de las creadas (404 cuenta como compensada) → `rechazado`; si todo va bien, `confirmado` + registra consumo de `torneosMes`. · **App (deshacer transacciones) + App (límites de uso)**
-- [ ] **T22** Clientes `src/clients/reservas.js` y `ranking.js` con `opossum` + timeout; Reservas caído → 503. · **A(g)**
+- [x] **T22** Clientes `src/clients/reservas.js` y `ranking.js` con `opossum` + timeout; Reservas caído → 503. · **A(g)**
 - [ ] **T23** Tests de la saga: todo OK → `confirmado`; falla una → compensación + `rechazado`; Reservas caído → 503; límite `torneosMes` agotado → 403. + CRUD torneos. ≥ 15. · **N9 (30 tests)**
 
 ### Ranking Lambda (Juan)

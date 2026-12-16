@@ -53,3 +53,17 @@ describe('Configuración · JWT_PUBLIC_KEY', () => {
     expect(cargarConfig).toThrow('JWT_PUBLIC_KEY no es una clave pública PEM válida');
   });
 });
+
+describe('Configuración · URLs de otros servicios', () => {
+  const originales = { RESERVAS_URL: process.env.RESERVAS_URL, RANKING_URL: process.env.RANKING_URL };
+  afterEach(() => Object.assign(process.env, originales));
+
+  test('quita la barra final (la Function URL de AWS acaba en /)', () => {
+    process.env.RESERVAS_URL = 'http://reservas:3000/';
+    process.env.RANKING_URL = 'https://abc.lambda-url.eu-west-1.on.aws//';
+
+    const config = cargarConfig();
+    expect(config.reservasUrl).toBe('http://reservas:3000');
+    expect(config.ranking.url).toBe('https://abc.lambda-url.eu-west-1.on.aws');
+  });
+});
