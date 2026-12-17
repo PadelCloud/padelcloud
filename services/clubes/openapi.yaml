@@ -32,7 +32,8 @@ paths:
         `destacadoCercania` (Premium) salen **antes que todos los demás** y llevan `destacado: true`.
         Si SPACE no responde, los clubes salen con `plan: null` y `destacado: false` y se ordenan solo por distancia.
 
-        La respuesta se guarda en caché 30 s; se renueva antes si cambia un club, sus pistas o su plan.
+        La respuesta se guarda en caché 30 s (el plan de cada club, como mucho 60 s); el alta, la edición y la
+        baja de un club la renuevan al momento. Los cambios de pistas, fotos y plan pueden tardar esos 30 s.
       parameters:
         - $ref: '#/components/parameters/Cerca'
         - $ref: '#/components/parameters/Q'

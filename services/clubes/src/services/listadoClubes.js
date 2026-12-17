@@ -59,11 +59,13 @@ function nearEntry({ distanciaM, ...fields }) {
 }
 
 // $geoNear devuelve los clubes por distancia; necesita el índice 2dsphere, que Club.init() espera a que exista.
+// Los empates (clubes en el mismo sitio) van por id, para que todas las páginas usen el mismo orden.
 async function nearest(cerca, filter) {
   await Club.init();
   const near = { type: 'Point', coordinates: [cerca.lng, cerca.lat] };
   const docs = await Club.aggregate([
     { $geoNear: { near, key: 'ubicacion', distanceField: 'distanciaM', spherical: true, query: filter } },
+    { $sort: { distanciaM: 1, _id: 1 } },
   ]);
   return docs.map(nearEntry);
 }
