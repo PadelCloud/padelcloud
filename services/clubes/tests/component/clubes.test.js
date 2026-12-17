@@ -12,9 +12,9 @@ const AppError = require('../../src/errors/AppError');
 const space = require('../../src/clients/space');
 const clubesService = require('../../src/services/clubes');
 const { tokenAdmin, tokenJugador, bearer, ADMIN_ID } = require('../helpers/auth');
-const { datosClub, crearClub } = require('../helpers/clubes');
+const { datosClub, crearClub, SEVILLA } = require('../helpers/clubes');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
-const { expectError, spaceDown } = require('../helpers/errors');
+const { expectError, spaceDown, geocodingDown, direccionNoEncontrada } = require('../helpers/errors');
 
 // En los tests in-process se mockea nuestro cliente de SPACE (infra/pricing/README.md §8).
 jest.mock('../../src/clients/space');
@@ -54,7 +54,11 @@ function mockPlan(plan = 'pro', destacado = false) {
 
 beforeAll(connectDb, DB_TIMEOUT);
 afterAll(disconnectDb);
-beforeEach(() => mockPlan());
+// El cliente de geocoding llamaría a Nominatim: se simula con el centro de Sevilla (su test es tests/unit/geocoding.test.js).
+beforeEach(() => {
+  mockPlan();
+  jest.spyOn(geocoding, 'geocode').mockResolvedValue({ ...SEVILLA });
+});
 afterEach(async () => {
   jest.resetAllMocks();
   jest.restoreAllMocks();
@@ -528,6 +532,75 @@ describe('resumen de pistas y pistas del club al cambiar la dirección', () => {
     await putClub(club.id, datosClub({ nombre: 'Nombre nuevo' }));
 
     expect(geocode).not.toHaveBeenCalled();
+    expect(await eventos('pista.actualizada')).toEqual([]);
+  });
+});
+
+describe('coordenadas de la dirección con el geocoding (A5)', () => {
+  const TRIANA = { lat: 37.3829, lng: -6.0031 };
+
+  test('el alta guarda las coordenadas de la dirección y reenvía el X-Request-Id al geocoding', async () => {
+    geocoding.geocode.mockResolvedValue(TRIANA);
+
+    const res = await postClub(datosClub({ direccion: 'Calle Betis 41, Sevilla' }));
+
+    expect(res.status).toBe(201);
+    expect(res.body.geo).toEqual(TRIANA);
+    expect(geocoding.geocode).toHaveBeenCalledWith('Calle Betis 41, Sevilla', { requestId: REQUEST_ID });
+  });
+
+  test('no gasta una búsqueda de dirección si el resto del club no es válido', async () => {
+    const res = await postClub(datosClub({ nombre: 'X' }));
+
+    expectValidationError(res, 'nombre');
+    expect(geocoding.geocode).not.toHaveBeenCalled();
+  });
+
+  test('si la dirección no existe, el alta da 400 VALIDATION_ERROR en direccion y no crea nada', async () => {
+    geocoding.geocode.mockRejectedValue(direccionNoEncontrada());
+
+    const res = await postClub(datosClub({ direccion: 'Calle que no existe 999, Nada' }));
+
+    expectValidationError(res, 'direccion');
+    expect(await Club.countDocuments()).toBe(0);
+    expect(space.createContract).not.toHaveBeenCalled();
+    expect(await eventos('club.creado')).toEqual([]);
+  });
+
+  test('si el geocoding no responde, el alta da 503 con la dependencia y no crea nada', async () => {
+    geocoding.geocode.mockRejectedValue(geocodingDown());
+
+    const res = await postClub(datosClub());
+
+    expectError(res, 503, 'SERVICE_UNAVAILABLE', [{ field: 'dependency', message: 'geocoding' }]);
+    expect(await Club.countDocuments()).toBe(0);
+    expect(space.createContract).not.toHaveBeenCalled();
+  });
+
+  test('al cambiar la dirección guarda las coordenadas nuevas', async () => {
+    const club = await crearClub();
+    geocoding.geocode.mockResolvedValue(TRIANA);
+
+    const res = await putClub(club.id, datosClub({ direccion: 'Calle Betis 41, Sevilla' }));
+
+    expect(res.status).toBe(200);
+    expect(res.body.geo).toEqual(TRIANA);
+    expect(geocoding.geocode).toHaveBeenCalledWith('Calle Betis 41, Sevilla', { requestId: REQUEST_ID });
+  });
+
+  test.each([
+    ['no existe', direccionNoEncontrada, 400],
+    ['no se puede buscar porque el geocoding no responde', geocodingDown, 503],
+  ])('si la dirección nueva %s, el PUT falla y el club se queda como estaba', async (_caso, error, status) => {
+    const club = await crearClub();
+    await crearPista(club.id, { nombre: 'Pista 1', exterior: true, precioHora: 16 });
+    geocoding.geocode.mockRejectedValue(error());
+
+    const res = await putClub(club.id, datosClub({ nombre: 'Nombre nuevo', direccion: 'Calle Betis 41, Sevilla' }));
+
+    expect(res.status).toBe(status);
+    const guardado = await Club.findById(club.id).lean();
+    expect(guardado).toMatchObject({ nombre: datosClub().nombre, direccion: datosClub().direccion, geo: SEVILLA });
     expect(await eventos('pista.actualizada')).toEqual([]);
   });
 });

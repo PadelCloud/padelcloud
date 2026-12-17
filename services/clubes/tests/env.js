@@ -8,7 +8,9 @@ Object.assign(process.env, {
   JWT_PUBLIC_KEY: publicKey,
   SPACE_URL: 'http://localhost:5403',
   SPACE_API_KEY: 'space-key',
-  GOOGLE_MAPS_API_KEY: 'maps-key',
+  GEOCODING_URL: 'http://localhost:8088',
+  // Sin esperar 1 s entre búsquedas; los tests del rate limit ponen su propio intervalo.
+  GEOCODING_MIN_INTERVAL_MS: '1',
   AWS_REGION: 'eu-west-1',
   AWS_ACCESS_KEY_ID: 'aws-id',
   AWS_SECRET_ACCESS_KEY: 'aws-secret',

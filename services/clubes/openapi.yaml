@@ -29,8 +29,10 @@ paths:
         Solo `admin_club`. El club queda a nombre de quien lo da de alta (`adminId` = `sub` del token)
         y cada administrador tiene como mucho un club.
 
-        `geo` se calcula a partir de `direccion`. Los campos que calcula el servidor (`id`, `adminId`,
-        `geo`, `fotos`, `creadoEn`, `actualizadoEn`) se ignoran si vienen en el cuerpo.
+        `geo` se calcula a partir de `direccion` con Nominatim (OpenStreetMap), solo en España. Si no
+        encuentra la dirección, `400 VALIDATION_ERROR` en `direccion`; si no responde, `503` con
+        `dependency: geocoding`. En los dos casos no se guarda nada. Los campos que calcula el servidor
+        (`id`, `adminId`, `geo`, `fotos`, `creadoEn`, `actualizadoEn`) se ignoran si vienen en el cuerpo.
 
         Al guardarlo se crea su contrato en SPACE en plan Básico y se publica `club.creado`. Un club no
         existe sin contrato: si SPACE falla, no se guarda.
@@ -105,7 +107,8 @@ paths:
         editables (`nombre`, `direccion`, `horario`); si falta alguno, `400`. Los campos que calcula
         el servidor se ignoran. Si cambia `direccion`, se vuelven a calcular las coordenadas; si
         cambian, se publica un `pista.actualizada` por cada pista del club con el `geo` nuevo, para
-        que Reservas actualice su vista materializada.
+        que Reservas actualice su vista materializada. Si la dirección nueva no se encuentra (`400` en
+        `direccion`) o el geocoding no responde (`503`), el club se queda como estaba.
       requestBody:
         required: true
         content:
@@ -131,6 +134,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
     delete:
       tags: [clubes]
       operationId: borrarClub
@@ -533,7 +537,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     ServiceUnavailable:
-      description: Una dependencia (SPACE, Google Maps, S3) no responde (`SERVICE_UNAVAILABLE`)
+      description: Una dependencia (`space`, `geocoding`, S3) no responde o su circuit breaker está abierto (`SERVICE_UNAVAILABLE`)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

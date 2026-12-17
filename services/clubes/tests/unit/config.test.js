@@ -12,7 +12,8 @@ const validEnv = () => ({
   JWT_PUBLIC_KEY: ONE_LINE_KEY,
   SPACE_URL: 'http://localhost:5403/api/v1',
   SPACE_API_KEY: 'space-key',
-  GOOGLE_MAPS_API_KEY: 'maps-key',
+  GEOCODING_URL: 'https://nominatim.openstreetmap.org',
+  GEOCODING_MIN_INTERVAL_MS: '1500',
   AWS_REGION: 'eu-west-1',
   AWS_ACCESS_KEY_ID: 'aws-id',
   AWS_SECRET_ACCESS_KEY: 'aws-secret',
@@ -35,13 +36,25 @@ describe('loadConfig', () => {
       rabbitmq: { url: 'amqp://guest:guest@localhost:5672' },
       jwt: { publicKey },
       space: { url: 'http://localhost:5403/api/v1', apiKey: 'space-key' },
-      googleMaps: { apiKey: 'maps-key' },
+      geocoding: { url: 'https://nominatim.openstreetmap.org', minIntervalMs: 1500 },
       aws: { region: 'eu-west-1', accessKeyId: 'aws-id', secretAccessKey: 'aws-secret', s3Bucket: 'padelcloud-clubes' },
     });
   });
 
   test('usa el puerto 3000 si no se indica PORT', () => {
     expect(loadConfig(without('PORT')).port).toBe(3000);
+  });
+
+  test('espera 1 s entre búsquedas de direcciones si no se indica GEOCODING_MIN_INTERVAL_MS (máximo de Nominatim)', () => {
+    expect(loadConfig(without('GEOCODING_MIN_INTERVAL_MS')).geocoding.minIntervalMs).toBe(1000);
+  });
+
+  test.each(['abc', '0', '-5', '1.5'])('rechaza GEOCODING_MIN_INTERVAL_MS=%s', (interval) => {
+    expect(() => loadConfig({ ...validEnv(), GEOCODING_MIN_INTERVAL_MS: interval })).toThrow(/GEOCODING_MIN_INTERVAL_MS/);
+  });
+
+  test('exige GEOCODING_URL', () => {
+    expect(() => loadConfig(without('GEOCODING_URL'))).toThrow(/Faltan variables de entorno: GEOCODING_URL/);
   });
 
   test('nombra en un solo error todas las variables que faltan', () => {
@@ -63,6 +76,7 @@ describe('loadConfig', () => {
     ['RABBITMQ_URL', 'mongodb://localhost'],
     ['SPACE_URL', 'ftp://space'],
     ['SPACE_URL', 'no es una url'],
+    ['GEOCODING_URL', 'nominatim.openstreetmap.org'],
   ])('rechaza %s=%s por su esquema', (name, value) => {
     expect(() => loadConfig({ ...validEnv(), [name]: value })).toThrow(new RegExp(name));
   });

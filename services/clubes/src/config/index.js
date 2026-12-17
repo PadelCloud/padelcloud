@@ -5,6 +5,8 @@ const { createPublicKey } = require('node:crypto');
 
 const DEFAULT_PORT = 3000;
 const MAX_PORT = 65535;
+// La política de uso de Nominatim permite como mucho 1 petición por segundo.
+const DEFAULT_GEOCODING_INTERVAL_MS = 1000;
 
 const REQUIRED = [
   'MONGO_URL',
@@ -12,7 +14,7 @@ const REQUIRED = [
   'JWT_PUBLIC_KEY',
   'SPACE_URL',
   'SPACE_API_KEY',
-  'GOOGLE_MAPS_API_KEY',
+  'GEOCODING_URL',
   'AWS_REGION',
   'AWS_ACCESS_KEY_ID',
   'AWS_SECRET_ACCESS_KEY',
@@ -23,6 +25,7 @@ const URL_PROTOCOLS = {
   MONGO_URL: ['mongodb:', 'mongodb+srv:'],
   RABBITMQ_URL: ['amqp:', 'amqps:'],
   SPACE_URL: ['http:', 'https:'],
+  GEOCODING_URL: ['http:', 'https:'],
 };
 
 function missingVariables(env) {
@@ -57,17 +60,24 @@ function isRsaPublicKey(value) {
   }
 }
 
-function parsePort(value) {
-  if (value === undefined || value === '') return DEFAULT_PORT;
-  const port = Number(value);
-  return Number.isInteger(port) && port > 0 && port <= MAX_PORT ? port : null;
+// Entero positivo opcional: sin valor, el de por defecto; con uno que no vale, null.
+function parsePositiveInteger(value, { fallback, max = Number.MAX_SAFE_INTEGER }) {
+  if (value === undefined || value === '') return fallback;
+  const number = Number(value);
+  return Number.isInteger(number) && number > 0 && number <= max ? number : null;
 }
+
+const parsePort = (value) => parsePositiveInteger(value, { fallback: DEFAULT_PORT, max: MAX_PORT });
+const parseGeocodingInterval = (value) => parsePositiveInteger(value, { fallback: DEFAULT_GEOCODING_INTERVAL_MS });
 
 function problemsWith(env) {
   const problems = [];
   const missing = missingVariables(env);
   if (missing.length) problems.push(`Faltan variables de entorno: ${missing.join(', ')}`);
   if (parsePort(env.PORT) === null) problems.push(`PORT debe ser un entero entre 1 y ${MAX_PORT}`);
+  if (parseGeocodingInterval(env.GEOCODING_MIN_INTERVAL_MS) === null) {
+    problems.push('GEOCODING_MIN_INTERVAL_MS debe ser un número entero de milisegundos mayor que 0');
+  }
   if (env.JWT_PUBLIC_KEY && !isRsaPublicKey(env.JWT_PUBLIC_KEY)) problems.push('JWT_PUBLIC_KEY no es una clave pública RSA en PEM');
   return problems.concat(invalidUrls(env));
 }
@@ -82,7 +92,7 @@ function loadConfig(env = process.env) {
     rabbitmq: { url: env.RABBITMQ_URL },
     jwt: { publicKey: pem(env.JWT_PUBLIC_KEY) },
     space: { url: env.SPACE_URL, apiKey: env.SPACE_API_KEY },
-    googleMaps: { apiKey: env.GOOGLE_MAPS_API_KEY },
+    geocoding: { url: env.GEOCODING_URL, minIntervalMs: parseGeocodingInterval(env.GEOCODING_MIN_INTERVAL_MS) },
     aws: {
       region: env.AWS_REGION,
       accessKeyId: env.AWS_ACCESS_KEY_ID,
