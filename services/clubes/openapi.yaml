@@ -367,12 +367,17 @@ paths:
         Solo el `admin_club` dueño del club. **Reemplaza** la suscripción: los add-ons que no se envían
         quedan a 0. Premium no admite packs.
 
-        - **Subida** (la suscripción nueva cuesta lo mismo o más al mes): se aplica ya en SPACE y anula
-          la bajada pendiente que hubiera.
-        - **Bajada** (cuesta menos): no cambia nada todavía. Queda en `cambioPendiente` hasta la
-          renovación del contrato (cada mes desde el alta del club, cuando vuelven a 0 las reservas y
-          los torneos del mes), y entonces la aplica el servicio. Un `PUT` nuevo la sustituye; enviar
-          el plan actual la cancela.
+        Cada parte del cambio va por separado (pricing.md §5):
+
+        - **Lo que sube** (un plan más alto o más packs de un tipo) se aplica ya en SPACE y anula la
+          bajada pendiente que hubiera.
+        - **Lo que baja** (un plan más bajo o menos packs) no cambia nada todavía: el cambio completo
+          queda en `cambioPendiente` hasta la renovación del contrato (cada mes desde el alta del club,
+          cuando vuelven a 0 las reservas y los torneos del mes), y entonces lo aplica el servicio. Un
+          `PUT` nuevo lo sustituye; enviar la suscripción actual lo cancela.
+        - Ejemplo: de Básico con 5 packs de pistas a Pro, el club pasa a Pro ya, con los 5 packs, y los
+          pierde en la renovación. Premium no admite packs: subir a Premium los quita ya, y de Premium a
+          Pro con packs espera entero a la renovación.
         - **No se puede cambiar a un plan que el club ya supera**: si tiene más pistas o fotos de las
           que permite el plan nuevo con sus packs, `409 PLAN_DOWNGRADE_CONFLICT` hasta que borre las que sobran.
       requestBody:
@@ -389,7 +394,7 @@ paths:
                 value: { plan: basico }
       responses:
         '200':
-          description: Suscripción después del cambio; en una bajada, con `cambioPendiente`
+          description: Suscripción después del cambio; si baja algo, con `cambioPendiente`
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Suscripcion' }
@@ -680,7 +685,7 @@ components:
         cambioPendiente:
           type: object
           nullable: true
-          description: Bajada que se aplicará en la renovación del contrato; `null` si no hay ninguna
+          description: Suscripción completa que se aplicará en la renovación del contrato porque baja algo; `null` si no hay ninguna
           required: [plan, addOns, efectivoEn]
           properties:
             plan: { type: string, enum: [basico, pro, premium] }
