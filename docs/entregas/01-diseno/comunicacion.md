@@ -616,7 +616,7 @@ sequenceDiagram
 sequenceDiagram
   participant FE as Frontend
   participant CLU as Clubes
-  participant GM as Google Maps
+  participant GM as Nominatim
   participant SP as SPACE
   participant MQ as RabbitMQ
   participant JUG as Jugadores
