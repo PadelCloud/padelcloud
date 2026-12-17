@@ -130,10 +130,10 @@ describe('contratos', () => {
     expect(lastCall()).toMatchObject({ url: `${SPACE}/contracts/${CLUB}`, method: 'GET' });
   });
 
-  test('getContract sin resetTimeStamp en el contrato es un fallo de integración: 500', async () => {
+  test('getContract sin resetTimeStamp en el contrato devuelve el plan con renovacion: null', async () => {
     respond(json(200, { ...contractWith('pro'), usageLevels: {} }));
 
-    await expectAppError(space.getContract(CLUB), 500, 'INTERNAL_ERROR');
+    await expect(space.getContract(CLUB)).resolves.toEqual({ plan: 'pro', addOns: { packPistas: 0, packReservas: 0 }, renovacion: null });
   });
 
   test('createContract da de alta el contrato del club en Básico, sin add-ons', async () => {
