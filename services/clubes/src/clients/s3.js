@@ -1,0 +1,119 @@
+// Cliente de AWS S3 de Clubes (B8): fotos del club. El navegador sube el fichero con la URL prefirmada
+// que da createUploadUrl; el fichero no pasa por nuestro backend. Bucket y permisos: docs/clubes/S3.md.
+const CircuitBreaker = require('opossum');
+const { S3Client, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } = require('@aws-sdk/client-s3');
+const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
+const AppError = require('../errors/AppError');
+const { getConfig } = require('../config');
+
+// Lo justo para que el admin elija el fichero y empiece a subirlo.
+const UPLOAD_URL_TTL_S = 300;
+const TIMEOUT_MS = 3000;
+// DeleteObjects admite como mucho 1000 claves por llamada.
+const MAX_DELETE_BATCH = 1000;
+
+let client;
+
+// Se crea con la primera llamada, para que la configuración se lea en el arranque (getConfig) y no al
+// cargar el módulo. Sin checksum por defecto: el SDK firmaría el CRC32 de un cuerpo vacío y S3
+// rechazaría la subida del navegador.
+function s3() {
+  const { region, accessKeyId, secretAccessKey } = getConfig().aws;
+  client ??= new S3Client({
+    region,
+    credentials: { accessKeyId, secretAccessKey },
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    maxAttempts: 2,
+    requestHandler: { connectionTimeout: TIMEOUT_MS, requestTimeout: TIMEOUT_MS },
+  });
+  return client;
+}
+
+const bucket = () => getConfig().aws.s3Bucket;
+
+// Caído es no responder o dar un 5xx (o un 503 SlowDown). Un 4xx es un fallo nuestro (credenciales,
+// bucket mal escrito, permisos): no abre el breaker, porque reintentar no lo arregla.
+const httpStatus = (err) => err.$metadata?.httpStatusCode;
+const isDown = (err) => !httpStatus(err) || httpStatus(err) >= 500;
+
+const send = (command) => s3().send(command);
+
+// Con 5 llamadas en la ventana y la mitad fallidas, se abre 30 s: en ese tiempo no se llama a S3.
+const breaker = new CircuitBreaker(send, {
+  timeout: false, // el timeout lo pone el requestHandler del SDK
+  volumeThreshold: 5,
+  errorThresholdPercentage: 50,
+  resetTimeout: 30_000,
+  errorFilter: (err) => !isDown(err),
+});
+breaker.on('open', () => console.error('S3: circuit breaker abierto, no se llama durante 30 s'));
+breaker.on('close', () => console.info('S3: circuit breaker cerrado, vuelve a responder'));
+
+const unavailable = () =>
+  new AppError(503, 'SERVICE_UNAVAILABLE', 'El almacenamiento de fotos no responde, inténtalo más tarde', [
+    { field: 'dependency', message: 's3' },
+  ]);
+
+async function call(command, requestId) {
+  try {
+    return await breaker.fire(command);
+  } catch (err) {
+    const what = `${command.constructor.name} → ${err.name}: ${err.message}`;
+    if (isDown(err)) {
+      if (err.code !== 'EOPENBREAKER') console.error(`[${requestId ?? '-'}] S3 no disponible: ${what}`);
+      throw unavailable();
+    }
+    // Fallo de integración, no del usuario: 500 y el detalle solo en el log.
+    console.error(`[${requestId ?? '-'}] S3: ${what}`);
+    throw new AppError(500, 'INTERNAL_ERROR', 'Error interno del servidor');
+  }
+}
+
+// Dirección pública del objeto: el bucket deja leer clubes/* a cualquiera (docs/clubes/S3.md).
+function publicUrl(key) {
+  const { region } = getConfig().aws;
+  return `https://${bucket()}.s3.${region}.amazonaws.com/${key}`;
+}
+
+const clubPrefix = (clubId) => `clubes/${clubId}/`;
+
+// La firma incluye el tipo y el tamaño: S3 rechaza un PUT con otro Content-Type u otro Content-Length.
+// Firmar no llama a AWS, así que no pasa por el breaker.
+async function createUploadUrl({ key, contentType, size }) {
+  const command = new PutObjectCommand({ Bucket: bucket(), Key: key, ContentType: contentType, ContentLength: size });
+  const signableHeaders = new Set(['content-type', 'content-length']);
+  return getSignedUrl(s3(), command, { expiresIn: UPLOAD_URL_TTL_S, signableHeaders });
+}
+
+// S3 responde 204 aunque el objeto no exista (p. ej. el navegador nunca llegó a subirlo).
+async function deleteObject(key, { requestId } = {}) {
+  await call(new DeleteObjectCommand({ Bucket: bucket(), Key: key }), requestId);
+}
+
+async function listKeys(prefix, continuationToken, requestId) {
+  const command = new ListObjectsV2Command({ Bucket: bucket(), Prefix: prefix, ContinuationToken: continuationToken });
+  const page = await call(command, requestId);
+  return { keys: (page.Contents ?? []).map(({ Key }) => Key), next: page.IsTruncated ? page.NextContinuationToken : undefined };
+}
+
+async function deleteKeys(keys, requestId) {
+  const command = new DeleteObjectsCommand({ Bucket: bucket(), Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true } });
+  const { Errors = [] } = await call(command, requestId);
+  if (Errors.length) {
+    console.error(`[${requestId ?? '-'}] S3: no se pudieron borrar ${Errors.map((e) => `${e.Key} (${e.Code})`).join(', ')}`);
+    throw new AppError(500, 'INTERNAL_ERROR', 'Error interno del servidor');
+  }
+}
+
+// Baja del club (A7): todo lo que hay bajo clubes/{clubId}/, también lo que no llegó a club.fotos.
+// Se puede repetir: lo ya borrado ya no aparece en el listado.
+async function deleteAllFromClub(clubId, { requestId } = {}) {
+  let token;
+  do {
+    const { keys, next } = await listKeys(clubPrefix(clubId), token, requestId);
+    for (let i = 0; i < keys.length; i += MAX_DELETE_BATCH) await deleteKeys(keys.slice(i, i + MAX_DELETE_BATCH), requestId);
+    token = next;
+  } while (token);
+}
+
+module.exports = { createUploadUrl, deleteObject, deleteAllFromClub, publicUrl, clubPrefix, UPLOAD_URL_TTL_S };
