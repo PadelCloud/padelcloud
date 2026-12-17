@@ -27,7 +27,8 @@ function s3() {
     forcePathStyle: true,
     credentials: { accessKeyId, secretAccessKey },
     requestChecksumCalculation: 'WHEN_REQUIRED',
-    maxAttempts: 2,
+    // Sin reintentos: con uno más, un R2 lento tardaría 6 s y el gateway corta a los 3 s
+    maxAttempts: 1,
     requestHandler: { connectionTimeout: TIMEOUT_MS, requestTimeout: TIMEOUT_MS },
   });
   return client;
