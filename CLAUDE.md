@@ -28,7 +28,7 @@
 | Pareja | Microservicio | Recurso principal | Externo | Infraestructura común |
 |---|---|---|---|---|
 | P1 | **Jugadores** | `/api/v1/jugadores` + `/api/v1/auth` | SendGrid | API Gateway + CI/CD (workflows comunes, compose global y despliegue) |
-| P2 | **Clubes/Pistas** | `/api/v1/clubes` (+ pistas anidadas) | AWS S3 + Google Maps Geocoding | Plataforma de pricing: especificación en Sphere, SPACE operativo, contratos de los clubes, documentación y mock (sección 7) |
+| P2 | **Clubes/Pistas** | `/api/v1/clubes` (+ pistas anidadas) | AWS S3 + Nominatim (geocoding de OpenStreetMap) | Plataforma de pricing: especificación en Sphere, SPACE operativo, contratos de los clubes, documentación y mock (sección 7) |
 | P3 | **Reservas** | `/api/v1/reservas` | OpenWeather | Broker de mensajes (RabbitMQ) |
 | P4 | **Partidos/Torneos** + **Ranking** (serverless) | `/api/v1/partidos`, `/api/v1/torneos`, `/api/v1/ranking` | AWS Lambda | Prometheus/Grafana |
 
@@ -164,10 +164,10 @@ Clubes, ubicación, horarios, fotos y pistas. Es la fuente de datos que replica 
 **Modelos**: `Club` (`nombre`, `direccion`, `geo {lat,lng}`, `horario: Franja[]`, `fotos: url[]`, `adminId`) · `Pista` (`clubId`, `nombre`, `tipo: cristal | muro`, `exterior: Boolean`, `precioHora`).
 
 - **Publica**: `club.creado`, `club.eliminado`, `pista.creada`, `pista.actualizada`, `pista.eliminada`.
-- **Externo**: S3 (fotos con URL prefirmada) y Google Maps Geocoding (dirección → coordenadas al guardar un club).
+- **Externo**: S3 (fotos con URL prefirmada) y Nominatim, el geocoding de OpenStreetMap (dirección → coordenadas al guardar un club). Sustituye a Google Maps: no pide clave y funciona igual en local que en la nube ([decisión y ficha en docs/clubes](docs/clubes/APIS-EXTERNAS.md)).
 - **SPACE**: crea el contrato del club en SPACE al darlo de alta (plan Básico por defecto) y lo elimina al borrarlo. Aplica los límites de pistas y fotos y el destacado en `?cerca=` según el plan.
 - **Suscripción**: `/clubes/{id}/suscripcion` es el flujo con el que el club contrata o cambia de plan y add-ons (requisito "suscripción del usuario a un plan" de la aplicación básica). Solo el `admin_club` de ese club. Va con su pantalla en el panel del club.
-- **Avanzadas** (propuesta, 7): (a) rutas · (c) caché del geocoding y del listado · (d) S3 + Maps · (e) rate limit hacia Google Maps · (f) JWT + rol admin · (g) circuit breaker hacia Google Maps · (j) métricas.
+- **Avanzadas** (propuesta, 7): (a) rutas · (c) caché del geocoding y del listado · (d) S3 + Nominatim · (e) rate limit hacia Nominatim · (f) JWT + rol admin · (g) circuit breaker hacia Nominatim · (j) métricas.
 
 ### P3 · Reservas
 
