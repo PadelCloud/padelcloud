@@ -21,6 +21,37 @@ tags:
 
 paths:
   /api/v1/clubes:
+    get:
+      tags: [clubes]
+      operationId: listarClubes
+      security: []
+      summary: Busca clubes, por nombre o por cercanía
+      description: |
+        Público. Sin `cerca`, por nombre en orden numérico («Club 2» antes que «Club 10»).
+        Con `cerca`, por distancia y con `distanciaKm` en cada club; los clubes cuyo plan incluye
+        `destacadoCercania` (Premium) salen **antes que todos los demás** y llevan `destacado: true`.
+        Si SPACE no responde, los clubes salen con `plan: null` y `destacado: false` y se ordenan solo por distancia.
+
+        La respuesta se guarda en caché 30 s; se renueva antes si cambia un club, sus pistas o su plan.
+      parameters:
+        - $ref: '#/components/parameters/Cerca'
+        - $ref: '#/components/parameters/Q'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Página de clubes
+          headers:
+            X-Total-Count:
+              description: Número total de clubes que cumplen el filtro
+              schema: { type: integer, example: 14 }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Club' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '500': { $ref: '#/components/responses/InternalError' }
     post:
       tags: [clubes]
       operationId: crearClub
@@ -339,6 +370,20 @@ components:
       required: true
       description: Id de la pista
       schema: { type: string, pattern: '^[0-9a-fA-F]{24}$', example: 6751a0c2e4b0a1b2c3d4e5f7 }
+    Cerca:
+      name: cerca
+      in: query
+      description: |
+        `lat,lng` desde donde se mide la distancia (admite espacios junto a la coma). Latitud entre -90 y 90
+        y longitud entre -180 y 180; si no, `400 VALIDATION_ERROR` en `cerca`.
+      schema: { type: string, example: '37.3891,-5.9845' }
+    Q:
+      name: q
+      in: query
+      description: |
+        Texto que se busca en el nombre o la dirección, sin distinguir mayúsculas ni acentos («nervion»
+        encuentra «Nervión»). Como mucho 100 caracteres; vacío no filtra.
+      schema: { type: string, maxLength: 100, example: nervion }
     Limit:
       name: limit
       in: query
@@ -422,6 +467,10 @@ components:
                   nullable: true
                   description: Precio por hora más barato, en euros. `null` si el club no tiene pistas
                   example: 12.00
+            distanciaKm:
+              type: number
+              description: Solo en `GET /clubes?cerca=`. Distancia en km desde `cerca`, con 2 decimales
+              example: 1.16
             creadoEn: { type: string, format: date-time, example: '2026-12-16T10:12:00.000Z' }
             actualizadoEn: { type: string, format: date-time, example: '2026-12-16T10:12:00.000Z' }
 

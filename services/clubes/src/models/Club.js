@@ -45,8 +45,20 @@ const geoSchema = new mongoose.Schema(
 // Las fotos las gestiona B8 (S3): aquí solo se guardan y se devuelven.
 const fotoSchema = new mongoose.Schema({ url: { type: String, required: REQUIRED } });
 
-// Recurso tal cual sale por la API (comunicacion.md §3): el id como `id`, sin `_id` ni `__v`.
-function toApi(_doc, { _id, __v, ...rest }) {
+// Punto GeoJSON con el mismo sitio que `geo`, para el índice 2dsphere de ?cerca= (A6). Mongo pide
+// [lng, lat] y `geo` va como { lat, lng }, así que no sirve para el índice. Lo calcula el modelo.
+const ubicacionSchema = new mongoose.Schema(
+  {
+    type: { type: String, enum: ['Point'], required: true },
+    coordinates: { type: [Number], required: true },
+  },
+  { _id: false },
+);
+
+const toUbicacion = ({ lat, lng }) => ({ type: 'Point', coordinates: [lng, lat] });
+
+// Recurso tal cual sale por la API (comunicacion.md §3): el id como `id`, sin `_id`, `__v` ni `ubicacion`.
+function toApi(_doc, { _id, __v, ubicacion: _ubicacion, ...rest }) {
   return { id: String(_id), ...rest };
 }
 
@@ -65,6 +77,7 @@ const clubSchema = new mongoose.Schema(
         { validator: ifList((franjas) => franjas.every(Boolean)), message: 'Hay franjas vacías' },
       ],
     },
+    ubicacion: ubicacionSchema,
     fotos: { type: [fotoSchema], default: [] },
     // Un club por admin (409 CONFLICT): el índice único lo garantiza aunque lleguen dos altas a la vez.
     adminId: { type: ObjectId, required: REQUIRED, unique: true },
@@ -77,5 +90,19 @@ const clubSchema = new mongoose.Schema(
     toJSON: { transform: toApi },
   },
 );
+
+clubSchema.index({ ubicacion: '2dsphere' });
+
+// Antes de validar, para que se guarde siempre con el `geo` que se va a guardar.
+clubSchema.pre('validate', function syncWithGeo() {
+  if (this.geo) this.ubicacion = toUbicacion(this.geo);
+});
+
+// Clubes guardados antes de A6, sin `ubicacion`: no saldrían con ?cerca=. Se ejecuta al arrancar.
+clubSchema.statics.syncUbicacion = function syncUbicacion() {
+  return this.collection.updateMany({ ubicacion: { $exists: false }, geo: { $exists: true } }, [
+    { $set: { ubicacion: { type: 'Point', coordinates: ['$geo.lng', '$geo.lat'] } } },
+  ]);
+};
 
 module.exports = mongoose.model('Club', clubSchema);
