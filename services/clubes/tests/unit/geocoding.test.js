@@ -242,12 +242,15 @@ describe('rate limit', () => {
   // de los 3 s que espera el gateway antes de cortar la petición.
   test('con otra búsqueda en curso, descarta la nueva en el acto con 503 sin llamar a Nominatim', async () => {
     let responder;
-    fetchMock.mockImplementationOnce(() => new Promise((resolve) => { responder = resolve; }));
+    fetchMock
+      .mockImplementation(async () => found())
+      .mockImplementationOnce(() => new Promise((resolve) => { responder = resolve; }));
 
     const enCurso = geocoding.geocode(DIRECCION);
     const err = await expectAppError(geocoding.geocode('Calle Betis 41, Sevilla'), 503, 'SERVICE_UNAVAILABLE');
     expect(err.details).toEqual(GEOCODING_DOWN);
-    await new Promise(setImmediate);
+    // El rate limit lanza la búsqueda con un setTimeout: se espera a que llegue a fetch.
+    while (!responder) await new Promise((resolve) => setTimeout(resolve, 5));
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     responder(found());
