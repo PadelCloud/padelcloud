@@ -44,6 +44,16 @@ const expectAppError = async (promise, status, code) => {
   return err;
 };
 
+// Con temporizadores falsos (Bottleneck y el breaker esperan con setTimeout); vuelve a los reales aunque falle.
+async function withFakeTimers(fn) {
+  jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'] });
+  try {
+    await fn();
+  } finally {
+    jest.useRealTimers();
+  }
+}
+
 const failTimes = async (times, status = 503) => {
   for (let i = 0; i < times; i += 1) await expectAppError(geocoding.geocode(`Calle ${i}, Sevilla`), status, expect.any(String));
 };
@@ -185,14 +195,13 @@ describe('Nominatim caído', () => {
   });
 
   test('pasados 30 s, si Nominatim vuelve a responder el breaker se cierra', async () => {
-    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'] });
     // El rate limit también espera con setTimeout: hay que avanzar el reloj para que salga cada petición.
     const settle = async (promise) => {
       const result = promise.catch((err) => err);
       await jest.advanceTimersByTimeAsync(10);
       return result;
     };
-    try {
+    await withFakeTimers(async () => {
       loadClient();
       fetchMock.mockImplementation(async () => down());
       for (let i = 0; i < 5; i += 1) expect(await settle(geocoding.geocode(`Calle ${i}, Sevilla`))).toMatchObject({ status: 503 });
@@ -203,9 +212,7 @@ describe('Nominatim caído', () => {
       expect(await settle(geocoding.geocode(DIRECCION))).toEqual({ lat: 37.3866611, lng: -5.9741405 });
       expect(await settle(geocoding.geocode('Calle Betis 41, Sevilla'))).toEqual({ lat: 37.3866611, lng: -5.9741405 });
       expect(fetchMock).toHaveBeenCalledTimes(7);
-    } finally {
-      jest.useRealTimers();
-    }
+    });
   });
 
   test.each([
@@ -226,8 +233,7 @@ describe('rate limit', () => {
   // Con temporizadores falsos: medir el tiempo real fallaba a veces con relojes de poca resolución
   // (Windows avanza Date.now a saltos de ~15,6 ms y el margen era de 10 ms).
   test('la siguiente búsqueda espera a que pase el intervalo configurado desde la anterior', async () => {
-    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'] });
-    try {
+    await withFakeTimers(async () => {
       loadClient({ GEOCODING_MIN_INTERVAL_MS: '200' });
       const llamadas = [];
       fetchMock.mockImplementation(async () => {
@@ -247,9 +253,7 @@ describe('rate limit', () => {
       await segunda;
       expect(llamadas).toHaveLength(2);
       expect(llamadas[1] - llamadas[0]).toBeGreaterThanOrEqual(190);
-    } finally {
-      jest.useRealTimers();
-    }
+    });
   });
 
   // Sin cola: una búsqueda tarda como mucho el intervalo más el timeout (1 s + 1,5 s), por debajo
