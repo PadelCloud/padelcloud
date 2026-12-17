@@ -223,19 +223,33 @@ describe('Nominatim caído', () => {
 });
 
 describe('rate limit', () => {
+  // Con temporizadores falsos: medir el tiempo real fallaba a veces con relojes de poca resolución
+  // (Windows avanza Date.now a saltos de ~15,6 ms y el margen era de 10 ms).
   test('la siguiente búsqueda espera a que pase el intervalo configurado desde la anterior', async () => {
-    loadClient({ GEOCODING_MIN_INTERVAL_MS: '200' });
-    const llamadas = [];
-    fetchMock.mockImplementation(async () => {
-      llamadas.push(Date.now());
-      return found();
-    });
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'] });
+    try {
+      loadClient({ GEOCODING_MIN_INTERVAL_MS: '200' });
+      const llamadas = [];
+      fetchMock.mockImplementation(async () => {
+        llamadas.push(Date.now());
+        return found();
+      });
 
-    await geocoding.geocode(DIRECCION);
-    await geocoding.geocode('Calle Betis 41, Sevilla');
+      // Bottleneck lanza cada búsqueda con temporizadores propios: hay que avanzar el reloj para que salga.
+      const primera = geocoding.geocode(DIRECCION);
+      await jest.advanceTimersByTimeAsync(10);
+      await primera;
+      const segunda = geocoding.geocode('Calle Betis 41, Sevilla');
+      await jest.advanceTimersByTimeAsync(llamadas[0] + 190 - Date.now());
+      expect(llamadas).toHaveLength(1);
 
-    expect(llamadas).toHaveLength(2);
-    expect(llamadas[1] - llamadas[0]).toBeGreaterThanOrEqual(190);
+      await jest.advanceTimersByTimeAsync(20);
+      await segunda;
+      expect(llamadas).toHaveLength(2);
+      expect(llamadas[1] - llamadas[0]).toBeGreaterThanOrEqual(190);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   // Sin cola: una búsqueda tarda como mucho el intervalo más el timeout (1 s + 1,5 s), por debajo
