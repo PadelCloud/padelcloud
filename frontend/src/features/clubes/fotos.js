@@ -8,7 +8,8 @@ export async function subirFoto({ createFoto, upload, removeFoto }, clubId, file
   try {
     await upload(uploadUrl, file);
   } catch (err) {
-    // Si tampoco se puede borrar, el admin la ve en el panel y la puede borrar a mano
+    // Si tampoco se puede borrar, queda en el club con una url que no carga: el panel no la muestra hasta
+    // que el admin recarga, y entonces la puede borrar a mano
     await removeFoto(clubId, foto.id).catch(() => {});
     throw err;
   }
