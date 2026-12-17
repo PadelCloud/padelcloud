@@ -243,6 +243,34 @@ describe('GET /api/v1/clubes/{id}/fotos[/{fotoId}]', () => {
   });
 });
 
+describe('caché del listado de clubes (A6)', () => {
+  const fotosEnListado = async (clubId) => (await request(app).get('/api/v1/clubes')).body.find((c) => c.id === clubId).fotos;
+
+  beforeEach(() => {
+    space.getContract.mockResolvedValue({ plan: 'basico', addOns: {} });
+    space.evaluateFeature.mockResolvedValue({ allowed: false });
+  });
+
+  test('una foto nueva sale en el listado sin esperar a que caduque la caché', async () => {
+    const club = await crearClub();
+    expect(await fotosEnListado(club.id)).toEqual([]);
+
+    const foto = await createFoto(club.id);
+
+    expect(await fotosEnListado(club.id)).toEqual([expect.objectContaining({ id: foto.id })]);
+  });
+
+  test('una foto borrada desaparece del listado sin esperar a que caduque la caché', async () => {
+    const club = await crearClub();
+    const foto = await createFoto(club.id);
+    expect(await fotosEnListado(club.id)).toHaveLength(1);
+
+    await api.remove(club.id, foto.id);
+
+    expect(await fotosEnListado(club.id)).toEqual([]);
+  });
+});
+
 describe('DELETE /api/v1/clubes/{id}/fotos/{fotoId}', () => {
   test('borra el objeto de R2 y la foto del club, y responde 204', async () => {
     const club = await crearClub();

@@ -5,6 +5,7 @@ const Club = require('../models/Club');
 const AppError = require('../errors/AppError');
 const { validationError, invalidId } = require('../errors/common');
 const s3 = require('../clients/s3');
+const { invalidateClubesCache } = require('../cache/clubes');
 
 // Tipo admitido → extensión del objeto en R2.
 const EXTENSIONS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
@@ -65,6 +66,7 @@ async function create(club, { contentType, tamano, nombre }) {
   const foto = { _id, url: s3.publicUrl(key), key, nombre };
   const { matchedCount } = await Club.updateOne({ _id: club._id }, { $push: { fotos: foto } }, { runValidators: true });
   if (!matchedCount) throw clubNotFound();
+  invalidateClubesCache(); // el listado de clubes lleva sus fotos
   return { id: String(_id), url: foto.url, nombre, uploadUrl };
 }
 
@@ -76,6 +78,7 @@ async function remove(club, fotoId, { requestId } = {}) {
   const filter = { _id: club._id, 'fotos._id': foto._id };
   const { matchedCount } = await Club.updateOne(filter, { $pull: { fotos: { _id: foto._id } } });
   if (!matchedCount) throw notFound();
+  invalidateClubesCache();
 }
 
 const countOfClub = (club) => club.fotos.length;

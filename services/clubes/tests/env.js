@@ -11,7 +11,8 @@ Object.assign(process.env, {
   GEOCODING_URL: 'http://localhost:8088',
   // Sin esperar 1 s entre búsquedas; los tests del rate limit ponen su propio intervalo.
   GEOCODING_MIN_INTERVAL_MS: '1',
-  S3_ENDPOINT: 'https://cuenta.r2.cloudflarestorage.com',
+  // En local: un test que se olvide de mockear el cliente falla aquí en vez de llamar a Cloudflare.
+  S3_ENDPOINT: 'http://localhost:9000',
   S3_PUBLIC_URL: 'https://pub-fotos.r2.dev',
   S3_BUCKET: 'padelcloud-clubes',
   S3_ACCESS_KEY_ID: 's3-id',
