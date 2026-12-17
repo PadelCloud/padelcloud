@@ -8,6 +8,7 @@ const space = require('../clients/space');
 const catalog = require('../pricing/catalog');
 const { nextRenewal } = require('../pricing/renewal');
 const pistasService = require('./pistas');
+const { invalidateClubesCache } = require('../cache/clubes');
 
 // Lo que el club tiene y SPACE no cuenta, con el límite del plan que lo acota.
 const USAGE = {
@@ -51,6 +52,14 @@ async function conflictsWith(club, subscription) {
     }));
 }
 
+// Cambia el contrato en SPACE y vacía la caché del listado (A6), que guarda el plan y el destacado
+// de cada club: si no, un club que sube a Premium tardaría hasta 60 s en salir destacado en ?cerca=.
+async function updateContract(club, subscription, options = {}) {
+  const applied = await space.updateContract(club.id, subscription, options);
+  invalidateClubesCache();
+  return applied;
+}
+
 const savePending = (club, pendiente) => Club.updateOne({ _id: club._id }, { $set: { cambioPendiente: pendiente } });
 
 async function get(club, options = {}) {
@@ -69,7 +78,7 @@ function pendingEffectiveDate(current) {
 async function applyNow(club, current, immediate, options) {
   if (sameSubscription(current, immediate)) return current;
   if (club.cambioPendiente) await savePending(club, null);
-  return space.updateContract(club.id, immediate, options);
+  return updateContract(club, immediate, options);
 }
 
 // desired: { plan, addOns } ya validado (controllers/suscripcion.js). Lo que sube se aplica ya y, si
@@ -125,7 +134,7 @@ async function applyPending(club) {
   // El job carga los clubes de una vez y cada llamada a SPACE tarda hasta 3 s: un PUT del admin puede
   // haber anulado o cambiado este cambio entre medias. Se comprueba justo antes de mandarlo a SPACE.
   if (!(await stillPending(club, pendiente))) return false;
-  await space.updateContract(club.id, { plan: pendiente.plan, addOns: pendiente.addOns });
+  await updateContract(club, { plan: pendiente.plan, addOns: pendiente.addOns });
   const { modifiedCount } = await clearIfUnchanged(club, pendiente);
   if (!modifiedCount) warnCrossed(club, pendiente);
   else console.info(`[suscripcion] Aplicado el cambio del club ${club.id} a ${pendiente.plan}`);
