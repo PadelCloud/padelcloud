@@ -9,6 +9,7 @@ const space = require('../../src/clients/space');
 const Club = require('../../src/models/Club');
 const Pista = require('../../src/models/Pista');
 const suscripcionService = require('../../src/services/suscripcion');
+const pistasService = require('../../src/services/pistas');
 const cambiosPendientes = require('../../src/jobs/cambiosPendientes');
 const { tokenAdmin, tokenJugador, bearer } = require('../helpers/auth');
 const { crearClub } = require('../helpers/clubes');
@@ -119,16 +120,6 @@ describe('PUT /clubes/{id}/suscripcion · subidas (inmediatas)', () => {
     expect(space.updateContract).toHaveBeenCalledWith(club.id, { plan: 'basico', addOns: packs(1, 0) }, expect.anything());
   });
 
-  test('cambiar de plan y de packs a la vez cuenta por el precio: Pro → Básico + 3 packs de reservas (45 €) es una subida', async () => {
-    const club = await crearClub();
-    contrato('pro');
-
-    const res = await api.put(club.id, { plan: 'basico', addOns: { packReservas: 3 } });
-
-    expect(res.body).toMatchObject({ plan: 'basico', addOns: packs(0, 3), cambioPendiente: null });
-    expect(space.updateContract).toHaveBeenCalled();
-  });
-
   test('una subida anula la bajada pendiente', async () => {
     const club = await crearClub();
     contrato('pro');
@@ -147,6 +138,72 @@ describe('PUT /clubes/{id}/suscripcion · subidas (inmediatas)', () => {
     await ponerPendiente(club, { plan: 'basico', addOns: sin, efectivoEn: new Date(RENOVACION) });
 
     expectError(await api.put(club.id, { plan: 'premium' }), 503, 'SERVICE_UNAVAILABLE');
+    expect(await pendienteGuardado(club)).toBeNull();
+  });
+});
+
+describe('PUT /clubes/{id}/suscripcion · cambios mixtos (cada parte por separado)', () => {
+  // pricing.md §5: subir de plan o añadir un pack, ya; bajar de plan o quitar un pack, en la renovación.
+  // Lo que sube se aplica en SPACE y el cambio completo queda pendiente si además baja algo.
+
+  test('Básico + 5 packs de pistas → Pro: el plan sube ya y los packs se quitan en la renovación', async () => {
+    const club = await crearClub();
+    contrato('basico', packs(5, 0));
+
+    const res = await api.put(club.id, { plan: 'pro' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ clubId: club.id, plan: 'pro', addOns: packs(5, 0), cambioPendiente: { plan: 'pro', addOns: sin, efectivoEn: RENOVACION } });
+    expect(space.updateContract).toHaveBeenCalledWith(club.id, { plan: 'pro', addOns: packs(5, 0) }, { requestId: REQUEST_ID });
+    expect(await pendienteGuardado(club)).toMatchObject({ plan: 'pro', addOns: sin });
+  });
+
+  test('Pro → Básico + 3 packs de reservas: los packs se añaden ya y la bajada de plan espera', async () => {
+    const club = await crearClub();
+    contrato('pro');
+
+    const res = await api.put(club.id, { plan: 'basico', addOns: { packReservas: 3 } });
+
+    expect(res.body).toMatchObject({ plan: 'pro', addOns: packs(0, 3), cambioPendiente: { plan: 'basico', addOns: packs(0, 3) } });
+    expect(space.updateContract).toHaveBeenCalledWith(club.id, { plan: 'pro', addOns: packs(0, 3) }, expect.anything());
+  });
+
+  test('Premium → Pro + 3 packs de reservas: todo espera, porque Premium no admite packs', async () => {
+    const club = await crearClub();
+    contrato('premium');
+
+    const res = await api.put(club.id, { plan: 'pro', addOns: { packReservas: 3 } });
+
+    expect(res.body).toMatchObject({ plan: 'premium', addOns: sin, cambioPendiente: { plan: 'pro', addOns: packs(0, 3) } });
+    expect(space.updateContract).not.toHaveBeenCalled();
+  });
+
+  test('Básico con packs → Premium: se aplica todo ya y los packs desaparecen, porque Premium no los admite', async () => {
+    const club = await crearClub();
+    contrato('basico', packs(2, 1));
+
+    const res = await api.put(club.id, { plan: 'premium' });
+
+    expect(res.body).toMatchObject({ plan: 'premium', addOns: sin, cambioPendiente: null });
+    expect(space.updateContract).toHaveBeenCalledWith(club.id, { plan: 'premium', addOns: sin }, expect.anything());
+  });
+
+  test('en el mismo plan, el pack que se añade va ya y el que se quita espera', async () => {
+    const club = await crearClub();
+    contrato('pro', packs(2, 0));
+
+    const res = await api.put(club.id, { plan: 'pro', addOns: { packPistas: 0, packReservas: 1 } });
+
+    expect(res.body).toMatchObject({ plan: 'pro', addOns: packs(2, 1), cambioPendiente: { plan: 'pro', addOns: packs(0, 1) } });
+    expect(space.updateContract).toHaveBeenCalledWith(club.id, { plan: 'pro', addOns: packs(2, 1) }, expect.anything());
+  });
+
+  test('si SPACE falla al aplicar lo que sube, no queda pendiente lo que baja', async () => {
+    const club = await crearClub();
+    contrato('basico', packs(5, 0));
+    space.updateContract.mockRejectedValue(spaceDown());
+
+    expectError(await api.put(club.id, { plan: 'pro' }), 503, 'SERVICE_UNAVAILABLE');
     expect(await pendienteGuardado(club)).toBeNull();
   });
 });
@@ -207,6 +264,26 @@ describe('PUT /clubes/{id}/suscripcion · bajadas (en la renovación)', () => {
     expect(res.body).toMatchObject({ plan: 'pro', cambioPendiente: null });
     expect(space.updateContract).not.toHaveBeenCalled();
     expect(await pendienteGuardado(club)).toBeNull();
+  });
+
+  test('si el contrato no trae la fecha de renovación, una bajada da 500 y no se guarda nada', async () => {
+    const club = await crearClub();
+    contrato('pro', sin, null);
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    expectError(await api.put(club.id, { plan: 'basico' }), 500, 'INTERNAL_ERROR');
+    expect(space.updateContract).not.toHaveBeenCalled();
+    expect(await pendienteGuardado(club)).toBeNull();
+  });
+
+  test('sin fecha de renovación, una subida se aplica igual: solo la necesita lo que espera', async () => {
+    const club = await crearClub();
+    contrato('basico', sin, null);
+
+    const res = await api.put(club.id, { plan: 'pro' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ plan: 'pro', cambioPendiente: null });
   });
 
   test('409 PLAN_DOWNGRADE_CONFLICT si el club tiene más pistas de las que permite el plan nuevo', async () => {
@@ -362,7 +439,7 @@ describe('job de cambios pendientes', () => {
     expect(await pendienteGuardado(bien)).toBeNull();
   });
 
-  test('si un PUT cambia la bajada mientras se aplica, se queda la nueva', async () => {
+  test('si un PUT cambia la bajada mientras se aplica, se queda la nueva y queda en el log para revisarlo', async () => {
     const club = await crearClub();
     await ponerPendiente(club, { plan: 'basico', addOns: sin, efectivoEn: AYER });
     const nueva = { plan: 'basico', addOns: packs(2, 0), efectivoEn: MANANA };
@@ -373,6 +450,60 @@ describe('job de cambios pendientes', () => {
 
     await suscripcionService.applyDuePending();
 
+    expect(await pendienteGuardado(club)).toMatchObject({ plan: 'basico', addOns: packs(2, 0) });
+    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`club ${club.id}.*revisar`)));
+  });
+
+  test('si un PUT anula la bajada mientras se aplica, queda en el log para revisarlo', async () => {
+    const club = await crearClub();
+    await ponerPendiente(club, { plan: 'basico', addOns: sin, efectivoEn: AYER });
+    space.updateContract.mockImplementation(async (_id, sub) => {
+      await ponerPendiente(club, null);
+      return sub;
+    });
+
+    await suscripcionService.applyDuePending();
+
+    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`club ${club.id}.*revisar`)));
+  });
+
+  test('una bajada aplicada sin cruces no escribe errores en el log', async () => {
+    const club = await crearClub();
+    await ponerPendiente(club, { plan: 'basico', addOns: sin, efectivoEn: AYER });
+
+    await suscripcionService.applyDuePending();
+
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  // Un PUT del admin entre que el job carga los clubes y llama a SPACE. El job cuenta las pistas del
+  // club justo antes de aplicar el cambio: es el momento en que se cuela el PUT.
+  const duranteElJob = (cambio) =>
+    jest.spyOn(pistasService, 'countByClub').mockImplementationOnce(async () => {
+      await cambio();
+      return 0;
+    });
+  afterEach(() => pistasService.countByClub.mockRestore?.());
+
+  test('si el admin anula la bajada mientras el job la iba a aplicar, no la manda a SPACE', async () => {
+    const club = await crearClub();
+    await ponerPendiente(club, { plan: 'basico', addOns: sin, efectivoEn: AYER });
+    duranteElJob(() => ponerPendiente(club, null));
+
+    await expect(suscripcionService.applyDuePending()).resolves.toBe(0);
+
+    expect(space.updateContract).not.toHaveBeenCalled();
+  });
+
+  test('si el admin cambia la bajada por otra mientras el job la iba a aplicar, no aplica la anterior', async () => {
+    const club = await crearClub();
+    await ponerPendiente(club, { plan: 'basico', addOns: sin, efectivoEn: AYER });
+    const nueva = { plan: 'basico', addOns: packs(2, 0), efectivoEn: MANANA };
+    duranteElJob(() => ponerPendiente(club, nueva));
+
+    await expect(suscripcionService.applyDuePending()).resolves.toBe(0);
+
+    expect(space.updateContract).not.toHaveBeenCalled();
     expect(await pendienteGuardado(club)).toMatchObject({ plan: 'basico', addOns: packs(2, 0) });
   });
 

@@ -10,14 +10,17 @@ describe('catálogo del pricing', () => {
     expect(catalog.addOn('packPistas')).toEqual({ price: 9, availableFor: ['basico', 'pro'], extensions: { maxPistas: 2 }, min: 1, max: 10 });
   });
 
+  const packs = (packPistas, packReservas) => ({ packPistas, packReservas });
+
   test.each([
-    [{ plan: 'basico', addOns: sin }, 0],
-    [{ plan: 'pro', addOns: sin }, 29],
-    [{ plan: 'premium', addOns: sin }, 59],
-    [{ plan: 'pro', addOns: { packPistas: 0, packReservas: 1 } }, 44],
-    [{ plan: 'basico', addOns: { packPistas: 2, packReservas: 1 } }, 33],
-  ])('precio al mes de %o: %d €', (subscription, price) => {
-    expect(catalog.monthlyPrice(subscription)).toBe(price);
+    ['el plan más alto', { plan: 'pro', addOns: sin }, { plan: 'basico', addOns: sin }, { plan: 'pro', addOns: sin }],
+    ['de cada pack, la cantidad mayor', { plan: 'pro', addOns: packs(2, 0) }, { plan: 'pro', addOns: packs(0, 1) }, { plan: 'pro', addOns: packs(2, 1) }],
+    ['el plan de uno y los packs del otro', { plan: 'basico', addOns: packs(5, 0) }, { plan: 'pro', addOns: sin }, { plan: 'pro', addOns: packs(5, 0) }],
+    ['sin los packs que el plan no admite (Premium)', { plan: 'basico', addOns: packs(2, 1) }, { plan: 'premium', addOns: sin }, { plan: 'premium', addOns: sin }],
+    ['Premium frente a Pro con packs', { plan: 'premium', addOns: sin }, { plan: 'pro', addOns: packs(0, 3) }, { plan: 'premium', addOns: sin }],
+  ])('higherOf: %s', (_caso, a, b, expected) => {
+    expect(catalog.higherOf(a, b)).toEqual(expected);
+    expect(catalog.higherOf(b, a)).toEqual(expected);
   });
 
   test('Básico no fija límites en el plan: valen los defaultValue', () => {
