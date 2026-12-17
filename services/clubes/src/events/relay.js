@@ -1,11 +1,9 @@
 // Envía a RabbitMQ los eventos pendientes del outbox. Lo dispara cada publish() y, por si el broker
 // estaba caído, un temporizador periódico. Entrega al menos una vez: los consumidores son idempotentes.
-const mongoose = require('mongoose');
-const { Gauge } = require('prom-client');
 const broker = require('./broker');
 const OutboxEvent = require('../models/OutboxEvent');
 const { EXCHANGE } = require('./topology');
-const { register, metrics, initSeries } = require('../metrics');
+const { metrics, initSeries } = require('../metrics');
 
 const DEFAULT_INTERVAL_MS = 5000;
 const BATCH_SIZE = 100;
@@ -46,17 +44,6 @@ async function sendOne(channel, doc) {
   return true;
 }
 
-// Eventos que esperan al broker, contados cuando Prometheus lee /metrics. Sin Mongo conectado no se
-// cuentan: la consulta esperaría a que vuelva y dejaría colgada la lectura de las métricas.
-new Gauge({
-  name: 'outbox_eventos_pendientes',
-  help: 'Eventos del outbox que aún no ha aceptado RabbitMQ',
-  registers: [register],
-  async collect() {
-    if (mongoose.connection.readyState !== mongoose.ConnectionStates.connected) return;
-    this.set(await OutboxEvent.countDocuments({ publishedAt: null }));
-  },
-});
 
 // En orden de creación y parando en el primer fallo: pista.eliminada nunca sale después de club.eliminado.
 async function drain() {
@@ -68,10 +55,21 @@ async function drain() {
   }
 }
 
+// Se cuentan tras cada pasada, y no al leer /metrics, para que Prometheus no dependa de Mongo. Si no se
+// pueden contar, la métrica se queda con el último valor.
+async function countPending() {
+  try {
+    metrics.outboxPending.set(await OutboxEvent.countDocuments({ publishedAt: null }));
+  } catch (err) {
+    console.error(`[outbox] No se pudieron contar los pendientes: ${err.message}`);
+  }
+}
+
 async function run() {
   do {
     rerun = false;
     await drain().catch((err) => console.error(`[outbox] Error al enviar los pendientes: ${err.message}`));
+    await countPending();
   } while (rerun);
   inFlight = null;
 }

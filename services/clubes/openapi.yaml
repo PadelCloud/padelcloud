@@ -227,7 +227,8 @@ paths:
         Además de las métricas por defecto de Node:
 
         - `http_requests_total` y `http_request_duration_seconds` con `method`, `route` (el patrón,
-          p. ej. `/api/v1/clubes/:id`, o `unmatched`) y `status`.
+          p. ej. `/api/v1/clubes/:id`; `<base>/*` si no llega a ninguna ruta del recurso, como Swagger UI;
+          `unmatched` fuera de los recursos) y `status`.
         - `clubes_creados_total` y `clubes_eliminados_total`.
         - `dependencia_llamadas_total` (`dependencia`, `resultado`), `dependencia_duracion_segundos`
           (`dependencia`) y `circuito_estado` (`dependencia`: 0 cerrado, 1 semiabierto, 2 abierto).

@@ -32,6 +32,12 @@ const metrics = {
   ),
   cacheLookups: counter('cache_consultas_total', 'Consultas a las cachés en memoria, por acierto o fallo', ['cache', 'resultado']),
   eventsPublished: counter('eventos_publicados_total', 'Eventos enviados a RabbitMQ por tipo y resultado', ['type', 'resultado']),
+  // Lo actualiza el relay en cada pasada: leer /metrics no consulta Mongo.
+  outboxPending: new client.Gauge({
+    name: 'outbox_eventos_pendientes',
+    help: 'Eventos del outbox que aún no ha aceptado RabbitMQ (último recuento del relay)',
+    registers: [register],
+  }),
 };
 
 const breakerState = new client.Gauge({

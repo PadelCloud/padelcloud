@@ -82,8 +82,8 @@ async function create(adminId, datos, options = {}) {
   await save(club);
   await createContract(club, options);
   invalidateClubesCache();
+  metrics.clubesCreados.inc(); // antes del evento: si falla guardarlo, el club ya existe
   await publish('club.creado', { clubId: club.id, adminId: String(club.adminId), nombre: club.nombre });
-  metrics.clubesCreados.inc();
   return club;
 }
 
@@ -117,8 +117,8 @@ async function remove(club, options = {}) {
   await pistasService.deleteAllOfClub(club);
   await deleteClub(club);
   invalidateClubesCache();
-  await publish('club.eliminado', { clubId: club.id, adminId: String(club.adminId) });
   metrics.clubesEliminados.inc();
+  await publish('club.eliminado', { clubId: club.id, adminId: String(club.adminId) });
 }
 
 // Leer un club no depende de SPACE: si falla, el club sale sin plan y sin destacar, que no regala

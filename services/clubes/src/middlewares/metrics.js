@@ -1,6 +1,8 @@
 // Métricas HTTP (A8): cuenta y mide cada petición con su método, su ruta y su estado. La ruta va como
 // patrón (/api/v1/clubes/:id) y nunca con los ids de la URL: cada valor distinto de una etiqueta es
-// una serie nueva en Prometheus. Una petición que no llega a ninguna ruta cuenta como `unmatched`.
+// una serie nueva en Prometheus. Una petición que entra en un recurso pero no llega a ninguna de sus
+// rutas (o que lo sirve un middleware, como Swagger UI) cuenta como `<base>/*`; si no entra en ninguno
+// o falla antes del enrutado (un JSON mal formado), como `unmatched`.
 const { metrics } = require('../metrics');
 
 const UNMATCHED = 'unmatched';
@@ -8,8 +10,8 @@ const UNMATCHED = 'unmatched';
 // Express solo guarda el patrón de la última ruta (req.route.path) y deja en req.baseUrl la URL real
 // del router, con los ids. Por eso cada router se monta con el patrón de su base (mountedAt).
 function routeLabel(req) {
-  if (!req.route) return UNMATCHED;
   const base = req.metricsBase ?? '';
+  if (!req.route) return base ? `${base}/*` : UNMATCHED;
   return req.route.path === '/' && base ? base : base + req.route.path;
 }
 
