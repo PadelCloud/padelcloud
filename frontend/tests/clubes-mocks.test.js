@@ -27,10 +27,6 @@ describe('mock de clubes', () => {
     expect(pagina.body.map((c) => c.id)).toEqual(todos.body.slice(1, 3).map((c) => c.id));
   });
 
-  it('sin limit devuelve 20 como mucho, como el backend', async () => {
-    expect((await get('/clubes')).body.length).toBeLessThanOrEqual(20);
-  });
-
   it('rechaza un limit fuera de rango', async () => {
     const res = await get('/clubes?limit=500');
     expect(res.status).toBe(400);

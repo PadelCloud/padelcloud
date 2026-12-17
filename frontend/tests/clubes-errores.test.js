@@ -50,6 +50,11 @@ describe('sinDetallesInternos (clubes)', () => {
     expect(err.message).toBe('El servicio de búsqueda de direcciones no responde, inténtalo más tarde');
   });
 
+  it('quita también el detalle de SPACE caído', () => {
+    const err = new ApiError(503, { error: 'SERVICE_UNAVAILABLE', message: 'SPACE no responde', details: [{ field: 'dependency', message: 'space' }] });
+    expect(sinDetallesInternos(err).details).toEqual([]);
+  });
+
   it('deja tal cual los detalles de validación', () => {
     const err = validacion({ field: 'direccion', message: 'No se encuentra la dirección' });
     expect(sinDetallesInternos(err)).toBe(err);
