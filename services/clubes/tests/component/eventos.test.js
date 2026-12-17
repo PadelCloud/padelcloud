@@ -5,6 +5,7 @@ const { publish } = require('../../src/events/publisher');
 const relay = require('../../src/events/relay');
 const OutboxEvent = require('../../src/models/OutboxEvent');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
+const { metricValue } = require('../helpers/metrics');
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const SEVEN_DAYS_S = 7 * 24 * 60 * 60;
@@ -230,5 +231,34 @@ describe('relay.start y relay.stop', () => {
 describe('OutboxEvent', () => {
   test('los eventos enviados caducan a los 7 días', () => {
     expect(OutboxEvent.schema.indexes()).toContainEqual([{ publishedAt: 1 }, expect.objectContaining({ expireAfterSeconds: SEVEN_DAYS_S })]);
+  });
+});
+
+// A8: lo que pinta la fila de eventos del panel de Grafana de clubes.
+describe('métricas', () => {
+  const publicados = (type, resultado) => metricValue('eventos_publicados_total', { type, resultado });
+  const pendientes = () => metricValue('outbox_eventos_pendientes');
+
+  test('cuenta cada evento enviado y cada rechazo del broker, por tipo', async () => {
+    const antes = { ok: await publicados('pista.eliminada', 'ok'), error: await publicados('pista.eliminada', 'error') };
+    await publish('pista.eliminada', PISTA);
+    broker.getChannel.mockReturnValue(fakeChannel(failsOnce('pista.eliminada')));
+
+    await relay.flush();
+    await relay.flush();
+
+    expect(await publicados('pista.eliminada', 'error')).toBe(antes.error + 1);
+    expect(await publicados('pista.eliminada', 'ok')).toBe(antes.ok + 1);
+  });
+
+  test('outbox_eventos_pendientes cuenta los eventos que esperan al broker y baja al enviarlos', async () => {
+    await publish('pista.creada', PISTA);
+    await publish('club.eliminado', { clubId: CLUB_ID });
+    expect(await pendientes()).toBe(2);
+
+    broker.getChannel.mockReturnValue(fakeChannel());
+    await relay.flush();
+
+    expect(await pendientes()).toBe(0);
   });
 });
