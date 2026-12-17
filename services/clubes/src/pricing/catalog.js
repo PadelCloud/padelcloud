@@ -1,6 +1,6 @@
 // Planes, precios, límites y add-ons tal como están en PadelCloud.yml (Pricing2Yaml), el mismo fichero
-// que tiene cargado SPACE. La suscripción (B7) los necesita para lo que SPACE no hace: decidir si un
-// cambio es una subida o una bajada y comprobar los límites de un plan que el club aún no tiene.
+// que tiene cargado SPACE. La suscripción (B7) los necesita para lo que SPACE no hace: separar lo que
+// sube de lo que baja en un cambio y comprobar los límites de un plan que el club aún no tiene.
 // Cambiar el pricing no exige tocar este código (infra/pricing/README.md §9).
 const { readFileSync } = require('node:fs');
 const YAML = require('yaml');
@@ -60,10 +60,15 @@ const addOn = (name) => getCatalog().addOns[name];
 
 const contracted = (addOns) => Object.entries(addOns).filter(([, quantity]) => quantity > 0);
 
-// Precio al mes de una suscripción { plan, addOns: { packPistas: 1, … } }.
-function monthlyPrice({ plan, addOns }) {
-  const { plans } = getCatalog();
-  return contracted(addOns).reduce((total, [name, quantity]) => total + addOn(name).price * quantity, plans[plan].price);
+// Los planes se ordenan por precio: Básico < Pro < Premium.
+const higherPlan = (a, b) => (getCatalog().plans[b].price > getCatalog().plans[a].price ? b : a);
+
+// Lo más alto de dos suscripciones { plan, addOns: { packPistas: 1, … } }, parte a parte: el plan más
+// alto y, de cada pack, la cantidad mayor, salvo los que ese plan no admite (Premium no tiene packs).
+function higherOf(a, b) {
+  const plan = higherPlan(a.plan, b.plan);
+  const quantity = (name) => (addOn(name).availableFor.includes(plan) ? Math.max(a.addOns[name] ?? 0, b.addOns[name] ?? 0) : 0);
+  return { plan, addOns: Object.fromEntries(addOnNames().map((name) => [name, quantity(name)])) };
 }
 
 // Valor de un límite con los add-ons sumados; Infinity si es ilimitado.
@@ -73,4 +78,4 @@ function limitOf({ plan, addOns }, limit) {
   return toLimit(base) === Infinity ? Infinity : toLimit(base + extra);
 }
 
-module.exports = { getCatalog, planNames, addOnNames, addOn, monthlyPrice, limitOf };
+module.exports = { getCatalog, planNames, addOnNames, addOn, higherOf, limitOf };

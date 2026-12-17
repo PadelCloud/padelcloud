@@ -1,6 +1,7 @@
 // Suscripción del club a un plan (B7): GET/PUT /clubes/{id}/suscripcion y el job que aplica los cambios
-// pendientes. Reglas de pricing.md §5 con la fecha de la fila del 2026-12-14 de docs/clubes/README.md:
-// subir o añadir packs se aplica ya en SPACE; bajar o quitar espera a la renovación del contrato.
+// pendientes. Reglas de pricing.md §5 con la fecha de la fila del 2026-12-14 de docs/clubes/README.md,
+// parte a parte: subir de plan o añadir un pack se aplica ya en SPACE; bajar de plan o quitar un pack
+// espera a la renovación del contrato.
 const Club = require('../models/Club');
 const AppError = require('../errors/AppError');
 const space = require('../clients/space');
@@ -18,10 +19,6 @@ const USAGE = {
 const withAllAddOns = (addOns = {}) => Object.fromEntries(catalog.addOnNames().map((name) => [name, addOns[name] ?? 0]));
 
 const sameSubscription = (a, b) => a.plan === b.plan && catalog.addOnNames().every((name) => a.addOns[name] === b.addOns[name]);
-
-// Un cambio que cuesta menos al mes es una bajada, aunque cambie a la vez el plan y los packs
-// (Pro → Básico con 3 packs de reservas cuesta más: es una subida). Lo mismo que el mock del frontend.
-const isDowngrade = (current, desired) => catalog.monthlyPrice(desired) < catalog.monthlyPrice(current);
 
 function pendingOf(club) {
   const cambio = club.cambioPendiente;
@@ -60,41 +57,60 @@ async function get(club, options = {}) {
   return toView(club, await space.getContract(club.id, options), pendingOf(club));
 }
 
-// La bajada se guarda y no se manda a SPACE: un PUT nuevo la sustituye.
-async function schedule(club, current, desired) {
-  const pendiente = { ...desired, efectivoEn: nextRenewal(current.renovacion) };
-  await savePending(club, pendiente);
-  return toView(club, current, pendiente);
+// Sin la fecha de renovación del contrato no se sabe cuándo aplicar lo que baja. Es un fallo de
+// integración con SPACE: 500 con el detalle en el log, antes de tocar nada.
+function pendingEffectiveDate(current) {
+  if (!current.renovacion) throw new Error('El contrato de SPACE no trae resetTimeStamp: no se puede programar el cambio');
+  return nextRenewal(current.renovacion);
 }
 
-// Una subida, o volver al plan actual, anula la bajada pendiente. Se anula antes de llamar a SPACE:
-// si falla lo segundo, el club se queda como estaba y sin bajada, en lugar de subir y que el job
-// le aplique después una bajada que ya no quería.
-async function apply(club, current, desired, options) {
+// Un PUT nuevo anula la bajada pendiente antes de llamar a SPACE: si SPACE falla, el club se queda
+// como estaba y sin bajada, en lugar de subir y que el job le aplique después una que ya no quería.
+async function applyNow(club, current, immediate, options) {
+  if (sameSubscription(current, immediate)) return current;
   if (club.cambioPendiente) await savePending(club, null);
-  const applied = sameSubscription(current, desired) ? current : await space.updateContract(club.id, desired, options);
-  return toView(club, applied, null);
+  return space.updateContract(club.id, immediate, options);
 }
 
-// desired: { plan, addOns } ya validado (controllers/suscripcion.js).
+// desired: { plan, addOns } ya validado (controllers/suscripcion.js). Lo que sube se aplica ya y, si
+// además baja algo, el cambio completo queda pendiente: Básico con 5 packs → Pro sube el plan ahora
+// y quita los packs en la renovación. Pedir el plan actual anula la bajada pendiente.
 async function change(club, desired, options = {}) {
   const current = await space.getContract(club.id, options);
   if (!sameSubscription(current, desired)) {
     const details = await conflictsWith(club, desired);
     if (details.length) throw downgradeConflict(details);
   }
-  return isDowngrade(current, desired) ? schedule(club, current, desired) : apply(club, current, desired, options);
+  const immediate = catalog.higherOf(current, desired);
+  const pendiente = sameSubscription(immediate, desired) ? null : { ...desired, efectivoEn: pendingEffectiveDate(current) };
+  const applied = await applyNow(club, current, immediate, options);
+  if (pendiente || club.cambioPendiente) await savePending(club, pendiente);
+  return toView(club, applied, pendiente);
 }
 
 // ---------------------------------------------------------------- job
 
-// Solo se borra el cambio que se ha aplicado: si un PUT lo ha sustituido entre medias, se queda el nuevo.
-function clearIfUnchanged(club, pendiente) {
+// El club con este cambio pendiente exacto: si un PUT lo ha anulado o sustituido, ya no casa.
+function withPending(club, pendiente) {
   const filter = { _id: club._id, 'cambioPendiente.plan': pendiente.plan, 'cambioPendiente.efectivoEn': pendiente.efectivoEn };
   catalog.addOnNames().forEach((name) => {
     filter[`cambioPendiente.addOns.${name}`] = pendiente.addOns[name];
   });
-  return Club.updateOne(filter, { $set: { cambioPendiente: null } });
+  return filter;
+}
+
+const stillPending = (club, pendiente) => Club.exists(withPending(club, pendiente));
+
+// Solo se borra el cambio que se ha aplicado: si un PUT lo ha sustituido entre medias, se queda el nuevo.
+const clearIfUnchanged = (club, pendiente) => Club.updateOne(withPending(club, pendiente), { $set: { cambioPendiente: null } });
+
+// Un PUT del admin se ha cruzado con el job mientras SPACE aplicaba la bajada: SPACE tiene la bajada y
+// Mongo lo que pidió el admin. No se puede saber cuál quería al final, así que se deja para revisarlo.
+function warnCrossed(club, pendiente) {
+  console.error(
+    `[suscripcion] El club ${club.id} cambió su suscripción mientras se aplicaba la bajada a ${pendiente.plan}: ` +
+      'SPACE tiene la bajada; hay que revisar a mano el plan del club',
+  );
 }
 
 // Si el club ha superado entre medias los límites del plan nuevo, no se aplica y se vuelve a intentar
@@ -106,9 +122,13 @@ async function applyPending(club) {
     console.warn(`[suscripcion] El cambio del club ${club.id} a ${pendiente.plan} espera: ${details.map((d) => d.message).join('; ')}`);
     return false;
   }
+  // El job carga los clubes de una vez y cada llamada a SPACE tarda hasta 3 s: un PUT del admin puede
+  // haber anulado o cambiado este cambio entre medias. Se comprueba justo antes de mandarlo a SPACE.
+  if (!(await stillPending(club, pendiente))) return false;
   await space.updateContract(club.id, { plan: pendiente.plan, addOns: pendiente.addOns });
-  await clearIfUnchanged(club, pendiente);
-  console.info(`[suscripcion] Aplicado el cambio del club ${club.id} a ${pendiente.plan}`);
+  const { modifiedCount } = await clearIfUnchanged(club, pendiente);
+  if (!modifiedCount) warnCrossed(club, pendiente);
+  else console.info(`[suscripcion] Aplicado el cambio del club ${club.id} a ${pendiente.plan}`);
   return true;
 }
 
