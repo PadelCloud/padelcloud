@@ -77,6 +77,8 @@ const findClub = (id) => {
   return c;
 };
 const pistasOf = (clubId) => db.pistas.filter((p) => p.clubId === clubId);
+// Mismo orden que el backend: «Pista 2» antes que «Pista 10»
+const porNombre = (a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true });
 
 function requireOwner(user, club) {
   requireUser(user, 'admin_club');
@@ -120,12 +122,27 @@ function validate(fields) {
   if (details.length) throw new MockError(400, 'VALIDATION_ERROR', 'Revisa los datos', details);
 }
 
+// Los errores de una franja llevan su ruta, como los de Mongoose en el backend (horario.0.cierre)
 function validateClub(b) {
+  const horario = Array.isArray(b.horario) ? b.horario : [];
   validate([
-    [typeof b.nombre === 'string' && b.nombre.trim().length >= 3, 'nombre', 'El nombre debe tener al menos 3 caracteres'],
-    [typeof b.direccion === 'string' && b.direccion.trim().length >= 5, 'direccion', 'Indica la dirección completa'],
-    [Array.isArray(b.horario) && b.horario.every((f) => f.apertura < f.cierre), 'horario', 'La hora de cierre debe ser posterior a la de apertura'],
+    [typeof b.nombre === 'string' && b.nombre.trim().length >= 3, 'nombre', 'Debe tener al menos 3 caracteres'],
+    [typeof b.direccion === 'string' && b.direccion.trim().length >= 5, 'direccion', 'Debe tener al menos 5 caracteres'],
+    [horario.length > 0, 'horario', 'Indica al menos una franja'],
+    ...horario.map((f, i) => [f.apertura < f.cierre, `horario.${i}.cierre`, 'Debe ser posterior a la apertura']),
   ]);
+}
+
+/** ?limit= (20 por defecto, 1–100) y ?offset=, con el total en X-Total-Count, como el backend */
+function paginate(list, query) {
+  const read = (v, def, min, max) => (v === undefined ? def : /^\d+$/.test(v) && Number(v) >= min && Number(v) <= max ? Number(v) : null);
+  const limit = read(query.limit, 20, 1, 100);
+  const offset = read(query.offset, 0, 0, Number.MAX_SAFE_INTEGER);
+  validate([
+    [limit !== null, 'limit', 'Debe ser un entero entre 1 y 100'],
+    [offset !== null, 'offset', 'Debe ser un entero mayor o igual que 0'],
+  ]);
+  return { body: list.slice(offset, offset + limit), headers: { 'X-Total-Count': String(list.length) } };
 }
 
 function validatePista(b) {
@@ -163,9 +180,9 @@ export default [
           .map((c) => ({ ...c, distanciaKm: Math.round(km({ lat, lng }, c.geo) * 10) / 10 }))
           .sort((a, b) => b.destacado - a.destacado || a.distanciaKm - b.distanciaKm);
       } else {
-        list = list.map((c) => ({ ...c, destacado: false })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+        list = list.sort(porNombre);
       }
-      return { body: list, headers: { 'X-Total-Count': String(list.length) } };
+      return paginate(list, query);
     },
   },
   { method: 'GET', path: '/clubes/:id', handler: ({ params }) => ({ body: toClub(findClub(params.id)) }) },
@@ -203,9 +220,9 @@ export default [
   {
     method: 'GET',
     path: '/clubes/:id/pistas',
-    handler: ({ params }) => {
+    handler: ({ params, query }) => {
       findClub(params.id);
-      return { body: pistasOf(params.id) };
+      return paginate(pistasOf(params.id).sort(porNombre), query);
     },
   },
   {

@@ -6,7 +6,7 @@ import EmptyState from '../../../components/EmptyState.jsx';
 import ErrorNotice from '../../../components/ErrorNotice.jsx';
 import Skeleton from '../../../components/Skeleton.jsx';
 import useAsync from '../../../hooks/useAsync.js';
-import { clubesApi } from '../api.js';
+import { clubesApi, PAGE_SIZE } from '../api.js';
 import ClubRow from '../components/ClubRow.jsx';
 import ClubMap from '../components/ClubMap.jsx';
 
@@ -19,6 +19,28 @@ function useDebounced(value, ms = 300) {
   return v;
 }
 
+/**
+ * Páginas siguientes del listado: se añaden a las ya cargadas. Si la búsqueda cambia mientras llega una,
+ * se descarta (los datos ya no son los mismos).
+ */
+function useLoadMore({ data, setData, cerca, q }) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const loadMore = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const next = await clubesApi.list({ cerca, q, limit: PAGE_SIZE, offset: data.items.length });
+      setData((d) => (d === data ? { items: [...d.items, ...next.items], total: next.total } : d));
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+  return { loadMore, loading, error };
+}
+
 /** GET /clubes?cerca=lat,lng · con ubicación, los Premium (destacadoCercania) salen primero */
 export default function ClubesPage() {
   const [q, setQ] = useState('');
@@ -27,7 +49,8 @@ export default function ClubesPage() {
   const [locating, setLocating] = useState(false);
   const [geoError, setGeoError] = useState('');
   const [hover, setHover] = useState(null);
-  const { data, error, loading, reload } = useAsync(() => clubesApi.list({ cerca: me, q: query }), [me, query]);
+  const { data, error, loading, reload, setData } = useAsync(() => clubesApi.list({ cerca: me, q: query, limit: PAGE_SIZE }), [me, query]);
+  const more = useLoadMore({ data, setData, cerca: me, q: query });
 
   const locate = () => {
     if (!navigator.geolocation) {
@@ -93,6 +116,12 @@ export default function ClubesPage() {
             {clubs.map((c, i) => (
               <ClubRow key={c.id} club={c} index={i} active={hover === c.id} onHover={setHover} />
             ))}
+            <ErrorNotice error={more.error} />
+            {clubs.length < data.total && (
+              <Button variant="ghost" block loading={more.loading} disabled={loading} onClick={more.loadMore}>
+                Ver más clubes ({clubs.length} de {data.total})
+              </Button>
+            )}
           </div>
           <ClubMap clubs={clubs} me={me} active={hover} onHover={setHover} />
         </div>
