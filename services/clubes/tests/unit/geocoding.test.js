@@ -148,14 +148,14 @@ describe('caché', () => {
 });
 
 describe('Nominatim caído', () => {
-  test('pasados 3 s sin respuesta da 503 SERVICE_UNAVAILABLE con la dependencia', async () => {
+  test('pasado 1,5 s sin respuesta da 503 SERVICE_UNAVAILABLE con la dependencia', async () => {
     const timeoutSpy = jest.spyOn(AbortSignal, 'timeout');
     fetchMock.mockRejectedValueOnce(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
 
     const err = await expectAppError(geocoding.geocode(DIRECCION), 503, 'SERVICE_UNAVAILABLE');
     expect(err.details).toEqual(GEOCODING_DOWN);
     expect(lastCall().signal).toBeInstanceOf(AbortSignal);
-    expect(timeoutSpy).toHaveBeenCalledWith(3000);
+    expect(timeoutSpy).toHaveBeenCalledWith(1500);
   });
 
   test.each([
@@ -223,7 +223,7 @@ describe('Nominatim caído', () => {
 });
 
 describe('rate limit', () => {
-  test('deja entre dos peticiones a Nominatim el intervalo configurado', async () => {
+  test('la siguiente búsqueda espera a que pase el intervalo configurado desde la anterior', async () => {
     loadClient({ GEOCODING_MIN_INTERVAL_MS: '200' });
     const llamadas = [];
     fetchMock.mockImplementation(async () => {
@@ -231,22 +231,41 @@ describe('rate limit', () => {
       return found();
     });
 
-    await Promise.all([geocoding.geocode(DIRECCION), geocoding.geocode('Calle Betis 41, Sevilla')]);
+    await geocoding.geocode(DIRECCION);
+    await geocoding.geocode('Calle Betis 41, Sevilla');
 
     expect(llamadas).toHaveLength(2);
     expect(llamadas[1] - llamadas[0]).toBeGreaterThanOrEqual(190);
   });
 
-  test('con la cola llena descarta la petición con 503 sin llamar a Nominatim ni abrir el breaker', async () => {
-    loadClient({ GEOCODING_MIN_INTERVAL_MS: '50' });
-    fetchMock.mockImplementation(async () => found());
+  // Sin cola: una búsqueda tarda como mucho el intervalo más el timeout (1 s + 1,5 s), por debajo
+  // de los 3 s que espera el gateway antes de cortar la petición.
+  test('con otra búsqueda en curso, descarta la nueva en el acto con 503 sin llamar a Nominatim', async () => {
+    let responder;
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => { responder = resolve; }));
 
-    const results = await Promise.allSettled(Array.from({ length: 10 }, (_, i) => geocoding.geocode(`Calle ${i}, Sevilla`)));
+    const enCurso = geocoding.geocode(DIRECCION);
+    const err = await expectAppError(geocoding.geocode('Calle Betis 41, Sevilla'), 503, 'SERVICE_UNAVAILABLE');
+    expect(err.details).toEqual(GEOCODING_DOWN);
+    await new Promise(setImmediate);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    const rejected = results.filter((r) => r.status === 'rejected').map((r) => r.reason);
-    expect(rejected.length).toBeGreaterThan(0);
-    rejected.forEach((err) => expect(err).toMatchObject({ status: 503, code: 'SERVICE_UNAVAILABLE', details: GEOCODING_DOWN }));
-    expect(fetchMock).toHaveBeenCalledTimes(10 - rejected.length);
+    responder(found());
+    await expect(enCurso).resolves.toEqual({ lat: 37.3866611, lng: -5.9741405 });
     await expect(geocoding.geocode('Calle Nueva 1, Sevilla')).resolves.toBeDefined();
+  });
+
+  test('las búsquedas descartadas no cuentan como aciertos para el breaker', async () => {
+    loadClient({ GEOCODING_MIN_INTERVAL_MS: '200' }); // con un intervalo de verdad, la ráfaga no cabe
+    fetchMock.mockImplementation(async () => down());
+    // Cada ronda: ráfagas de 10 búsquedas a la vez; las que no entran se descartan. Si contaran como
+    // aciertos, los fallos nunca pasarían del 50 % y el breaker no se abriría.
+    for (let ronda = 0; ronda < 5; ronda += 1) {
+      await Promise.allSettled(Array.from({ length: 10 }, (_, i) => geocoding.geocode(`Calle ${ronda}-${i}, Sevilla`)));
+    }
+    fetchMock.mockClear();
+
+    await expectAppError(geocoding.geocode(DIRECCION), 503, 'SERVICE_UNAVAILABLE');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
