@@ -28,7 +28,7 @@ function setEditable(club, datos) {
   EDITABLE.forEach((field) => club.set(field, datos[field]));
 }
 
-// Se valida antes de geocodificar para no gastar llamadas a Google Maps con datos que no valen.
+// Se valida antes de geocodificar para no gastar búsquedas de geocoding con datos que no valen.
 async function locate(club, { requestId }) {
   await club.validate({ pathsToSkip: ['geo'] });
   club.geo = await geocoding.geocode(club.direccion, { requestId });
