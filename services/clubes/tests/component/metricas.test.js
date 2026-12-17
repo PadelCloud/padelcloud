@@ -35,6 +35,22 @@ describe('GET /metrics sin Mongo conectado', () => {
     expect(res.status).toBe(200);
     expect(res.text).toContain('outbox_eventos_pendientes');
   });
+
+  // Una serie que nace ya en 1 no cuenta en increase() de Prometheus: no tiene una muestra anterior.
+  test.each([
+    ['cache_consultas_total', { cache: 'geocoding', resultado: 'acierto' }],
+    ['cache_consultas_total', { cache: 'listado', resultado: 'fallo' }],
+    ['cache_consultas_total', { cache: 'planes', resultado: 'acierto' }],
+    ['dependencia_llamadas_total', { dependencia: 'geocoding', resultado: 'encontrada' }],
+    ['dependencia_llamadas_total', { dependencia: 'geocoding', resultado: 'descartada' }],
+    ['eventos_publicados_total', { type: 'club.creado', resultado: 'ok' }],
+    ['eventos_publicados_total', { type: 'pista.eliminada', resultado: 'error' }],
+  ])('crea a 0 desde el arranque la serie %s %o', async (name, labels) => {
+    const { text } = await request(app).get('/metrics');
+
+    const series = `${name}{${Object.entries(labels).map(([k, v]) => `${k}="${v}"`).join(',')}}`;
+    expect(text.split('\n').some((line) => line.startsWith(`${series} `))).toBe(true);
+  });
 });
 
 describe('con Mongo conectado', () => {
