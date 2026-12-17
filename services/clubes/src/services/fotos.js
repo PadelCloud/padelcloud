@@ -1,12 +1,12 @@
-// Fotos de un club en S3 (B8). El alta solo firma la URL de subida y apunta la foto en el club; el
-// navegador sube el fichero directamente a S3 con esa URL (docs/clubes/README.md, decisión del 2026-12-17).
+// Fotos de un club en Cloudflare R2 (B8). El alta solo firma la URL de subida y apunta la foto en el club; el
+// navegador sube el fichero directamente a R2 con esa URL (docs/clubes/README.md, decisión del 2026-12-17).
 const mongoose = require('mongoose');
 const Club = require('../models/Club');
 const AppError = require('../errors/AppError');
 const { validationError, invalidId } = require('../errors/common');
 const s3 = require('../clients/s3');
 
-// Tipo admitido → extensión del objeto en S3.
+// Tipo admitido → extensión del objeto en R2.
 const EXTENSIONS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_NOMBRE = 200;
@@ -68,7 +68,7 @@ async function create(club, { contentType, tamano, nombre }) {
   return { id: String(_id), url: foto.url, nombre, uploadUrl };
 }
 
-// Primero S3: si no responde, la foto sigue en el club y el DELETE se puede repetir.
+// Primero R2: si no responde, la foto sigue en el club y el DELETE se puede repetir.
 async function remove(club, fotoId, { requestId } = {}) {
   const foto = findInClub(club, fotoId);
   await s3.deleteObject(foto.key, { requestId });

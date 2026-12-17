@@ -14,10 +14,11 @@ const validEnv = () => ({
   SPACE_API_KEY: 'space-key',
   GEOCODING_URL: 'https://nominatim.openstreetmap.org',
   GEOCODING_MIN_INTERVAL_MS: '1500',
-  AWS_REGION: 'eu-west-1',
-  AWS_ACCESS_KEY_ID: 'aws-id',
-  AWS_SECRET_ACCESS_KEY: 'aws-secret',
+  S3_ENDPOINT: 'https://cuenta.r2.cloudflarestorage.com',
+  S3_PUBLIC_URL: 'https://pub-fotos.r2.dev',
   S3_BUCKET: 'padelcloud-clubes',
+  S3_ACCESS_KEY_ID: 's3-id',
+  S3_SECRET_ACCESS_KEY: 's3-secret',
 });
 
 const without = (...names) => {
@@ -37,8 +38,29 @@ describe('loadConfig', () => {
       jwt: { publicKey },
       space: { url: 'http://localhost:5403/api/v1', apiKey: 'space-key' },
       geocoding: { url: 'https://nominatim.openstreetmap.org', minIntervalMs: 1500 },
-      aws: { region: 'eu-west-1', accessKeyId: 'aws-id', secretAccessKey: 'aws-secret', s3Bucket: 'padelcloud-clubes' },
+      storage: {
+        endpoint: 'https://cuenta.r2.cloudflarestorage.com',
+        publicUrl: 'https://pub-fotos.r2.dev',
+        bucket: 'padelcloud-clubes',
+        region: 'auto',
+        accessKeyId: 's3-id',
+        secretAccessKey: 's3-secret',
+      },
     });
+  });
+
+  test('quita la barra final de S3_ENDPOINT y S3_PUBLIC_URL', () => {
+    const { storage } = loadConfig({ ...validEnv(), S3_ENDPOINT: 'https://cuenta.r2.cloudflarestorage.com/', S3_PUBLIC_URL: 'https://pub-x.r2.dev/' });
+
+    expect(storage).toMatchObject({ endpoint: 'https://cuenta.r2.cloudflarestorage.com', publicUrl: 'https://pub-x.r2.dev' });
+  });
+
+  test('S3_REGION es opcional: R2 usa «auto», MinIO o AWS pueden pedir otra', () => {
+    expect(loadConfig({ ...validEnv(), S3_REGION: 'us-east-1' }).storage.region).toBe('us-east-1');
+  });
+
+  test.each(['S3_ENDPOINT', 'S3_PUBLIC_URL'])('rechaza %s si no es una URL http o https', (name) => {
+    expect(() => loadConfig({ ...validEnv(), [name]: 'cuenta.r2.cloudflarestorage.com' })).toThrow(new RegExp(`${name} debe empezar por http:// o https://`));
   });
 
   test('usa el puerto 3000 si no se indica PORT', () => {

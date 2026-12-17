@@ -11,8 +11,9 @@ Object.assign(process.env, {
   GEOCODING_URL: 'http://localhost:8088',
   // Sin esperar 1 s entre búsquedas; los tests del rate limit ponen su propio intervalo.
   GEOCODING_MIN_INTERVAL_MS: '1',
-  AWS_REGION: 'eu-west-1',
-  AWS_ACCESS_KEY_ID: 'aws-id',
-  AWS_SECRET_ACCESS_KEY: 'aws-secret',
+  S3_ENDPOINT: 'https://cuenta.r2.cloudflarestorage.com',
+  S3_PUBLIC_URL: 'https://pub-fotos.r2.dev',
   S3_BUCKET: 'padelcloud-clubes',
+  S3_ACCESS_KEY_ID: 's3-id',
+  S3_SECRET_ACCESS_KEY: 's3-secret',
 });

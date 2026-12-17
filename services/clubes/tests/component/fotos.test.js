@@ -1,4 +1,4 @@
-// Fotos del club en S3 (B8): alta con URL prefirmada, límite maxFotos del plan, consulta y borrado.
+// Fotos del club en R2 (B8): alta con URL prefirmada, límite maxFotos del plan, consulta y borrado.
 jest.mock('../../src/clients/space');
 jest.mock('../../src/clients/s3', () => ({
   clubPrefix: (clubId) => `clubes/${clubId}/`,
@@ -27,7 +27,7 @@ const UPLOAD_URL = 'https://bucket.test/subida-firmada';
 const FOTO = { contentType: 'image/jpeg', tamano: 250_000, nombre: 'Pista central.jpg' };
 const MB = 1024 * 1024;
 
-const s3Down = () => new AppError(503, 'SERVICE_UNAVAILABLE', 'S3 no responde', [{ field: 'dependency', message: 's3' }]);
+const s3Down = () => new AppError(503, 'SERVICE_UNAVAILABLE', 'R2 no responde', [{ field: 'dependency', message: 'r2' }]);
 
 const withAuth = (req, token) => (token ? req.set('Authorization', bearer(token)) : req);
 const base = (clubId) => `/api/v1/clubes/${clubId}/fotos`;
@@ -192,7 +192,7 @@ describe('POST /api/v1/clubes/{id}/fotos', () => {
 });
 
 describe('GET /api/v1/clubes/{id}/fotos[/{fotoId}]', () => {
-  test('lista las fotos del club sin autenticación y sin la clave interna de S3', async () => {
+  test('lista las fotos del club sin autenticación y sin la clave interna del objeto', async () => {
     const club = await crearClub();
     const foto = await createFoto(club.id);
 
@@ -244,7 +244,7 @@ describe('GET /api/v1/clubes/{id}/fotos[/{fotoId}]', () => {
 });
 
 describe('DELETE /api/v1/clubes/{id}/fotos/{fotoId}', () => {
-  test('borra el objeto de S3 y la foto del club, y responde 204', async () => {
+  test('borra el objeto de R2 y la foto del club, y responde 204', async () => {
     const club = await crearClub();
     const foto = await createFoto(club.id);
     const otra = await createFoto(club.id);
@@ -265,7 +265,7 @@ describe('DELETE /api/v1/clubes/{id}/fotos/{fotoId}', () => {
     expect((await api.create(club.id, FOTO)).status).toBe(201);
   });
 
-  test('404 si la foto no existe, sin llamar a S3', async () => {
+  test('404 si la foto no existe, sin llamar a R2', async () => {
     const club = await crearClub();
 
     expectError(await api.remove(club.id, NO_EXISTE), 404, 'NOT_FOUND');
@@ -280,12 +280,12 @@ describe('DELETE /api/v1/clubes/{id}/fotos/{fotoId}', () => {
     expectError(await api.remove(mio.id, ajena.id), 404, 'NOT_FOUND');
   });
 
-  test('503 si S3 no responde: la foto sigue en el club y el borrado se puede repetir', async () => {
+  test('503 si R2 no responde: la foto sigue en el club y el borrado se puede repetir', async () => {
     const club = await crearClub();
     const foto = await createFoto(club.id);
     s3.deleteObject.mockRejectedValueOnce(s3Down());
 
-    expectError(await api.remove(club.id, foto.id), 503, 'SERVICE_UNAVAILABLE', [{ field: 'dependency', message: 's3' }]);
+    expectError(await api.remove(club.id, foto.id), 503, 'SERVICE_UNAVAILABLE', [{ field: 'dependency', message: 'r2' }]);
     expect(await fotosGuardadas(club.id)).toHaveLength(1);
 
     expect((await api.remove(club.id, foto.id)).status).toBe(204);

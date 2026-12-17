@@ -1,5 +1,7 @@
-// Cliente de S3 (B8). La URL prefirmada se firma de verdad (no llama a AWS); el resto, con send() simulado.
+// Cliente de R2 (B8). La URL prefirmada se firma de verdad (no llama a R2); el resto, con send() simulado.
 const BUCKET = process.env.S3_BUCKET;
+const ENDPOINT = process.env.S3_ENDPOINT;
+const PUBLIC = process.env.S3_PUBLIC_URL;
 const CLUB = '65a000000000000000000002';
 const KEY = `clubes/${CLUB}/6751a0c2e4b0a1b2c3d4e700.jpg`;
 
@@ -20,7 +22,7 @@ afterEach(() => {
 });
 
 // Error como los del SDK: con el código HTTP en $metadata, o sin él si no hubo respuesta.
-function awsError(name, status) {
+function sdkError(name, status) {
   const err = new Error(name);
   err.name = name;
   if (status) err.$metadata = { httpStatusCode: status };
@@ -36,17 +38,17 @@ const expectAppError = async (promise, status, code) => {
 };
 
 describe('createUploadUrl', () => {
-  test('firma un PUT al objeto del bucket con el tipo y el tamaño, válido 5 minutos y sin llamar a AWS', async () => {
+  test('firma un PUT al objeto, con el bucket en la ruta del endpoint, el tipo y el tamaño, válido 5 minutos y sin llamar a R2', async () => {
     const url = new URL(await s3.createUploadUrl({ key: KEY, contentType: 'image/jpeg', size: 12345 }));
 
-    expect(`${url.origin}${url.pathname}`).toBe(`https://${BUCKET}.s3.eu-west-1.amazonaws.com/${KEY}`);
+    expect(`${url.origin}${url.pathname}`).toBe(`${ENDPOINT}/${BUCKET}/${KEY}`);
     expect(url.searchParams.get('X-Amz-Expires')).toBe('300');
     expect(url.searchParams.get('X-Amz-SignedHeaders').split(';')).toEqual(['content-length', 'content-type', 'host']);
     expect(url.searchParams.get('x-id')).toBe('PutObject');
     expect(sendMock).not.toHaveBeenCalled();
   });
 
-  // Con el checksum por defecto, el SDK firmaría el CRC32 de un cuerpo vacío y S3 rechazaría la subida.
+  // Con el checksum por defecto, el SDK firmaría el CRC32 de un cuerpo vacío y R2 rechazaría la subida.
   test('no firma un checksum del cuerpo', async () => {
     const url = new URL(await s3.createUploadUrl({ key: KEY, contentType: 'image/png', size: 10 }));
 
@@ -55,8 +57,8 @@ describe('createUploadUrl', () => {
 });
 
 describe('publicUrl y clubPrefix', () => {
-  test('la URL pública es la del objeto en el bucket', () => {
-    expect(s3.publicUrl(KEY)).toBe(`https://${BUCKET}.s3.eu-west-1.amazonaws.com/${KEY}`);
+  test('la URL pública es la del objeto en el dominio público del bucket', () => {
+    expect(s3.publicUrl(KEY)).toBe(`${PUBLIC}/${KEY}`);
   });
 
   test('las fotos de un club cuelgan de clubes/{clubId}/', () => {
@@ -74,24 +76,24 @@ describe('deleteObject', () => {
   });
 
   test.each([
-    ['no responde', awsError('TimeoutError')],
-    ['da un 5xx', awsError('InternalError', 500)],
-  ])('si S3 %s, lanza 503 SERVICE_UNAVAILABLE con dependency: s3', async (_caso, error) => {
+    ['no responde', sdkError('TimeoutError')],
+    ['da un 5xx', sdkError('InternalError', 500)],
+  ])('si R2 %s, lanza 503 SERVICE_UNAVAILABLE con dependency: r2', async (_caso, error) => {
     sendMock.mockRejectedValueOnce(error);
 
     const err = await expectAppError(s3.deleteObject(KEY), 503, 'SERVICE_UNAVAILABLE');
-    expect(err.details).toEqual([{ field: 'dependency', message: 's3' }]);
+    expect(err.details).toEqual([{ field: 'dependency', message: 'r2' }]);
   });
 
   test('un 4xx (credenciales, permisos, bucket) es un fallo de integración: 500 y el detalle en el log', async () => {
-    sendMock.mockRejectedValueOnce(awsError('AccessDenied', 403));
+    sendMock.mockRejectedValueOnce(sdkError('AccessDenied', 403));
 
     await expectAppError(s3.deleteObject(KEY, { requestId: 'req-1' }), 500, 'INTERNAL_ERROR');
-    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/^\[req-1\] S3: DeleteObjectCommand → AccessDenied/));
+    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/^\[req-1\] R2: DeleteObjectCommand → AccessDenied/));
   });
 
-  test('tras 5 fallos seguidos abre el breaker y deja de llamar a S3', async () => {
-    sendMock.mockRejectedValue(awsError('TimeoutError'));
+  test('tras 5 fallos seguidos abre el breaker y deja de llamar a R2', async () => {
+    sendMock.mockRejectedValue(sdkError('TimeoutError'));
     for (let i = 0; i < 5; i += 1) await expectAppError(s3.deleteObject(KEY), 503, 'SERVICE_UNAVAILABLE');
     sendMock.mockClear();
 
@@ -100,7 +102,7 @@ describe('deleteObject', () => {
   });
 
   test('los 4xx no abren el breaker', async () => {
-    sendMock.mockRejectedValue(awsError('NoSuchBucket', 404));
+    sendMock.mockRejectedValue(sdkError('NoSuchBucket', 404));
     for (let i = 0; i < 5; i += 1) await expectAppError(s3.deleteObject(KEY), 500, 'INTERNAL_ERROR');
     sendMock.mockReset().mockResolvedValueOnce({});
 
@@ -146,7 +148,7 @@ describe('deleteAllFromClub', () => {
     expect(sendMock).toHaveBeenCalledTimes(1);
   });
 
-  test('si S3 no puede borrar alguna, lanza 500 y lo deja en el log', async () => {
+  test('si R2 no puede borrar alguna, lanza 500 y lo deja en el log', async () => {
     sendMock.mockResolvedValueOnce(page(['clubes/x/1.jpg'])).mockResolvedValueOnce({ Errors: [{ Key: 'clubes/x/1.jpg', Code: 'AccessDenied' }] });
 
     await expectAppError(s3.deleteAllFromClub(CLUB), 500, 'INTERNAL_ERROR');

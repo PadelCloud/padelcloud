@@ -730,7 +730,7 @@ describe('baja del club: cascada de pistas, contrato y club.eliminado (A7)', () 
     expect(space.deleteContract).toHaveBeenCalledWith(club.id, { requestId: REQUEST_ID });
   });
 
-  test('borra de S3 todas las fotos del club y reenvía el X-Request-Id', async () => {
+  test('borra de R2 todas las fotos del club y reenvía el X-Request-Id', async () => {
     const club = await crearClub();
 
     await deleteClub(club.id);
@@ -738,9 +738,9 @@ describe('baja del club: cascada de pistas, contrato y club.eliminado (A7)', () 
     expect(s3.deleteAllFromClub).toHaveBeenCalledWith(club.id, { requestId: REQUEST_ID });
   });
 
-  test('si S3 no responde, el club sigue ahí sin club.eliminado y la baja se puede repetir', async () => {
+  test('si R2 no responde, el club sigue ahí sin club.eliminado y la baja se puede repetir', async () => {
     s3.deleteAllFromClub.mockRejectedValueOnce(
-      new AppError(503, 'SERVICE_UNAVAILABLE', 'S3 no responde', [{ field: 'dependency', message: 's3' }]),
+      new AppError(503, 'SERVICE_UNAVAILABLE', 'R2 no responde', [{ field: 'dependency', message: 'r2' }]),
     );
     const { club } = await clubConPistas();
 
