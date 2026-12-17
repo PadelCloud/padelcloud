@@ -42,8 +42,12 @@ const geoSchema = new mongoose.Schema(
   { _id: false },
 );
 
-// Las fotos las gestiona B8 (S3): aquí solo se guardan y se devuelven.
-const fotoSchema = new mongoose.Schema({ url: { type: String, required: REQUIRED } });
+// Fotos del club en S3 (B8). `key` es la clave del objeto en el bucket: la usa el borrado y no sale por la API.
+const fotoSchema = new mongoose.Schema({
+  url: { type: String, required: REQUIRED },
+  key: { type: String, required: REQUIRED },
+  nombre: text({ maxlength: [200, 'Máximo 200 caracteres'] }),
+});
 
 // Punto GeoJSON con el mismo sitio que `geo`, para el índice 2dsphere de ?cerca= (A6). Mongo pide
 // [lng, lat] y `geo` va como { lat, lng }, así que no sirve para el índice. Lo calcula el modelo.
@@ -62,7 +66,13 @@ function toApi(_doc, { _id, __v, ubicacion: _ubicacion, ...rest }) {
   return { id: String(_id), ...rest };
 }
 
-fotoSchema.set('toJSON', { transform: toApi });
+function fotoToApi(doc, ret) {
+  const foto = toApi(doc, ret);
+  delete foto.key;
+  return foto;
+}
+
+fotoSchema.set('toJSON', { transform: fotoToApi });
 
 const clubSchema = new mongoose.Schema(
   {

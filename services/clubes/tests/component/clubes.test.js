@@ -10,6 +10,7 @@ const relay = require('../../src/events/relay');
 const geocoding = require('../../src/clients/geocoding');
 const AppError = require('../../src/errors/AppError');
 const space = require('../../src/clients/space');
+const s3 = require('../../src/clients/s3');
 const clubesService = require('../../src/services/clubes');
 const { tokenAdmin, tokenJugador, bearer, ADMIN_ID } = require('../helpers/auth');
 const { datosClub, crearClub, SEVILLA } = require('../helpers/clubes');
@@ -18,6 +19,7 @@ const { expectError, spaceDown, geocodingDown, direccionNoEncontrada } = require
 
 // En los tests in-process se mockea nuestro cliente de SPACE (infra/pricing/README.md §8).
 jest.mock('../../src/clients/space');
+jest.mock('../../src/clients/s3');
 
 const REQUEST_ID = 'req-clubes';
 const OTRO_ADMIN_ID = '6751a0c2e4b0a1b2c3d4e6ff';
@@ -252,7 +254,7 @@ describe('PUT /api/v1/clubes/{id}', () => {
   });
 
   test('ignora los campos que calcula el servidor aunque vengan en el cuerpo', async () => {
-    const club = await crearClub({ fotos: [{ url: 'https://example.com/a.jpg' }] });
+    const club = await crearClub({ fotos: [{ url: 'https://example.com/a.jpg', key: 'clubes/x/a.jpg' }] });
     const original = (await getClub(club.id)).body;
 
     const res = await putClub(club.id, {
@@ -726,6 +728,28 @@ describe('baja del club: cascada de pistas, contrato y club.eliminado (A7)', () 
 
     expect(space.deleteContract).toHaveBeenCalledTimes(1);
     expect(space.deleteContract).toHaveBeenCalledWith(club.id, { requestId: REQUEST_ID });
+  });
+
+  test('borra de S3 todas las fotos del club y reenvía el X-Request-Id', async () => {
+    const club = await crearClub();
+
+    await deleteClub(club.id);
+
+    expect(s3.deleteAllFromClub).toHaveBeenCalledWith(club.id, { requestId: REQUEST_ID });
+  });
+
+  test('si S3 no responde, el club sigue ahí sin club.eliminado y la baja se puede repetir', async () => {
+    s3.deleteAllFromClub.mockRejectedValueOnce(
+      new AppError(503, 'SERVICE_UNAVAILABLE', 'S3 no responde', [{ field: 'dependency', message: 's3' }]),
+    );
+    const { club } = await clubConPistas();
+
+    expectError(await deleteClub(club.id), 503, 'SERVICE_UNAVAILABLE');
+    expect(await Club.exists({ _id: club.id })).toBeTruthy();
+    expect(await eventos('club.eliminado')).toEqual([]);
+
+    expect((await deleteClub(club.id)).status).toBe(204);
+    expect(await tipos()).toEqual(['pista.eliminada', 'pista.eliminada', 'club.eliminado']);
   });
 
   test.each([
