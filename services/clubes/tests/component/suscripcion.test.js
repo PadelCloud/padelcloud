@@ -10,6 +10,7 @@ const Club = require('../../src/models/Club');
 const Pista = require('../../src/models/Pista');
 const suscripcionService = require('../../src/services/suscripcion');
 const pistasService = require('../../src/services/pistas');
+const { cachedPlan, invalidateClubesCache } = require('../../src/cache/clubes');
 const cambiosPendientes = require('../../src/jobs/cambiosPendientes');
 const { tokenAdmin, tokenJugador, bearer } = require('../helpers/auth');
 const { crearClub } = require('../helpers/clubes');
@@ -43,6 +44,9 @@ const pistas = (club, n) =>
   Pista.collection.insertMany(Array.from({ length: n }, (_, i) => ({ clubId: club._id, nombre: `Pista ${i + 1}`, tipo: 'cristal', exterior: false, precioHora: 12 })));
 const fotos = (n) => Array.from({ length: n }, (_, i) => ({ url: `https://fotos.example/${i}.jpg` }));
 
+// El plan del club en la caché del listado (A6): con `nuevo` se ve si se ha vaciado (sale el nuevo) o no.
+const planEnCache = (club, plan) => cachedPlan(club.id, async () => ({ plan, destacado: false }), () => true);
+
 const pendienteGuardado = async (club) => (await Club.findById(club._id).lean()).cambioPendiente;
 const ponerPendiente = (club, cambio) => Club.updateOne({ _id: club._id }, { $set: { cambioPendiente: cambio } });
 
@@ -50,6 +54,7 @@ beforeAll(connectDb, DB_TIMEOUT);
 afterAll(disconnectDb);
 beforeEach(async () => {
   jest.resetAllMocks();
+  invalidateClubesCache();
   await Promise.all([Club.deleteMany({}), Pista.deleteMany({})]);
 });
 
@@ -322,6 +327,41 @@ describe('PUT /clubes/{id}/suscripcion · bajadas (en la renovación)', () => {
   });
 });
 
+describe('caché del listado', () => {
+  // El listado (A6) guarda el plan y el destacado de cada club: lo que cambia en SPACE tiene que vaciarla.
+
+  test('un cambio que se aplica en SPACE vacía la caché del listado', async () => {
+    const club = await crearClub();
+    contrato('pro');
+    await planEnCache(club, 'pro');
+
+    await api.put(club.id, { plan: 'premium' });
+
+    await expect(planEnCache(club, 'premium')).resolves.toMatchObject({ plan: 'premium' });
+  });
+
+  test('una bajada que solo queda programada no la vacía: en SPACE no cambia nada', async () => {
+    const club = await crearClub();
+    contrato('pro');
+    await planEnCache(club, 'pro');
+
+    await api.put(club.id, { plan: 'basico' });
+
+    await expect(planEnCache(club, 'basico')).resolves.toMatchObject({ plan: 'pro' });
+  });
+
+  test('el job vacía la caché al aplicar una bajada', async () => {
+    const club = await crearClub();
+    contrato('pro');
+    await ponerPendiente(club, { plan: 'basico', addOns: sin, efectivoEn: new Date(Date.now() - DAY_MS) });
+    await planEnCache(club, 'pro');
+
+    await expect(suscripcionService.applyDuePending()).resolves.toBe(1);
+
+    await expect(planEnCache(club, 'basico')).resolves.toMatchObject({ plan: 'basico' });
+  });
+});
+
 describe('PUT /clubes/{id}/suscripcion · validación y permisos', () => {
   test.each([
     ['un plan que no existe', { plan: 'oro' }, 'plan'],
@@ -397,7 +437,7 @@ describe('job de cambios pendientes', () => {
 
     await expect(suscripcionService.applyDuePending()).resolves.toBe(1);
 
-    expect(space.updateContract).toHaveBeenCalledWith(club.id, { plan: 'basico', addOns: packs(1, 0) });
+    expect(space.updateContract).toHaveBeenCalledWith(club.id, { plan: 'basico', addOns: packs(1, 0) }, {});
     expect(await pendienteGuardado(club)).toBeNull();
   });
 
