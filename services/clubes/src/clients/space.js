@@ -161,17 +161,17 @@ function contractedAddOns(addOns = {}) {
 // Todos los planes tienen reservasMes y torneosMes, aunque sean ilimitados.
 const RENEWABLE = ['reservasMes', 'torneosMes'];
 
-function renewalOf(contract, requestId) {
+// null si el contrato no lo trae: solo lo necesita quien programa una bajada (services/suscripcion.js),
+// y el plan del club se sigue leyendo bien (lo usa la ficha pública en cada GET).
+function renewalOf(contract) {
   const levels = contract.usageLevels?.[SERVICE] ?? {};
-  const resetTimeStamp = RENEWABLE.map((name) => levels[name]?.resetTimeStamp).find(Boolean);
-  if (!resetTimeStamp) throw integrationError(requestId, `el contrato no trae resetTimeStamp en usageLevels.${SERVICE}`);
-  return resetTimeStamp;
+  return RENEWABLE.map((name) => levels[name]?.resetTimeStamp).find(Boolean) ?? null;
 }
 
 // renovacion es el resetTimeStamp tal cual: puede estar en el pasado (pricing/renewal.js).
 async function getContract(clubId, { requestId } = {}) {
   const contract = await call({ method: 'GET', path: `/contracts/${clubPath(clubId)}`, requestId });
-  return { ...toSubscription(contract), renovacion: renewalOf(contract, requestId) };
+  return { ...toSubscription(contract), renovacion: renewalOf(contract) };
 }
 
 // nombre es opcional: sin él, el contrato se identifica en SPACE por el clubId.
