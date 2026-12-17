@@ -7,7 +7,7 @@ const AppError = require('../errors/AppError');
 const { validationError } = require('../errors/common');
 const { getConfig } = require('../config');
 const TtlCache = require('../cache/ttlCache');
-const { metrics, trackBreaker } = require('../metrics');
+const { metrics, initSeries, trackBreaker } = require('../metrics');
 
 // Una búsqueda tarda como mucho el intervalo del rate limit más este timeout (1 s + 1,5 s con los
 // valores por defecto): cabe en los 3 s que espera el gateway antes de cortar la petición.
@@ -103,6 +103,10 @@ trackBreaker(DEPENDENCY, breaker);
 const isOpenBreaker = (err) => err.code === 'EOPENBREAKER';
 
 const countCall = (resultado) => metrics.dependencyCalls.inc({ dependencia: DEPENDENCY, resultado });
+initSeries(metrics.dependencyCalls, 'resultado', ['encontrada', 'no_encontrada', 'caida', 'rechazada', 'descartada', 'error'], {
+  dependencia: DEPENDENCY,
+});
+initSeries(metrics.cacheLookups, 'resultado', ['acierto', 'fallo'], { cache: DEPENDENCY });
 
 function failureResult(err) {
   if (isOpenBreaker(err)) return 'rechazada';

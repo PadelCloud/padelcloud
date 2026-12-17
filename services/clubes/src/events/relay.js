@@ -5,7 +5,7 @@ const { Gauge } = require('prom-client');
 const broker = require('./broker');
 const OutboxEvent = require('../models/OutboxEvent');
 const { EXCHANGE } = require('./topology');
-const { register, metrics } = require('../metrics');
+const { register, metrics, initSeries } = require('../metrics');
 
 const DEFAULT_INTERVAL_MS = 5000;
 const BATCH_SIZE = 100;
@@ -29,6 +29,9 @@ async function markFailed(doc, err) {
 }
 
 const countSent = (doc, resultado) => metrics.eventsPublished.inc({ type: doc.type, resultado });
+// Los eventos que publica clubes (comunicacion.md §8), para crear sus series a 0.
+const EVENT_TYPES = ['club.creado', 'club.eliminado', 'pista.creada', 'pista.actualizada', 'pista.eliminada'];
+EVENT_TYPES.forEach((type) => initSeries(metrics.eventsPublished, 'resultado', ['ok', 'error'], { type }));
 
 async function sendOne(channel, doc) {
   try {

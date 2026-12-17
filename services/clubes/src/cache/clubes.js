@@ -7,12 +7,13 @@
 // invalidateClubesCache() vacía las dos: la llaman el alta, la edición y la baja de un club, y la deben
 // llamar los cambios de pistas, fotos y suscripción, que también cambian lo que sale en el listado.
 const TtlCache = require('./ttlCache');
-const { metrics } = require('../metrics');
+const { metrics, initSeries } = require('../metrics');
 
 const store = (name, maxEntries, ttlMs) => ({ name, values: new TtlCache({ maxEntries }), pending: new Map(), ttlMs });
 
 const listados = store('listado', 500, 30_000);
 const planes = store('planes', 5000, 30_000);
+[listados, planes].forEach(({ name }) => initSeries(metrics.cacheLookups, 'resultado', ['acierto', 'fallo'], { cache: name }));
 
 // Sube con cada invalidación: un cálculo que empezó antes no se guarda, porque puede traer datos viejos.
 let generation = 0;

@@ -43,10 +43,16 @@ const breakerState = new client.Gauge({
 
 const BREAKER_STATES = { close: 0, halfOpen: 1, open: 2 };
 
+// Crea a 0 las series que se conocen de antemano. Una serie que nace ya en 1 no cuenta en increase()
+// de Prometheus, porque no tiene una muestra anterior: el panel no vería el primer acierto o fallo.
+function initSeries(counter, labelName, values, fixed = {}) {
+  values.forEach((value) => counter.inc({ ...fixed, [labelName]: value }, 0));
+}
+
 // Sigue el estado de un breaker de opossum. Lo llama cada cliente al crear su breaker.
 function trackBreaker(dependencia, breaker) {
   breakerState.set({ dependencia }, BREAKER_STATES.close);
   Object.entries(BREAKER_STATES).forEach(([event, value]) => breaker.on(event, () => breakerState.set({ dependencia }, value)));
 }
 
-module.exports = { register, metrics, trackBreaker };
+module.exports = { register, metrics, initSeries, trackBreaker };
