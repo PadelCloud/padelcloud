@@ -4,6 +4,7 @@ const geocoding = require('../clients/geocoding');
 const space = require('../clients/space');
 const pistasService = require('./pistas');
 const { publish } = require('../events/publisher');
+const { invalidateClubesCache } = require('../cache/clubes');
 
 // Lo único que el admin puede fijar; el resto (adminId, geo, fotos, fechas) lo pone el servidor.
 const EDITABLE = ['nombre', 'direccion', 'horario'];
@@ -79,6 +80,7 @@ async function create(adminId, datos, options = {}) {
   await locate(club, options);
   await save(club);
   await createContract(club, options);
+  invalidateClubesCache();
   await publish('club.creado', { clubId: club.id, adminId: String(club.adminId), nombre: club.nombre });
   return club;
 }
@@ -93,6 +95,7 @@ async function replace(club, datos, options = {}) {
   setEditable(club, datos);
   if (club.isModified('direccion')) await locate(club, options);
   const saved = await save(club);
+  invalidateClubesCache();
   if (!sameCoordinates(geoAntes, saved.geo)) await pistasService.republishAllOfClub(saved);
   return saved;
 }
@@ -111,6 +114,7 @@ async function remove(club, options = {}) {
   await space.deleteContract(club.id, options);
   await pistasService.deleteAllOfClub(club);
   await deleteClub(club);
+  invalidateClubesCache();
   await publish('club.eliminado', { clubId: club.id, adminId: String(club.adminId) });
 }
 
@@ -125,22 +129,29 @@ async function orNull(spaceCall) {
   }
 }
 
-async function planOf(clubId, options) {
+// { plan, destacado } según SPACE; cada uno es null si su consulta falló (el listado no lo guarda en caché).
+async function fetchPlan(clubId, options) {
   const [contract, destacado] = await Promise.all([
     orNull(space.getContract(clubId, options)),
     orNull(space.evaluateFeature(clubId, 'destacadoCercania', options)),
   ]);
-  return { plan: contract?.plan ?? null, destacado: destacado?.allowed === true };
+  return { plan: contract?.plan ?? null, destacado: destacado?.allowed ?? null };
+}
+
+const isCompletePlan = ({ plan, destacado }) => plan !== null && destacado !== null;
+
+// El club tal como sale por la API (decisión del 2026-12-06 en docs/clubes/README.md). Sin plan, no destaca.
+function shape(club, { plan, destacado }, resumenPistas) {
+  return { ...club.toJSON(), plan, destacado: destacado === true, resumenPistas };
 }
 
 async function resumenPistasOf(clubId) {
   return (await pistasService.resumenPistas([clubId]))[clubId];
 }
 
-// El club tal como sale por la API (decisión del 2026-12-06 en docs/clubes/README.md).
 async function toResponse(club, { requestId } = {}) {
-  const [plan, resumenPistas] = await Promise.all([planOf(club.id, { requestId }), resumenPistasOf(club.id)]);
-  return { ...club.toJSON(), ...plan, resumenPistas };
+  const [plan, resumenPistas] = await Promise.all([fetchPlan(club.id, { requestId }), resumenPistasOf(club.id)]);
+  return shape(club, plan, resumenPistas);
 }
 
-module.exports = { findById, create, replace, remove, toResponse };
+module.exports = { findById, create, replace, remove, toResponse, fetchPlan, isCompletePlan, shape };

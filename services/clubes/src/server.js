@@ -3,6 +3,7 @@ const { getConfig } = require('./config');
 const broker = require('./events/broker');
 const relay = require('./events/relay');
 const app = require('./app');
+const Club = require('./models/Club');
 
 function listen(port) {
   return new Promise((resolve) => {
@@ -30,6 +31,7 @@ function closeOnSignals(server) {
 async function start() {
   const config = getConfig();
   await mongoose.connect(config.mongo.url);
+  await Club.syncUbicacion();
   void broker.connect(config.rabbitmq.url);
   relay.start();
   closeOnSignals(await listen(config.port));

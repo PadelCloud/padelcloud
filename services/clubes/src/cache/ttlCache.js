@@ -22,6 +22,10 @@ class TtlCache {
     this.entries.set(key, { value, expiresAt: Date.now() + ttlMs });
     if (this.entries.size > this.maxEntries) this.entries.delete(this.entries.keys().next().value);
   }
+
+  clear() {
+    this.entries.clear();
+  }
 }
 
 module.exports = TtlCache;
