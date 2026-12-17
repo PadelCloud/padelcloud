@@ -15,7 +15,7 @@ tags:
   - name: clubes
     description: Alta, consulta, edición y baja de clubes
   - name: técnico
-    description: Estado del servicio
+    description: Estado del servicio y métricas
   - name: pistas
     description: Pistas de un club. Cada cambio publica su evento `pista.*` (comunicacion.md §8)
   - name: suscripción
@@ -215,6 +215,34 @@ paths:
                 service: clubes
                 version: 0.1.0
                 checks: { mongo: ok, rabbitmq: down }
+
+  /metrics:
+    get:
+      tags: [técnico]
+      operationId: metrics
+      security: []
+      summary: Métricas para Prometheus
+      description: |
+        Lo lee Prometheus cada 15 s por la red interna (`clubes:3000/metrics`); no pasa por el gateway.
+        Además de las métricas por defecto de Node:
+
+        - `http_requests_total` y `http_request_duration_seconds` con `method`, `route` (el patrón,
+          p. ej. `/api/v1/clubes/:id`, o `unmatched`) y `status`.
+        - `clubes_creados_total` y `clubes_eliminados_total`.
+        - `dependencia_llamadas_total` (`dependencia`, `resultado`), `dependencia_duracion_segundos`
+          (`dependencia`) y `circuito_estado` (`dependencia`: 0 cerrado, 1 semiabierto, 2 abierto).
+        - `cache_consultas_total` (`cache`, `resultado`: `acierto` o `fallo`).
+        - `eventos_publicados_total` (`type`, `resultado`) y `outbox_eventos_pendientes`.
+      responses:
+        '200':
+          description: Métricas en el formato de texto de Prometheus
+          content:
+            text/plain:
+              schema: { type: string }
+              example: |
+                # HELP clubes_creados_total Clubes dados de alta
+                # TYPE clubes_creados_total counter
+                clubes_creados_total 3
 
   /api/v1/clubes/{id}/pistas:
     parameters:

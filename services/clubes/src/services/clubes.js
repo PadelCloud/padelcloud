@@ -5,6 +5,7 @@ const space = require('../clients/space');
 const pistasService = require('./pistas');
 const { publish } = require('../events/publisher');
 const { invalidateClubesCache } = require('../cache/clubes');
+const { metrics } = require('../metrics');
 
 // Lo único que el admin puede fijar; el resto (adminId, geo, fotos, fechas) lo pone el servidor.
 const EDITABLE = ['nombre', 'direccion', 'horario'];
@@ -82,6 +83,7 @@ async function create(adminId, datos, options = {}) {
   await createContract(club, options);
   invalidateClubesCache();
   await publish('club.creado', { clubId: club.id, adminId: String(club.adminId), nombre: club.nombre });
+  metrics.clubesCreados.inc();
   return club;
 }
 
@@ -116,6 +118,7 @@ async function remove(club, options = {}) {
   await deleteClub(club);
   invalidateClubesCache();
   await publish('club.eliminado', { clubId: club.id, adminId: String(club.adminId) });
+  metrics.clubesEliminados.inc();
 }
 
 // Leer un club no depende de SPACE: si falla, el club sale sin plan y sin destacar, que no regala
