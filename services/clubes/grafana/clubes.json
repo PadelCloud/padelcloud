@@ -312,7 +312,7 @@
             "fillOpacity": 10,
             "lineWidth": 1,
             "showPoints": "never",
-            "spanNulls": true,
+            "spanNulls": false,
             "stacking": {
               "mode": "none",
               "group": "A"
@@ -371,7 +371,7 @@
             "fillOpacity": 10,
             "lineWidth": 1,
             "showPoints": "never",
-            "spanNulls": true,
+            "spanNulls": false,
             "stacking": {
               "mode": "none",
               "group": "A"
@@ -447,7 +447,7 @@
             "fillOpacity": 30,
             "lineWidth": 1,
             "showPoints": "never",
-            "spanNulls": true,
+            "spanNulls": false,
             "stacking": {
               "mode": "normal",
               "group": "A"
@@ -516,7 +516,7 @@
             "fillOpacity": 30,
             "lineWidth": 1,
             "showPoints": "never",
-            "spanNulls": true,
+            "spanNulls": false,
             "stacking": {
               "mode": "none",
               "group": "A"
@@ -589,7 +589,7 @@
             "fillOpacity": 30,
             "lineWidth": 1,
             "showPoints": "never",
-            "spanNulls": true,
+            "spanNulls": false,
             "stacking": {
               "mode": "normal",
               "group": "A"
@@ -657,7 +657,7 @@
             "fillOpacity": 10,
             "lineWidth": 1,
             "showPoints": "never",
-            "spanNulls": true,
+            "spanNulls": false,
             "stacking": {
               "mode": "none",
               "group": "A"
@@ -891,7 +891,7 @@
             "fillOpacity": 30,
             "lineWidth": 1,
             "showPoints": "never",
-            "spanNulls": true,
+            "spanNulls": false,
             "stacking": {
               "mode": "normal",
               "group": "A"
@@ -920,156 +920,157 @@
       "id": 18,
       "type": "row",
       "title": "SPACE (plan de los clubes)",
-      "collapsed": false,
+      "collapsed": true,
       "gridPos": {
         "x": 0,
         "y": 39,
         "w": 24,
         "h": 1
       },
-      "panels": []
-    },
-    {
-      "id": 19,
-      "type": "timeseries",
-      "title": "Llamadas a SPACE por resultado",
-      "description": "Las registra el cliente de SPACE (src/clients/space.js)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 40,
-        "w": 12,
-        "h": 8
-      },
-      "interval": "1m",
-      "targets": [
+      "panels": [
         {
-          "refId": "A",
+          "id": 19,
+          "type": "timeseries",
+          "title": "Llamadas a SPACE por resultado",
+          "description": "Las registra el cliente de SPACE (src/clients/space.js)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (resultado) (increase(dependencia_llamadas_total{service=\"clubes\",dependencia=\"space\"}[$__interval]))",
-          "legendFormat": "{{resultado}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 30,
-            "lineWidth": 1,
-            "showPoints": "never",
-            "spanNulls": true,
-            "stacking": {
-              "mode": "normal",
-              "group": "A"
-            }
+          "gridPos": {
+            "x": 0,
+            "y": 40,
+            "w": 12,
+            "h": 8
           },
-          "min": 0,
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "sum"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      }
-    },
-    {
-      "id": 20,
-      "type": "state-timeline",
-      "title": "Circuito de SPACE",
-      "description": "Con SPACE caído, las operaciones sujetas al plan dan 503 y los clubes salen sin plan ni destacado",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 40,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max(circuito_estado{service=\"clubes\",dependencia=\"space\"})",
-          "legendFormat": "Circuito"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "mappings": [
+          "interval": "1m",
+          "targets": [
             {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "Cerrado",
-                  "color": "green",
-                  "index": 0
-                },
-                "1": {
-                  "text": "Semiabierto",
-                  "color": "orange",
-                  "index": 1
-                },
-                "2": {
-                  "text": "Abierto",
-                  "color": "red",
-                  "index": 2
-                }
-              }
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (resultado) (increase(dependencia_llamadas_total{service=\"clubes\",dependencia=\"space\"}[$__interval]))",
+              "legendFormat": "{{resultado}}"
             }
           ],
-          "color": {
-            "mode": "thresholds"
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 30,
+                "lineWidth": 1,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "normal",
+                  "group": "A"
+                }
+              },
+              "min": 0,
+              "decimals": 0
+            },
+            "overrides": []
           },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 2
-              }
-            ]
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "calcs": [
+                "sum"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           }
         },
-        "overrides": []
-      },
-      "options": {
-        "showValue": "never",
-        "mergeValues": true,
-        "rowHeight": 0.8,
-        "legend": {
-          "showLegend": false
+        {
+          "id": 20,
+          "type": "state-timeline",
+          "title": "Circuito de SPACE",
+          "description": "Con SPACE caído, las operaciones sujetas al plan dan 503 y los clubes salen sin plan ni destacado",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 40,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "max(circuito_estado{service=\"clubes\",dependencia=\"space\"})",
+              "legendFormat": "Circuito"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "0": {
+                      "text": "Cerrado",
+                      "color": "green",
+                      "index": 0
+                    },
+                    "1": {
+                      "text": "Semiabierto",
+                      "color": "orange",
+                      "index": 1
+                    },
+                    "2": {
+                      "text": "Abierto",
+                      "color": "red",
+                      "index": 2
+                    }
+                  }
+                }
+              ],
+              "color": {
+                "mode": "thresholds"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  },
+                  {
+                    "color": "red",
+                    "value": 2
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "showValue": "never",
+            "mergeValues": true,
+            "rowHeight": 0.8,
+            "legend": {
+              "showLegend": false
+            }
+          }
         }
-      }
+      ]
     },
     {
       "id": 21,
@@ -1078,7 +1079,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 48,
+        "y": 40,
         "w": 24,
         "h": 1
       },
@@ -1095,7 +1096,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 49,
+        "y": 41,
         "w": 12,
         "h": 8
       },
@@ -1119,7 +1120,7 @@
             "fillOpacity": 30,
             "lineWidth": 1,
             "showPoints": "never",
-            "spanNulls": true,
+            "spanNulls": false,
             "stacking": {
               "mode": "normal",
               "group": "A"
@@ -1148,14 +1149,14 @@
       "id": 23,
       "type": "timeseries",
       "title": "Pendientes en el outbox",
-      "description": "Eventos guardados en Mongo que esperan a RabbitMQ: se envían en orden cuando vuelve",
+      "description": "Eventos guardados en Mongo que esperan a RabbitMQ: se envían en orden cuando vuelve. Es el último recuento del relay (cada 5 s): con Mongo caído, se queda en el último valor",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
-        "y": 49,
+        "y": 41,
         "w": 12,
         "h": 8
       },
@@ -1178,7 +1179,7 @@
             "fillOpacity": 10,
             "lineWidth": 1,
             "showPoints": "never",
-            "spanNulls": true,
+            "spanNulls": false,
             "stacking": {
               "mode": "none",
               "group": "A"
@@ -1210,7 +1211,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 57,
+        "y": 49,
         "w": 24,
         "h": 1
       },
@@ -1227,7 +1228,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 58,
+        "y": 50,
         "w": 8,
         "h": 7
       },
@@ -1259,7 +1260,7 @@
             "fillOpacity": 10,
             "lineWidth": 1,
             "showPoints": "never",
-            "spanNulls": true,
+            "spanNulls": false,
             "stacking": {
               "mode": "none",
               "group": "A"
@@ -1295,7 +1296,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 58,
+        "y": 50,
         "w": 8,
         "h": 7
       },
@@ -1318,7 +1319,7 @@
             "fillOpacity": 10,
             "lineWidth": 1,
             "showPoints": "never",
-            "spanNulls": true,
+            "spanNulls": false,
             "stacking": {
               "mode": "none",
               "group": "A"
@@ -1354,7 +1355,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 58,
+        "y": 50,
         "w": 8,
         "h": 7
       },
@@ -1377,7 +1378,7 @@
             "fillOpacity": 10,
             "lineWidth": 1,
             "showPoints": "never",
-            "spanNulls": true,
+            "spanNulls": false,
             "stacking": {
               "mode": "none",
               "group": "A"
