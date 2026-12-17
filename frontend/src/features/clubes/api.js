@@ -18,7 +18,7 @@ export const clubesApi = {
   updatePista: (clubId, pistaId, pista) => api.put(`/clubes/${clubId}/pistas/${pistaId}`, pista),
   removePista: (clubId, pistaId) => api.delete(`/clubes/${clubId}/pistas/${pistaId}`),
 
-  /** Fotos en S3: el servicio da una URL prefirmada, el navegador sube el fichero directamente */
+  /** Fotos en R2: el servicio da una URL prefirmada, el navegador sube el fichero directamente (ver fotos.js) */
   createFoto: (clubId, { contentType, tamano, nombre }) => api.post(`/clubes/${clubId}/fotos`, { contentType, tamano, nombre }),
   removeFoto: (clubId, fotoId) => api.delete(`/clubes/${clubId}/fotos/${fotoId}`),
 
@@ -26,7 +26,7 @@ export const clubesApi = {
   updateSuscripcion: (clubId, { plan, addOns }) => api.put(`/clubes/${clubId}/suscripcion`, { plan, addOns }),
 };
 
-/** Sube el fichero a la URL prefirmada de S3 (en modo mock la URL es blob: y no se sube nada) */
+/** Sube el fichero a la URL prefirmada de R2 (en modo mock la URL es blob: y no se sube nada) */
 export async function uploadToS3(uploadUrl, file) {
   if (!uploadUrl || uploadUrl.startsWith('mock:')) return;
   const res = await fetch(uploadUrl, { method: 'PUT', body: file, headers: { 'Content-Type': file.type } });
