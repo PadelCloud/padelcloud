@@ -18,6 +18,8 @@ tags:
     description: Estado del servicio
   - name: pistas
     description: Pistas de un club. Cada cambio publica su evento `pista.*` (comunicacion.md §8)
+  - name: suscripción
+    description: Plan y add-ons del club en SPACE (pricing.md §5)
   - name: fotos
     description: Fotos del club en Cloudflare R2. El navegador sube el fichero directamente a R2 con una URL prefirmada
 
@@ -334,6 +336,104 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/clubes/{id}/suscripcion:
+    parameters:
+      - $ref: '#/components/parameters/ClubId'
+    get:
+      tags: [suscripción]
+      operationId: obtenerSuscripcion
+      summary: Plan y add-ons del club, y la bajada pendiente si la hay
+      description: Solo el `admin_club` dueño del club. El plan y los add-ons son los que tiene el club en SPACE.
+      responses:
+        '200':
+          description: La suscripción del club
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Suscripcion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: No es `admin_club` o el club no es suyo (`FORBIDDEN`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    put:
+      tags: [suscripción]
+      operationId: cambiarSuscripcion
+      summary: Cambia el plan y los add-ons del club
+      description: |
+        Solo el `admin_club` dueño del club. **Reemplaza** la suscripción: los add-ons que no se envían
+        quedan a 0. Premium no admite packs.
+
+        Cada parte del cambio va por separado (pricing.md §5):
+
+        - **Lo que sube** (un plan más alto o más packs de un tipo) se aplica ya en SPACE y anula la
+          bajada pendiente que hubiera.
+        - **Lo que baja** (un plan más bajo o menos packs) no cambia nada todavía: el cambio completo
+          queda en `cambioPendiente` hasta la renovación del contrato (cada mes desde el alta del club,
+          cuando vuelven a 0 las reservas y los torneos del mes), y entonces lo aplica el servicio. Un
+          `PUT` nuevo lo sustituye; enviar la suscripción actual lo cancela.
+        - Ejemplo: de Básico con 5 packs de pistas a Pro, el club pasa a Pro ya, con los 5 packs, y los
+          pierde en la renovación. Premium no admite packs: subir a Premium los quita ya, y de Premium a
+          Pro con packs espera entero a la renovación.
+        - **No se puede cambiar a un plan que el club ya supera**: si tiene más pistas o fotos de las
+          que permite el plan nuevo con sus packs, `409 PLAN_DOWNGRADE_CONFLICT` hasta que borre las que sobran.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SuscripcionInput' }
+            examples:
+              subida:
+                summary: Pasar a Pro con un pack de reservas (inmediato)
+                value: { plan: pro, addOns: { packReservas: 1 } }
+              bajada:
+                summary: Volver a Básico (en la renovación)
+                value: { plan: basico }
+      responses:
+        '200':
+          description: Suscripción después del cambio; si baja algo, con `cambioPendiente`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Suscripcion' }
+              example:
+                clubId: 6751a0c2e4b0a1b2c3d4e5f6
+                plan: pro
+                addOns: { packPistas: 0, packReservas: 0 }
+                cambioPendiente: { plan: basico, addOns: { packPistas: 0, packReservas: 0 }, efectivoEn: '2027-01-14T10:00:00.000Z' }
+        '400':
+          description: Plan que no existe, add-on que no existe, cantidad que no es un entero de 0 a 10 o pack en Premium (`VALIDATION_ERROR`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error: VALIDATION_ERROR
+                message: Los datos no son válidos
+                details: [{ field: addOns.packPistas, message: 'No se puede contratar con el plan premium: solo con basico, pro' }]
+                requestId: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: No es `admin_club` o el club no es suyo (`FORBIDDEN`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: El club supera los límites del plan nuevo (`PLAN_DOWNGRADE_CONFLICT`); un detalle por cada límite
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error: PLAN_DOWNGRADE_CONFLICT
+                message: El club supera los límites del plan nuevo
+                details: [{ field: maxPistas, message: 'Tienes 5 pistas y el plan nuevo permite 2: elimina 3 antes de cambiar' }]
+                requestId: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   /api/v1/clubes/{id}/fotos:
     parameters:
@@ -686,6 +786,39 @@ components:
               items: { $ref: '#/components/schemas/Franja' }
             creadoEn: { type: string, format: date-time }
             actualizadoEn: { type: string, format: date-time }
+
+    AddOns:
+      type: object
+      description: Cantidad de cada pack (0 = no lo tiene). Solo en Básico y Pro.
+      properties:
+        packPistas: { type: integer, minimum: 0, maximum: 10, description: +2 pistas por pack (9 €/mes), example: 1 }
+        packReservas: { type: integer, minimum: 0, maximum: 10, description: +500 reservas al mes por pack (15 €/mes), example: 0 }
+
+    SuscripcionInput:
+      type: object
+      required: [plan]
+      properties:
+        plan: { type: string, enum: [basico, pro, premium] }
+        addOns: { $ref: '#/components/schemas/AddOns' }
+
+    Suscripcion:
+      type: object
+      required: [clubId, plan, addOns, cambioPendiente]
+      properties:
+        clubId: { type: string, example: 6751a0c2e4b0a1b2c3d4e5f6 }
+        plan: { type: string, enum: [basico, pro, premium], description: Plan actual en SPACE }
+        addOns:
+          allOf: [{ $ref: '#/components/schemas/AddOns' }]
+          description: Add-ons actuales en SPACE, con todos los packs
+        cambioPendiente:
+          type: object
+          nullable: true
+          description: Suscripción completa que se aplicará en la renovación del contrato porque baja algo; `null` si no hay ninguna
+          required: [plan, addOns, efectivoEn]
+          properties:
+            plan: { type: string, enum: [basico, pro, premium] }
+            addOns: { $ref: '#/components/schemas/AddOns' }
+            efectivoEn: { type: string, format: date-time, description: Renovación del contrato en la que se aplica }
 
   # Respuestas de error reutilizables por los endpoints de clubes, pistas, fotos y suscripción.
   responses:

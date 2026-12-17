@@ -74,6 +74,24 @@ function fotoToApi(doc, ret) {
 
 fotoSchema.set('toJSON', { transform: fotoToApi });
 
+// Bajada de plan o retirada de packs que espera a la renovación del contrato (B7). SPACE no sabe nada
+// de ella hasta que el job la aplica.
+const cambioPendienteSchema = new mongoose.Schema(
+  {
+    plan: { type: String, required: REQUIRED },
+    addOns: { packPistas: { type: Number, default: 0 }, packReservas: { type: Number, default: 0 } },
+    efectivoEn: { type: Date, required: REQUIRED },
+  },
+  { _id: false },
+);
+
+// El cambio pendiente solo lo ve el admin, en /suscripcion: no sale en la ficha pública del club.
+function clubToApi(doc, ret) {
+  const club = toApi(doc, ret);
+  delete club.cambioPendiente;
+  return club;
+}
+
 const clubSchema = new mongoose.Schema(
   {
     nombre: text({ required: REQUIRED, minlength: [3, 'Debe tener al menos 3 caracteres'], maxlength: [100, 'Máximo 100 caracteres'] }),
@@ -91,13 +109,14 @@ const clubSchema = new mongoose.Schema(
     fotos: { type: [fotoSchema], default: [] },
     // Un club por admin (409 CONFLICT): el índice único lo garantiza aunque lleguen dos altas a la vez.
     adminId: { type: ObjectId, required: REQUIRED, unique: true },
+    cambioPendiente: { type: cambioPendienteSchema, default: null },
   },
   {
     collection: 'clubes',
     // Cada save comprueba que nadie ha cambiado el club desde que se cargó (PUT a la vez → 409).
     optimisticConcurrency: true,
     timestamps: { createdAt: 'creadoEn', updatedAt: 'actualizadoEn' },
-    toJSON: { transform: toApi },
+    toJSON: { transform: clubToApi },
   },
 );
 
@@ -114,5 +133,8 @@ clubSchema.statics.syncUbicacion = function syncUbicacion() {
     { $set: { ubicacion: { type: 'Point', coordinates: ['$geo.lng', '$geo.lat'] } } },
   ]);
 };
+
+// El job de cambios pendientes busca los que ya tocan.
+clubSchema.index({ 'cambioPendiente.efectivoEn': 1 }, { sparse: true });
 
 module.exports = mongoose.model('Club', clubSchema);

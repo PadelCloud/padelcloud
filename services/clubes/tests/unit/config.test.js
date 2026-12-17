@@ -38,6 +38,7 @@ describe('loadConfig', () => {
       jwt: { publicKey },
       space: { url: 'http://localhost:5403/api/v1', apiKey: 'space-key' },
       geocoding: { url: 'https://nominatim.openstreetmap.org', minIntervalMs: 1500 },
+      pricing: { file: expect.stringMatching(/infra[\\/]pricing[\\/]PadelCloud\.yml$/) },
       storage: {
         endpoint: 'https://cuenta.r2.cloudflarestorage.com',
         publicUrl: 'https://pub-fotos.r2.dev',
@@ -61,6 +62,12 @@ describe('loadConfig', () => {
 
   test.each(['S3_ENDPOINT', 'S3_PUBLIC_URL'])('rechaza %s si no es una URL http o https', (name) => {
     expect(() => loadConfig({ ...validEnv(), [name]: 'cuenta.r2.cloudflarestorage.com' })).toThrow(new RegExp(`${name} debe empezar por http:// o https://`));
+  });
+
+  test('sin PRICING_FILE usa el PadelCloud.yml del repo, y con ella el que se indique', () => {
+    const { existsSync } = require('node:fs');
+    expect(existsSync(loadConfig(validEnv()).pricing.file)).toBe(true);
+    expect(loadConfig({ ...validEnv(), PRICING_FILE: '/app/PadelCloud.yml' }).pricing.file).toBe('/app/PadelCloud.yml');
   });
 
   test('usa el puerto 3000 si no se indica PORT', () => {

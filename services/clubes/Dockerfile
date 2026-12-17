@@ -9,6 +9,9 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 COPY services/clubes/src ./src
 COPY services/clubes/openapi.yaml ./
+# Planes, precios y límites para la suscripción (B7): el mismo pricing que tiene cargado SPACE.
+COPY infra/pricing/PadelCloud.yml ./
+ENV PRICING_FILE=/app/PadelCloud.yml
 
 USER node
 EXPOSE 3000

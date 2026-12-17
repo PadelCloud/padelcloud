@@ -2,8 +2,12 @@
 // error de configuración (p. ej. en Kubero) se vea en el arranque y no en la primera petición.
 
 const { createPublicKey } = require('node:crypto');
+const path = require('node:path');
 
 const DEFAULT_PORT = 3000;
+// Planes, precios, límites y add-ons (B7): el PadelCloud.yml del repo, que es el que tiene cargado
+// SPACE. En la imagen, el Dockerfile lo copia y fija PRICING_FILE.
+const DEFAULT_PRICING_FILE = path.resolve(__dirname, '../../../../infra/pricing/PadelCloud.yml');
 const MAX_PORT = 65535;
 // La política de uso de Nominatim permite como mucho 1 petición por segundo.
 const DEFAULT_GEOCODING_INTERVAL_MS = 1000;
@@ -101,6 +105,7 @@ function loadConfig(env = process.env) {
     jwt: { publicKey: pem(env.JWT_PUBLIC_KEY) },
     space: { url: env.SPACE_URL, apiKey: env.SPACE_API_KEY },
     geocoding: { url: env.GEOCODING_URL, minIntervalMs: parseGeocodingInterval(env.GEOCODING_MIN_INTERVAL_MS) },
+    pricing: { file: env.PRICING_FILE || DEFAULT_PRICING_FILE },
     // Almacenamiento de las fotos: Cloudflare R2, o MinIO en local; cualquiera con la API de S3
     // (docs/clubes/R2.md). publicUrl es la dirección pública del bucket.
     storage: {
