@@ -85,7 +85,7 @@ export default function PistasPage() {
     if (file.size > MAX_MB * 1024 * 1024) return setFotoError({ message: `La foto pesa más de ${MAX_MB} MB.` });
     setUploading(true);
     try {
-      const { uploadUrl, ...foto } = await clubesApi.createFoto(club.id, { contentType: file.type, nombre: file.name });
+      const { uploadUrl, ...foto } = await clubesApi.createFoto(club.id, { contentType: file.type, tamano: file.size, nombre: file.name });
       await uploadToS3(uploadUrl, file);
       setFotos((fs) => [...fs, foto]);
       toast('Foto subida', 'Ya aparece en la ficha del club');

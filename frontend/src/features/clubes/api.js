@@ -19,7 +19,7 @@ export const clubesApi = {
   removePista: (clubId, pistaId) => api.delete(`/clubes/${clubId}/pistas/${pistaId}`),
 
   /** Fotos en S3: el servicio da una URL prefirmada, el navegador sube el fichero directamente */
-  createFoto: (clubId, { contentType, nombre }) => api.post(`/clubes/${clubId}/fotos`, { contentType, nombre }),
+  createFoto: (clubId, { contentType, tamano, nombre }) => api.post(`/clubes/${clubId}/fotos`, { contentType, tamano, nombre }),
   removeFoto: (clubId, fotoId) => api.delete(`/clubes/${clubId}/fotos/${fotoId}`),
 
   suscripcion: (clubId) => api.get(`/clubes/${clubId}/suscripcion`),
