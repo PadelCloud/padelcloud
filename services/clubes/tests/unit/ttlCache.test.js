@@ -46,4 +46,15 @@ describe('TtlCache', () => {
     expect(cache.get('b')).toBeUndefined();
     expect(cache.get('c')).toBe(3);
   });
+
+  test('clear vacía todas las entradas', () => {
+    const cache = new TtlCache({ maxEntries: 10 });
+    cache.set('a', 1, HOUR_MS);
+    cache.set('b', 2, HOUR_MS);
+
+    cache.clear();
+
+    expect(cache.get('a')).toBeUndefined();
+    expect(cache.get('b')).toBeUndefined();
+  });
 });
