@@ -2,7 +2,8 @@
 // Imitan el contrato de la API (docs/clubes/README.md): códigos de estado, formato de error y límites del plan.
 // Se guardan en localStorage para que los cambios sobrevivan a recargar la página.
 import { MockError, requireUser } from '../../api/mock.js';
-import { effectiveLimit, monthlyPrice, PLANS } from '../../plan/plans.js';
+import { effectiveLimit, PLANS } from '../../plan/plans.js';
+import { higherOf } from './cambioPlan.js';
 import { TURF, turfFor } from '../../components/CourtArt.jsx';
 import { nextRenewal } from './renovacion.js';
 
@@ -308,13 +309,12 @@ export default [
       ].filter(Boolean);
       if (conflicts.length) throw new MockError(409, 'PLAN_DOWNGRADE_CONFLICT', 'El club supera los límites del nuevo plan', conflicts);
 
-      // Subir de plan o añadir packs: inmediato. Bajar o quitar packs: en la siguiente renovación del contrato,
-      // cuando SPACE pone a 0 reservasMes y torneosMes (cada mes desde el alta, no el día 1).
-      if (monthlyPrice(body.plan, addOns) >= monthlyPrice(c.plan, c.addOns)) {
-        Object.assign(c, { plan: body.plan, addOns, cambioPendiente: null });
-      } else {
-        c.cambioPendiente = { plan: body.plan, addOns, efectivoEn: nextRenewal(c.altaEn) };
-      }
+      // pricing.md §5, parte a parte, como el backend: subir de plan o añadir un pack va ya; si además baja
+      // algo, el cambio completo espera a la siguiente renovación del contrato, cuando SPACE pone a 0
+      // reservasMes y torneosMes (cada mes desde el alta, no el día 1). Premium no admite packs.
+      const immediate = higherOf({ plan: c.plan, addOns: c.addOns }, { plan: body.plan, addOns });
+      const bajaAlgo = immediate.plan !== body.plan || Object.keys(addOns).some((id) => immediate.addOns[id] !== addOns[id]);
+      Object.assign(c, { ...immediate, cambioPendiente: bajaAlgo ? { plan: body.plan, addOns, efectivoEn: nextRenewal(c.altaEn) } : null });
       save();
       return { body: suscripcionOf(c) };
     },
