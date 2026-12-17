@@ -131,6 +131,18 @@ describe('con Mongo conectado', () => {
       expect(await delta(() => requests(labels), () => request(app).post('/api/v1/clubes').send(datosClub()))).toBe(1);
     });
 
+    test('una petición dentro de un recurso que no llega a ninguna de sus rutas cuenta como <base>/*, sin la URL', async () => {
+      const labels = { method: 'PATCH', route: '/api/v1/clubes/*', status: '404' };
+
+      expect(await delta(() => requests(labels), () => request(app).patch(`/api/v1/clubes/${NO_EXISTE}`))).toBe(1);
+    });
+
+    test('Swagger UI, servido sin rutas propias, cuenta como /api/v1/docs/*', async () => {
+      const labels = { method: 'GET', route: '/api/v1/docs/*', status: '200' };
+
+      expect(await delta(() => requests(labels), () => request(app).get('/api/v1/docs/'))).toBe(1);
+    });
+
     test('una ruta que no existe cuenta como unmatched, sin la URL pedida', async () => {
       const labels = { method: 'GET', route: 'unmatched', status: '404' };
 
@@ -143,6 +155,20 @@ describe('con Mongo conectado', () => {
       const count = () => metricValue('http_request_duration_seconds_count', { method: 'GET', route: '/health' });
 
       expect(await delta(count, () => request(app).get('/health'))).toBe(1);
+    });
+  });
+
+  describe('GET /metrics con Mongo colgado', () => {
+    test.each([
+      ['falla', () => Promise.reject(new Error('Mongo no responde'))],
+      ['no responde', () => new Promise(() => {})],
+    ])('si contar el outbox %s, responde en el acto con el resto de métricas', async (_caso, countDocuments) => {
+      jest.spyOn(OutboxEvent, 'countDocuments').mockImplementation(countDocuments);
+
+      const res = await request(app).get('/metrics').timeout(2000);
+
+      expect(res.status).toBe(200);
+      expect(res.text).toContain('http_requests_total');
     });
   });
 
@@ -159,6 +185,14 @@ describe('con Mongo conectado', () => {
       geocoding.geocode.mockRejectedValue(geocodingDown());
 
       expect(await delta(creados, async () => expect((await postClub()).status).toBe(503))).toBe(0);
+    });
+
+    test('el alta cuenta aunque falle guardar su evento: el club ya está creado', async () => {
+      jest.spyOn(OutboxEvent, 'fromEvent').mockRejectedValue(new Error('Mongo no responde'));
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      expect(await delta(creados, async () => expect((await postClub()).status).toBe(500))).toBe(1);
+      expect(await Club.countDocuments()).toBe(1);
     });
 
     test('suma uno por cada baja de club', async () => {

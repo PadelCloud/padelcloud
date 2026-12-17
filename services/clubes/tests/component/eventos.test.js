@@ -254,11 +254,24 @@ describe('métricas', () => {
   test('outbox_eventos_pendientes cuenta los eventos que esperan al broker y baja al enviarlos', async () => {
     await publish('pista.creada', PISTA);
     await publish('club.eliminado', { clubId: CLUB_ID });
+    await relay.flush();
     expect(await pendientes()).toBe(2);
 
     broker.getChannel.mockReturnValue(fakeChannel());
     await relay.flush();
 
     expect(await pendientes()).toBe(0);
+  });
+
+  test('si no puede contar los pendientes, no lanza, lo registra y deja el último valor', async () => {
+    await publish('pista.creada', PISTA);
+    await relay.flush();
+    const count = jest.spyOn(OutboxEvent, 'countDocuments').mockRejectedValue(new Error('Mongo no responde'));
+
+    await expect(relay.flush()).resolves.toBeUndefined();
+    count.mockRestore();
+
+    expect(await pendientes()).toBe(1);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('Mongo no responde'));
   });
 });
