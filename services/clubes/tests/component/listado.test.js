@@ -190,6 +190,18 @@ describe('GET /api/v1/clubes?cerca=lat,lng', () => {
     ]);
   });
 
+  test('dos clubes en el mismo sitio salen siempre en el mismo orden (por id), también al paginar', async () => {
+    // Se guarda primero el de id mayor: sin desempate, $geoNear los devuelve en orden de inserción.
+    const [idMenor, idMayor] = [new mongoose.Types.ObjectId('6751a0c2e4b0a1b2c3d4e001'), new mongoose.Types.ObjectId('6751a0c2e4b0a1b2c3d4e002')];
+    await crearClub('Club B', NERVION, { _id: idMayor });
+    await crearClub('Club A', NERVION, { _id: idMenor });
+
+    const primera = await listar(`?cerca=${CERCA}&limit=1`);
+    const segunda = await listar(`?cerca=${CERCA}&limit=1&offset=1`);
+
+    expect([...primera.body, ...segunda.body].map((club) => club.id)).toEqual([String(idMenor), String(idMayor)]);
+  });
+
   test('reenvía el X-Request-Id a SPACE', async () => {
     const club = await crearClub('Club Pádel Nervión', NERVION);
 
@@ -392,7 +404,7 @@ describe('caché del listado', () => {
     expect(res.body).toEqual([]);
   });
 
-  test('invalidateClubesCache() la vacía (lo llaman pistas y suscripción)', async () => {
+  test('invalidateClubesCache() la vacía (la tienen que llamar pistas, fotos y suscripción)', async () => {
     const club = await crearClub('Club Pádel Nervión', NERVION);
     await listar();
     await Pista.create({ clubId: club._id, nombre: 'Pista 1', tipo: 'cristal', exterior: true, precioHora: 16 });

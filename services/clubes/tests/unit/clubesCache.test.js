@@ -1,7 +1,10 @@
 const { cachedListado, cachedPlan, invalidateClubesCache } = require('../../src/cache/clubes');
 
+// El listado guarda los planes de sus clubes: entre las dos cachés, un plan sale como mucho 60 s
+// después de leerlo de SPACE, el máximo de infra/pricing/README.md §3.2.
 const LISTADO_TTL_MS = 30_000;
-const PLAN_TTL_MS = 60_000;
+const PLAN_TTL_MS = 30_000;
+const MAX_PLAN_MS = 60_000;
 const siempre = () => true;
 
 let now;
@@ -44,20 +47,59 @@ describe('caché del listado de clubes', () => {
     expect(compute).toHaveBeenCalledTimes(2);
   });
 
-  test('el listado caduca a los 30 s y el plan a los 60 s', async () => {
+  test('el listado y el plan caducan a los 30 s, y entre los dos no pasan de 60 s', async () => {
     const listado = jest.fn().mockResolvedValue({});
     const plan = jest.fn().mockResolvedValue({ plan: 'pro', destacado: false });
     await cachedListado('q=a', listado, siempre);
     await cachedPlan('club', plan, siempre);
 
-    now.mockReturnValue(LISTADO_TTL_MS);
+    now.mockReturnValue(PLAN_TTL_MS - 1);
     await cachedListado('q=a', listado, siempre);
     await cachedPlan('club', plan, siempre);
     now.mockReturnValue(PLAN_TTL_MS);
+    await cachedListado('q=a', listado, siempre);
     await cachedPlan('club', plan, siempre);
 
     expect(listado).toHaveBeenCalledTimes(2);
     expect(plan).toHaveBeenCalledTimes(2);
+    expect(LISTADO_TTL_MS + PLAN_TTL_MS).toBeLessThanOrEqual(MAX_PLAN_MS);
+  });
+
+  test('dos peticiones a la vez de la misma clave comparten un solo cálculo', async () => {
+    const { promise, resolve } = deferred();
+    const compute = jest.fn(() => promise);
+
+    const primera = cachedPlan('club', compute, siempre);
+    const segunda = cachedPlan('club', compute, siempre);
+    resolve({ plan: 'pro' });
+
+    expect(await Promise.all([primera, segunda])).toEqual([{ plan: 'pro' }, { plan: 'pro' }]);
+    expect(compute).toHaveBeenCalledTimes(1);
+  });
+
+  test('una petición que llega después de invalidar no se une al cálculo de antes', async () => {
+    const { promise, resolve } = deferred();
+    const viejo = cachedListado('q=a', () => promise, siempre);
+    invalidateClubesCache();
+
+    const compute = jest.fn().mockResolvedValue({ version: 'nueva' });
+    const nuevo = await cachedListado('q=a', compute, siempre);
+    resolve({ version: 'vieja' });
+
+    expect(nuevo).toEqual({ version: 'nueva' });
+    expect(await viejo).toEqual({ version: 'vieja' });
+    expect(compute).toHaveBeenCalledTimes(1);
+  });
+
+  test('si el cálculo compartido falla, el error llega a todas y el siguiente vuelve a calcular', async () => {
+    const compute = jest.fn().mockRejectedValueOnce(new Error('SPACE caído')).mockResolvedValue({ plan: 'pro' });
+
+    const intentos = [cachedPlan('club', compute, siempre), cachedPlan('club', compute, siempre)];
+
+    await expect(intentos[0]).rejects.toThrow('SPACE caído');
+    await expect(intentos[1]).rejects.toThrow('SPACE caído');
+    expect(await cachedPlan('club', compute, siempre)).toEqual({ plan: 'pro' });
+    expect(compute).toHaveBeenCalledTimes(2);
   });
 
   test('no guarda un resultado incompleto (SPACE no respondió)', async () => {
