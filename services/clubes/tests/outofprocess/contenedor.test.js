@@ -1,4 +1,5 @@
-// Contra el contenedor levantado: docker compose up --build --wait (desde services/clubes).
+// Contra el contenedor levantado. Desde services/clubes:
+//   docker compose -f docker-compose.yml -f docker-compose.test.yml up --build --wait
 // CLUBES_URL apunta al servicio; por defecto, el puerto que publica el compose del servicio.
 const BASE = process.env.CLUBES_URL || 'http://localhost:3001';
 const CLUB_INEXISTENTE = '65a0000000000000000000ff';
