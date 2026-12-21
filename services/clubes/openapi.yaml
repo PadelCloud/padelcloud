@@ -218,6 +218,29 @@ paths:
                 version: 0.1.0
                 checks: { mongo: ok, rabbitmq: down }
 
+  /health/live:
+    get:
+      tags: [técnico]
+      operationId: healthLive
+      security: []
+      summary: El proceso responde (sonda de liveness)
+      description: >-
+        No mira Mongo ni RabbitMQ: responde `200` mientras el proceso atienda peticiones.
+        Es la ruta del health check de Kubero, que la usa también para reiniciar el contenedor;
+        con `/health`, una caída de RabbitMQ lo reiniciaría sin motivo.
+      responses:
+        '200':
+          description: El proceso responde
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service, version]
+                properties:
+                  status: { type: string, enum: [ok] }
+                  service: { type: string, example: clubes }
+                  version: { type: string, example: 0.1.0 }
+
   /api/v1/clubes/{id}/pistas:
     parameters:
       - $ref: '#/components/parameters/ClubId'
@@ -550,7 +573,7 @@ components:
           que no aparece hasta el siguiente login tras dar de alta el club.
 
         Rutas públicas: `GET /clubes`, `GET /clubes/{id}`, `GET /clubes/{id}/pistas`, `GET /clubes/{id}/fotos[/{fotoId}]`,
-        `/health`, `/metrics` y `/api/v1/docs`.
+        `/health`, `/health/live`, `/metrics` y `/api/v1/docs`.
 
         `GET /clubes/{id}/pistas/{pistaId}` no pide token en Clubes, pero **a través del gateway sí**:
         no está entre las rutas públicas del contrato (comunicacion.md §5). Sin token solo responde
