@@ -2,6 +2,8 @@
 // clubes:3000/metrics cada 15 s (infra/monitoring/prometheus/prometheus.yml).
 jest.mock('../../src/events/broker', () => ({ getChannel: jest.fn(() => null), isConnected: jest.fn(() => false) }));
 jest.mock('../../src/clients/space');
+// La baja del club borra sus fotos de R2 (B8).
+jest.mock('../../src/clients/s3');
 
 const request = require('supertest');
 const app = require('../../src/app');
