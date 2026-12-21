@@ -9,8 +9,10 @@ globalThis.localStorage = {
 };
 
 let mockFetch;
+let mockToken;
 beforeAll(async () => {
   ({ mockFetch } = await import('../src/api/mock.js'));
+  ({ mockToken } = await import('../src/auth/mocks.js'));
 });
 
 const get = async (path) => {
@@ -43,5 +45,21 @@ describe('mock de clubes', () => {
     const pagina = await get(`/clubes/${club.id}/pistas?limit=2&offset=2`);
     expect(pagina.total).toBe(6);
     expect(pagina.body.map((p) => p.nombre)).toEqual(['Pista 2', 'Pista 3']);
+  });
+
+  it('el límite de pistas da 403 PLAN_LIMIT_EXCEEDED con el mismo mensaje y detalle que el backend', async () => {
+    // Aljarafe Pádel: plan Básico con sus 2 pistas
+    const club = (await get('/clubes?q=Aljarafe')).body[0];
+    const clubLleno = { id: club.id, token: mockToken({ sub: club.adminId, rol: 'admin_club', clubId: club.id }) };
+    const res = await mockFetch('POST', `/api/v1/clubes/${clubLleno.id}/pistas`, {
+      headers: { Authorization: `Bearer ${clubLleno.token}` },
+      body: { nombre: 'Pista extra', tipo: 'cristal', exterior: false, precioHora: 20 },
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({
+      error: 'PLAN_LIMIT_EXCEEDED',
+      message: 'El club ha llegado al límite de su plan',
+      details: [{ field: 'maxPistas', message: expect.stringMatching(/^\d+\/\d+$/) }],
+    });
   });
 });

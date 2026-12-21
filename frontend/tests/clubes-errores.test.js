@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/api/errors.js';
 import { erroresHorario } from '../src/features/clubes/horario.js';
-import { sinDetallesInternos } from '../src/features/clubes/errores.js';
+import { limiteLegible, paraMostrar, sinDetallesInternos } from '../src/features/clubes/errores.js';
 
 const validacion = (...details) => new ApiError(400, { error: 'VALIDATION_ERROR', message: 'Los datos no son válidos', details });
 
@@ -62,5 +62,42 @@ describe('sinDetallesInternos (clubes)', () => {
 
   it.each([['sin error', null], ['un error que no es de la API', new TypeError('x')]])('%s lo devuelve igual', (_caso, err) => {
     expect(sinDetallesInternos(err)).toBe(err);
+  });
+});
+
+// Backend (middlewares/plan.js) y mock: 403 PLAN_LIMIT_EXCEEDED con el detalle «usadas/máximo».
+const limite = (field, message) =>
+  new ApiError(403, { error: 'PLAN_LIMIT_EXCEEDED', message: 'El club ha llegado al límite de su plan', details: [{ field, message }], requestId: 'r1' });
+
+describe('limiteLegible (clubes)', () => {
+  it('pasa el límite de pistas a una frase', () => {
+    const err = limiteLegible(limite('maxPistas', '2/2'));
+    expect(err.details).toEqual([{ field: 'maxPistas', message: 'Tu plan permite 2 pistas y ya tienes 2.' }]);
+    expect(err).toMatchObject({ status: 403, code: 'PLAN_LIMIT_EXCEEDED', isPlanError: true, requestId: 'r1' });
+  });
+
+  it('usa el singular con un máximo de 1', () => {
+    expect(limiteLegible(limite('maxFotos', '1/1')).details[0].message).toBe('Tu plan permite 1 foto y ya tienes 1.');
+  });
+
+  it('deja como está un detalle que no es «usadas/máximo» o un límite que no es de clubes', () => {
+    expect(limiteLegible(limite('maxPistas', 'Sin hueco')).details[0].message).toBe('Sin hueco');
+    expect(limiteLegible(limite('reservasMes', '100/100')).details[0].message).toBe('100/100');
+  });
+
+  it('no toca otros errores', () => {
+    const otro = new ApiError(409, { error: 'CONFLICT', message: 'Ya hay una pista con ese nombre', details: [{ field: 'nombre', message: '2/2' }] });
+    expect(limiteLegible(otro)).toBe(otro);
+  });
+});
+
+describe('paraMostrar (clubes)', () => {
+  it('quita los detalles internos de un 503', () => {
+    const caido = new ApiError(503, { error: 'SERVICE_UNAVAILABLE', message: 'El servicio de planes no responde', details: [{ field: 'dependency', message: 'space' }] });
+    expect(paraMostrar(caido).details).toEqual([]);
+  });
+
+  it('pone el límite en una frase', () => {
+    expect(paraMostrar(limite('maxFotos', '3/3')).details[0].message).toBe('Tu plan permite 3 fotos y ya tienes 3.');
   });
 });

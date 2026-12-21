@@ -155,7 +155,7 @@ function validatePista(b) {
 }
 
 function limitExceeded(limit, used, max) {
-  throw new MockError(403, 'PLAN_LIMIT_EXCEEDED', `Tu plan permite ${max === 1 ? 'una' : max} ${limit === 'maxPistas' ? 'pistas' : 'fotos'} como máximo`, [
+  throw new MockError(403, 'PLAN_LIMIT_EXCEEDED', 'El club ha llegado al límite de su plan', [
     { field: limit, message: `${used}/${max}` },
   ]);
 }

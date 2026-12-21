@@ -1,7 +1,7 @@
 import ErrorNotice from '../../../components/ErrorNotice.jsx';
-import { sinDetallesInternos } from '../errores.js';
+import { paraMostrar } from '../errores.js';
 
-/** ErrorNotice sin los detalles internos de clubes (qué dependencia ha fallado en un 503) */
+/** ErrorNotice de clubes: sin los detalles internos (qué dependencia ha fallado en un 503) y con los límites del plan en una frase */
 export default function ClubErrorNotice({ error, ...rest }) {
-  return <ErrorNotice error={sinDetallesInternos(error)} {...rest} />;
+  return <ErrorNotice error={paraMostrar(error)} {...rest} />;
 }
