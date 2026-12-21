@@ -10,6 +10,7 @@ import { useToast } from '../../../components/Toaster.jsx';
 import { effectiveLimit, planOf } from '../../../plan/plans.js';
 import { formatNumber } from '../../../utils/format.js';
 import { clubesApi, uploadToS3 } from '../api.js';
+import { subirFoto } from '../fotos.js';
 import useMyClub from '../hooks/useMyClub.js';
 import PistaCard from '../components/PistaCard.jsx';
 import PistaDrawer from '../components/PistaDrawer.jsx';
@@ -85,8 +86,11 @@ export default function PistasPage() {
     if (file.size > MAX_MB * 1024 * 1024) return setFotoError({ message: `La foto pesa más de ${MAX_MB} MB.` });
     setUploading(true);
     try {
-      const { uploadUrl, ...foto } = await clubesApi.createFoto(club.id, { contentType: file.type, nombre: file.name });
-      await uploadToS3(uploadUrl, file);
+      const foto = await subirFoto(
+        { createFoto: clubesApi.createFoto, upload: uploadToS3, removeFoto: clubesApi.removeFoto },
+        club.id,
+        file,
+      );
       setFotos((fs) => [...fs, foto]);
       toast('Foto subida', 'Ya aparece en la ficha del club');
     } catch (err) {

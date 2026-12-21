@@ -3,6 +3,7 @@ const { mountedAt } = require('../../middlewares/metrics');
 const docs = require('../docs');
 const pistas = require('./pistas');
 const suscripcion = require('./suscripcion');
+const fotos = require('./fotos');
 const clubes = require('./clubes');
 
 // Donde monta app.js este router. Las métricas usan el patrón completo de cada recurso.
@@ -15,6 +16,7 @@ const mount = (path, resource) => router.use(path, mountedAt(BASE + path), resou
 mount('/docs', docs);
 mount('/clubes/:id/pistas', pistas);
 mount('/clubes/:id/suscripcion', suscripcion);
+mount('/clubes/:id/fotos', fotos);
 mount('/clubes', clubes);
 
 module.exports = router;

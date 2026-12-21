@@ -1,4 +1,4 @@
-# APIs externas · Nominatim (OpenStreetMap) + AWS S3
+# APIs externas · Nominatim (OpenStreetMap) + Cloudflare R2
 
 ## 1. Nominatim · geocoding de la dirección del club (A5)
 
@@ -46,13 +46,13 @@ Precios consultados el 2026-12-16 en la web de cada proveedor.
 
 **Cuándo cambiar:** si se pasara de ~1 alta por segundo sostenida, o si la OSMF retirara el acceso. El siguiente paso es Geoapify Free (gratis, 5 peticiones/s y uso comercial con atribución). Si hiciera falta un SLA, Geoapify de pago (99,5 %, desde 59 $/mes). Cualquiera de los dos pide añadir su clave al cliente.
 
-## 2. AWS S3 · fotos del club (B8)
+## 2. Cloudflare R2 · fotos del club (B8)
 
 ### Ficha técnica
 
 | | |
 |---|---|
-| Proveedor / API | AWS S3 |
+| Proveedor / API | Cloudflare R2, con su API compatible con S3 ([R2.md](R2.md)) |
 | Uso en PadelCloud | |
 | Endpoints usados | |
 | Autenticación | |

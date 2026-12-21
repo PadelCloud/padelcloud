@@ -2,6 +2,7 @@ const Club = require('../models/Club');
 const AppError = require('../errors/AppError');
 const geocoding = require('../clients/geocoding');
 const space = require('../clients/space');
+const s3 = require('../clients/s3');
 const pistasService = require('./pistas');
 const { publish } = require('../events/publisher');
 const { invalidateClubesCache } = require('../cache/clubes');
@@ -109,12 +110,13 @@ async function deleteClub(club) {
   if (deletedCount === 0) throw notFound();
 }
 
-// El club se borra el último: si falla SPACE o Mongo a mitad, el club sigue ahí y la baja se puede
-// repetir (deleteContract y deleteAllOfClub ya no repiten lo hecho). club.eliminado sale después de
-// todos los pista.eliminada (comunicacion.md §8).
+// El club se borra el último: si falla SPACE, R2 o Mongo a mitad, el club sigue ahí y la baja se puede
+// repetir (deleteContract, deleteAllOfClub y deleteAllFromClub no repiten lo hecho). club.eliminado
+// sale después de todos los pista.eliminada (comunicacion.md §8).
 async function remove(club, options = {}) {
   await space.deleteContract(club.id, options);
   await pistasService.deleteAllOfClub(club);
+  await s3.deleteAllFromClub(club.id, options);
   await deleteClub(club);
   invalidateClubesCache();
   metrics.clubesEliminados.inc();
