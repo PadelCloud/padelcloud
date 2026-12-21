@@ -42,7 +42,7 @@ function contrato(plan, addOns = sin, renovacion = RENOVACION) {
 
 const pistas = (club, n) =>
   Pista.collection.insertMany(Array.from({ length: n }, (_, i) => ({ clubId: club._id, nombre: `Pista ${i + 1}`, tipo: 'cristal', exterior: false, precioHora: 12 })));
-const fotos = (n) => Array.from({ length: n }, (_, i) => ({ url: `https://fotos.example/${i}.jpg` }));
+const fotos = (n) => Array.from({ length: n }, (_, i) => ({ url: `https://fotos.example/${i}.jpg`, key: `clubes/x/${i}.jpg` }));
 
 // El plan del club en la caché del listado (A6): con `nuevo` se ve si se ha vaciado (sale el nuevo) o no.
 const planEnCache = (club, plan) => cachedPlan(club.id, async () => ({ plan, destacado: false }), () => true);
