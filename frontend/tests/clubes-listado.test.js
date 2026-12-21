@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appendPage, loadMoreState } from '../src/features/clubes/listado.js';
+import { appendPage, hasMore, loadMoreState } from '../src/features/clubes/listado.js';
 
 const pagina = (ids, total) => ({ items: ids.map((id) => ({ id })), total });
 
@@ -33,5 +33,21 @@ describe('loadMoreState (clubes)', () => {
     const viejo = pagina(['a'], 2);
     const nuevo = pagina(['x'], 1);
     expect(loadMoreState({ base: viejo, loading: true, error: new Error('503') }, nuevo)).toEqual({ loading: false, error: null });
+  });
+});
+
+// Lo pidió Ángel en la revisión de #144: si la primera carga falla, useAsync deja data en undefined con el
+// error puesto, y la página no puede romperse al decidir si muestra «Ver más clubes».
+describe('hasMore (clubes)', () => {
+  it('hay más si se han cargado menos clubes que el total', () => {
+    expect(hasMore(pagina(['a', 'b'], 3))).toBe(true);
+  });
+
+  it('no hay más cuando están todos', () => {
+    expect(hasMore(pagina(['a', 'b'], 2))).toBe(false);
+  });
+
+  it('la primera carga falla (sin datos): no hay más y no lanza', () => {
+    expect(hasMore(undefined)).toBe(false);
   });
 });
