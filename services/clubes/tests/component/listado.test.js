@@ -1,6 +1,7 @@
 // GET /api/v1/clubes (A6): ?cerca=, ?q=, paginación, destacado y caché del listado.
 jest.mock('../../src/events/broker', () => ({ getChannel: jest.fn(() => null) }));
 jest.mock('../../src/clients/space');
+jest.mock('../../src/clients/s3');
 
 const request = require('supertest');
 const mongoose = require('mongoose');
