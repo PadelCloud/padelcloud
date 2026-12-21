@@ -9,7 +9,7 @@ import useAsync from '../../../hooks/useAsync.js';
 import { clubesApi, PAGE_SIZE } from '../api.js';
 import ClubRow from '../components/ClubRow.jsx';
 import ClubMap from '../components/ClubMap.jsx';
-import { appendPage, loadMoreState } from '../listado.js';
+import { appendPage, hasMore, loadMoreState } from '../listado.js';
 
 function useDebounced(value, ms = 300) {
   const [v, setV] = useState(value);
@@ -100,7 +100,7 @@ export default function ClubesPage() {
           </div>
           <Skeleton height={380} />
         </div>
-      ) : clubs.length === 0 && !error ? (
+      ) : !data ? null : clubs.length === 0 && !error ? (
         <div className="card">
           <EmptyState icon={MapPinOff} title="No hay clubes que coincidan">
             {query ? 'Prueba con otro nombre o dirección.' : 'Todavía no hay clubes dados de alta.'}
@@ -113,7 +113,7 @@ export default function ClubesPage() {
               <ClubRow key={c.id} club={c} index={i} active={hover === c.id} onHover={setHover} />
             ))}
             <ErrorNotice error={more.error} />
-            {clubs.length < data.total && (
+            {hasMore(data) && (
               <Button variant="ghost" block loading={more.loading} disabled={loading} onClick={more.loadMore}>
                 Ver más clubes ({clubs.length} de {data.total})
               </Button>
