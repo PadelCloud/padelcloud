@@ -14,13 +14,15 @@
     "test": "jest",
     "test:unit": "jest tests/unit",
     "test:component": "jest tests/component",
-    "test:outofprocess": "jest tests/outofprocess --testPathIgnorePatterns=/node_modules/"
+    "test:outofprocess": "jest tests/outofprocess --testPathIgnorePatterns=/node_modules/",
+    "test:space-real": "node --env-file-if-exists=../../infra/pricing/.env node_modules/jest/bin/jest.js --config tests/space-real/jest.config.js"
   },
   "jest": {
     "testEnvironment": "node",
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "/tests/outofprocess/"
+      "/tests/outofprocess/",
+      "/tests/space-real/"
     ],
     "setupFiles": [
       "<rootDir>/tests/env.js"
