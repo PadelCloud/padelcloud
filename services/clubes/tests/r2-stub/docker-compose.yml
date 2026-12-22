@@ -1,0 +1,13 @@
+# R2 de mentira (API de S3). Lo usan docker-compose.test.yml (tests out-of-process) y
+# tests/integration/docker-compose.yml (escenarios de integración).
+services:
+  r2-stub:
+    image: node:24-alpine
+    command: node /stub/server.js
+    volumes:
+      - .:/stub:ro
+    healthcheck:
+      test: wget -qO- http://localhost:9000/ || exit 1
+      interval: 2s
+      timeout: 2s
+      retries: 10
