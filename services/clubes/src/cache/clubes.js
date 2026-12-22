@@ -7,11 +7,13 @@
 // invalidateClubesCache() vacía las dos: la llaman el alta, la edición y la baja de un club, y la deben
 // llamar los cambios de pistas, fotos y suscripción, que también cambian lo que sale en el listado.
 const TtlCache = require('./ttlCache');
+const { metrics, initSeries } = require('../metrics');
 
-const store = (maxEntries, ttlMs) => ({ values: new TtlCache({ maxEntries }), pending: new Map(), ttlMs });
+const store = (name, maxEntries, ttlMs) => ({ name, values: new TtlCache({ maxEntries }), pending: new Map(), ttlMs });
 
-const listados = store(500, 30_000);
-const planes = store(5000, 30_000);
+const listados = store('listado', 500, 30_000);
+const planes = store('planes', 5000, 30_000);
+[listados, planes].forEach(({ name }) => initSeries(metrics.cacheLookups, 'resultado', ['acierto', 'fallo'], { cache: name }));
 
 // Sube con cada invalidación: un cálculo que empezó antes no se guarda, porque puede traer datos viejos.
 let generation = 0;
@@ -28,11 +30,16 @@ async function computeAndStore(cache, key, compute, isComplete) {
   }
 }
 
+// Unirse a un cálculo en curso cuenta como acierto: no se vuelve a calcular.
+const countLookup = (cache, hit) => metrics.cacheLookups.inc({ cache: cache.name, resultado: hit ? 'acierto' : 'fallo' });
+
 // isComplete(value) dice si se puede guardar (p. ej., no si SPACE no respondió).
 function remember(cache, key, compute, isComplete) {
   const cached = cache.values.get(key);
+  const hit = cached !== undefined || cache.pending.has(key);
+  countLookup(cache, hit);
   if (cached !== undefined) return Promise.resolve(cached);
-  if (!cache.pending.has(key)) cache.pending.set(key, computeAndStore(cache, key, compute, isComplete));
+  if (!hit) cache.pending.set(key, computeAndStore(cache, key, compute, isComplete));
   return cache.pending.get(key);
 }
 
