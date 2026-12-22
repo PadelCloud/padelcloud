@@ -2,9 +2,11 @@ const Club = require('../models/Club');
 const AppError = require('../errors/AppError');
 const geocoding = require('../clients/geocoding');
 const space = require('../clients/space');
+const s3 = require('../clients/s3');
 const pistasService = require('./pistas');
 const { publish } = require('../events/publisher');
 const { invalidateClubesCache } = require('../cache/clubes');
+const { metrics } = require('../metrics');
 
 // Lo único que el admin puede fijar; el resto (adminId, geo, fotos, fechas) lo pone el servidor.
 const EDITABLE = ['nombre', 'direccion', 'horario'];
@@ -81,6 +83,7 @@ async function create(adminId, datos, options = {}) {
   await save(club);
   await createContract(club, options);
   invalidateClubesCache();
+  metrics.clubesCreados.inc(); // antes del evento: si falla guardarlo, el club ya existe
   await publish('club.creado', { clubId: club.id, adminId: String(club.adminId), nombre: club.nombre });
   return club;
 }
@@ -107,14 +110,16 @@ async function deleteClub(club) {
   if (deletedCount === 0) throw notFound();
 }
 
-// El club se borra el último: si falla SPACE o Mongo a mitad, el club sigue ahí y la baja se puede
-// repetir (deleteContract y deleteAllOfClub ya no repiten lo hecho). club.eliminado sale después de
-// todos los pista.eliminada (comunicacion.md §8).
+// El club se borra el último: si falla SPACE, R2 o Mongo a mitad, el club sigue ahí y la baja se puede
+// repetir (deleteContract, deleteAllOfClub y deleteAllFromClub no repiten lo hecho). club.eliminado
+// sale después de todos los pista.eliminada (comunicacion.md §8).
 async function remove(club, options = {}) {
   await space.deleteContract(club.id, options);
   await pistasService.deleteAllOfClub(club);
+  await s3.deleteAllFromClub(club.id, options);
   await deleteClub(club);
   invalidateClubesCache();
+  metrics.clubesEliminados.inc();
   await publish('club.eliminado', { clubId: club.id, adminId: String(club.adminId) });
 }
 

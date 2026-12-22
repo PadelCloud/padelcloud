@@ -19,17 +19,23 @@ const REQUIRED = [
   'SPACE_URL',
   'SPACE_API_KEY',
   'GEOCODING_URL',
-  'AWS_REGION',
-  'AWS_ACCESS_KEY_ID',
-  'AWS_SECRET_ACCESS_KEY',
+  'S3_ENDPOINT',
+  'S3_PUBLIC_URL',
   'S3_BUCKET',
+  'S3_ACCESS_KEY_ID',
+  'S3_SECRET_ACCESS_KEY',
 ];
+
+// Cloudflare R2 no tiene regiones: el SDK de S3 pide una y R2 espera «auto».
+const DEFAULT_S3_REGION = 'auto';
 
 const URL_PROTOCOLS = {
   MONGO_URL: ['mongodb:', 'mongodb+srv:'],
   RABBITMQ_URL: ['amqp:', 'amqps:'],
   SPACE_URL: ['http:', 'https:'],
   GEOCODING_URL: ['http:', 'https:'],
+  S3_ENDPOINT: ['http:', 'https:'],
+  S3_PUBLIC_URL: ['http:', 'https:'],
 };
 
 function missingVariables(env) {
@@ -49,6 +55,8 @@ function invalidUrls(env) {
     .filter(([name, protocols]) => env[name] && !protocols.includes(protocolOf(env[name])))
     .map(([name, protocols]) => `${name} debe empezar por ${protocols.map((p) => `${p}//`).join(' o ')}`);
 }
+
+const withoutTrailingSlash = (url) => url?.replace(/\/+$/, '') || undefined;
 
 // Las claves PEM llegan en una sola línea con los saltos escritos como \n.
 const pem = (value) => value.replace(/\\n/g, '\n');
@@ -98,11 +106,15 @@ function loadConfig(env = process.env) {
     space: { url: env.SPACE_URL, apiKey: env.SPACE_API_KEY },
     geocoding: { url: env.GEOCODING_URL, minIntervalMs: parseGeocodingInterval(env.GEOCODING_MIN_INTERVAL_MS) },
     pricing: { file: env.PRICING_FILE || DEFAULT_PRICING_FILE },
-    aws: {
-      region: env.AWS_REGION,
-      accessKeyId: env.AWS_ACCESS_KEY_ID,
-      secretAccessKey: env.AWS_SECRET_ACCESS_KEY,
-      s3Bucket: env.S3_BUCKET,
+    // Almacenamiento de las fotos: Cloudflare R2, o MinIO en local; cualquiera con la API de S3
+    // (docs/clubes/R2.md). publicUrl es la dirección pública del bucket.
+    storage: {
+      endpoint: withoutTrailingSlash(env.S3_ENDPOINT),
+      publicUrl: withoutTrailingSlash(env.S3_PUBLIC_URL),
+      bucket: env.S3_BUCKET,
+      region: env.S3_REGION || DEFAULT_S3_REGION,
+      accessKeyId: env.S3_ACCESS_KEY_ID,
+      secretAccessKey: env.S3_SECRET_ACCESS_KEY,
     },
   };
 }

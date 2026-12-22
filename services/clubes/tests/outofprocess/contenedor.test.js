@@ -30,4 +30,13 @@ describe('clubes en contenedor', () => {
     expect(res.status).toBe(404);
     expect(res.body).toMatchObject({ error: 'NOT_FOUND', requestId: res.headers.get('x-request-id') });
   });
+
+  test('GET /metrics responde lo que lee Prometheus, con la petición anterior contada por su patrón', async () => {
+    const res = await fetch(`${BASE}/metrics`);
+    const text = await res.text();
+
+    expect(res.status).toBe(200);
+    expect(text).toMatch(/http_requests_total\{method="GET",route="\/api\/v1\/clubes\/:id",status="404"\} [1-9]/);
+    expect(text).toContain('outbox_eventos_pendientes 0');
+  });
 });
