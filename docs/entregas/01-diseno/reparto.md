@@ -65,7 +65,7 @@
 | **Modelos** | `Partido`, `Torneo`, `JugadorMV` · en la Lambda: `jugadores`, `participaciones`, `partidosProcesados` |
 | **Categorías** | Define los tramos de `categoria` por `nivel` en `docs/ranking/` (los usan torneos y ranking) |
 | **Publica** | `partido.jugado`, `elo.actualizado` |
-| **Consume** | `jugador.*` (mantiene `JugadorMV`), `reserva.cancelada` (aplaza partidos) |
+| **Consume** | `jugador.*` (mantiene `JugadorMV`), `elo.actualizado` (su propio evento: ELO de `JugadorMV`), `reserva.cancelada` (aplaza partidos) |
 | **Llama a** | Reservas (`POST`/`DELETE`, circuit breaker) · Ranking (`POST /elo`) |
 | **Plan (SPACE)** | `torneos`, `torneosMes`, `matchmaking`, `rankingClub` |
 | **Saga** | Crear torneo con reserva de pistas y compensación |
