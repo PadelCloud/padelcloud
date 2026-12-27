@@ -35,13 +35,21 @@ const sobre = (type, data, occurredAt = new Date()) => ({
   data,
 });
 
-/** Una publicación confirmada por el broker (canal de confirmación); sin canal, el broker está caído. */
-function publicarUnaVez(canal, evento) {
+/**
+ * Una publicación confirmada por el broker (canal de confirmación); sin canal, el broker está caído.
+ * Si no confirma en `timeoutMs` (por ejemplo, con flow control por memoria o disco), el intento cuenta como fallido.
+ */
+function publicarUnaVez(canal, evento, timeoutMs) {
   if (!canal) return Promise.reject(new Error('sin conexión con RabbitMQ'));
   const contenido = Buffer.from(JSON.stringify(evento));
   const opciones = { persistent: true, contentType: 'application/json', messageId: evento.id };
   return new Promise((resolve, reject) => {
-    canal.publish(broker.EXCHANGE, evento.type, contenido, opciones, (err) => (err ? reject(err) : resolve()));
+    const timer = setTimeout(() => reject(new Error(`RabbitMQ no ha confirmado el evento en ${timeoutMs} ms`)), timeoutMs);
+    canal.publish(broker.EXCHANGE, evento.type, contenido, opciones, (err) => {
+      clearTimeout(timer);
+      if (err) reject(err);
+      else resolve();
+    });
   });
 }
 
@@ -49,14 +57,17 @@ function publicarUnaVez(canal, evento) {
  * `publicar` **nunca rechaza**: se llama después de guardar y la operación del usuario no se deshace si el broker
  * falla (comunicacion.md §8). Reintenta 3 veces con espera creciente y, si no, lo registra y lo cuenta como fallido.
  * Perder un `elo.actualizado` se corrige solo: el siguiente lleva el ELO acumulado de la Lambda.
+ *
+ * **Se llama sin `await`** (`void publicar(...)`): con el broker caído, los reintentos tardan unos segundos y no
+ * deben retrasar la respuesta al usuario (revisión de Juan en la #155). Así lo usan T12, la saga y T41.
  */
-function createPublisher({ enabled, getChannel = broker.canalDePublicacion, retryDelayMs = 500 }) {
+function createPublisher({ enabled, getChannel = broker.canalDePublicacion, retryDelayMs = 500, confirmTimeoutMs = 2000 }) {
   async function publicar(type, data, { occurredAt } = {}) {
     if (!enabled) return;
     const evento = sobre(type, data, occurredAt);
     for (let intento = 1; intento <= INTENTOS; intento += 1) {
       try {
-        await publicarUnaVez(getChannel(), evento);
+        await publicarUnaVez(getChannel(), evento, confirmTimeoutMs);
         publicados.inc({ type, resultado: 'publicado' });
         return;
       } catch (err) {
