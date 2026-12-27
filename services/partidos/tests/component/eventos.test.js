@@ -124,6 +124,34 @@ describe('Consumidor · entrega, idempotencia y errores', () => {
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining(ev.id));
   });
 
+  test.each([
+    ['sin nombre ni ciudad', { jugadorId, nivel: 3.5, elo: 1500 }],
+    ['sin nivel', { jugadorId, nombre: 'Ana', ciudad: 'Sevilla' }],
+    ['sin jugadorId', { nombre: 'Ana', nivel: 3.5, ciudad: 'Sevilla' }],
+  ])('un jugador.creado %s va a la DLQ sin crear una ficha a medias', async (_caso, data) => {
+    const { canal, msg } = await entregar(evento('jugador.creado', data));
+
+    expect(canal.nack).toHaveBeenCalledWith(msg, false, false);
+    expect(await JugadorMV.countDocuments()).toBe(0);
+  });
+
+  test.each([
+    ['sin elos', { partidoId: newId() }],
+    ['con un elo que no es un número', { partidoId: newId(), elos: [{ jugadorId, elo: 'mucho' }] }],
+    ['con un jugador sin elo', { partidoId: newId(), elos: [{ jugadorId }] }],
+  ])('un elo.actualizado %s va a la DLQ sin reintentar', async (_caso, data) => {
+    const { canal, msg } = await entregar(evento('elo.actualizado', data, { source: 'partidos' }));
+
+    expect(canal.nack).toHaveBeenCalledWith(msg, false, false);
+    expect(canal.sendToQueue).not.toHaveBeenCalled();
+  });
+
+  test('un reserva.cancelada sin reservaId va a la DLQ sin reintentar', async () => {
+    const { canal, msg } = await entregar(evento('reserva.cancelada', { motivo: 'lluvia' }));
+
+    expect(canal.nack).toHaveBeenCalledWith(msg, false, false);
+  });
+
   test('con datos inválidos va a la DLQ sin reintentar: reintentar no los arregla', async () => {
     const { canal, msg } = await entregar(evento('jugador.creado', { jugadorId: 'no-es-un-id', nombre: 'Ana' }));
 
@@ -162,12 +190,33 @@ describe('Consumidor · JugadorMV (jugador.*)', () => {
     expect(await ficha()).toMatchObject({ nombre: 'Ana López', elo: 1490 });
   });
 
-  test('jugador.eliminado borra la ficha', async () => {
-    await entregar(evento('jugador.creado', datosJugador()));
+  test('jugador.eliminado la marca como eliminada y borra sus datos', async () => {
+    await entregar(evento('jugador.creado', datosJugador(), { occurredAt: ANTES }));
 
+    await entregar(evento('jugador.eliminado', { jugadorId }, { occurredAt: DESPUES }));
+
+    const eliminada = await ficha();
+    expect(eliminada).toMatchObject({ eliminado: true, datosActualizadosEn: new Date(DESPUES) });
+    expect(eliminada).not.toHaveProperty('nombre');
+    expect(eliminada).not.toHaveProperty('elo');
+  });
+
+  test('un jugador.actualizado atrasado que llega después de jugador.eliminado no la recupera', async () => {
+    await entregar(evento('jugador.eliminado', { jugadorId }, { occurredAt: DESPUES }));
+
+    const { canal } = await entregar(evento('jugador.actualizado', datosJugador(), { occurredAt: ANTES }));
+
+    expect(canal.ack).toHaveBeenCalled();
+    expect(await ficha()).toMatchObject({ eliminado: true });
+    expect(await ficha()).not.toHaveProperty('nombre');
+  });
+
+  test('un elo.actualizado no toca a un jugador eliminado', async () => {
     await entregar(evento('jugador.eliminado', { jugadorId }));
 
-    expect(await ficha()).toBeNull();
+    await entregar(evento('elo.actualizado', { partidoId: newId(), elos: [{ jugadorId, elo: 1600 }] }, { occurredAt: DESPUES, source: 'partidos' }));
+
+    expect(await ficha()).not.toHaveProperty('elo');
   });
 });
 

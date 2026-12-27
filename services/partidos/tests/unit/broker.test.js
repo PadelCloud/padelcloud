@@ -70,6 +70,15 @@ describe('Conexión con RabbitMQ', () => {
     expect(onMessage).toHaveBeenCalledWith(canalConsumo, msg);
   });
 
+  test('si el canal se cierra mientras se procesa un mensaje, lo registra y Partidos sigue vivo', async () => {
+    const onMessage = jest.fn().mockRejectedValue(new Error('Channel closed'));
+    const { canalConsumo } = await conectarYPreparar({ onMessage });
+
+    await expect(canalConsumo.consume.mock.calls[0][1]({ content: Buffer.from('{}') })).resolves.toBeUndefined();
+
+    expect(console.error).toHaveBeenCalledWith('[rabbitmq] mensaje sin confirmar: Channel closed');
+  });
+
   test('sin consumidor solo publica: no abre el canal de consumo', async () => {
     const { modelo } = await conectarYPreparar();
 

@@ -351,6 +351,17 @@ describe('ELO pendiente', () => {
     expect(ranking.calcularElo).not.toHaveBeenCalled();
   });
 
+  test('un jugador eliminado cuenta como que falta: queda pendiente sin llamar a Ranking', async () => {
+    const partido = await completo();
+    await guardarFichas();
+    await JugadorMV.updateOne({ jugadorId: cuatro[3] }, { $set: { eliminado: true } });
+
+    const res = await jugar(partido);
+
+    expect(res.body.eloPendiente).toBe(true);
+    expect(ranking.calcularElo).not.toHaveBeenCalled();
+  });
+
   test('el job reintenta del más antiguo al más nuevo, sigue si uno falla y no toca los ya calculados', async () => {
     await guardarFichas();
     const jugado = (eloPendiente) => completo({ estado: 'jugado', resultado: RESULTADO, eloPendiente });
