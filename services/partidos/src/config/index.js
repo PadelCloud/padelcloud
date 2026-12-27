@@ -35,4 +35,9 @@ module.exports = {
     url: url('RANKING_URL'),
     apiKey: requireEnv('RANKING_API_KEY'),
   },
+  // Plan del club (infra/pricing/README.md §1): SPACE real en la nube, el mock en local y en la CI.
+  space: {
+    url: url('SPACE_URL'),
+    apiKey: requireEnv('SPACE_API_KEY'),
+  },
 };
