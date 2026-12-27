@@ -10,6 +10,6 @@
 | [comunicacion.md](comunicacion.md) | Contrato técnico entre microservicios: convenciones REST, formato de respuestas y errores, autenticación, llamadas síncronas, eventos y flujos |
 | [reparto.md](reparto.md) | Reparto definitivo: qué hace cada pareja, qué entrega a las demás y cuándo |
 
-**Servicios externos elegidos:** SendGrid (P1), AWS S3 y Google Maps Geocoding (P2), OpenWeather (P3) y AWS Lambda (P4). La ficha técnica y el análisis de la suscripción óptima de cada uno están en `docs/<servicio>/APIS-EXTERNAS.md`.
+**Servicios externos elegidos:** SendGrid (P1), AWS S3 y Nominatim, el geocoding de OpenStreetMap (P2; sustituye a Google Maps, ver `docs/clubes/APIS-EXTERNAS.md`), OpenWeather (P3) y AWS Lambda (P4). La ficha técnica y el análisis de la suscripción óptima de cada uno están en `docs/<servicio>/APIS-EXTERNAS.md`.
 
 Lo que se acuerde aquí sustituye a la propuesta inicial de [CLAUDE.md](../../../CLAUDE.md) en estos cuatro temas. Si después cambia algo, se actualiza este documento y se avisa a las parejas afectadas.

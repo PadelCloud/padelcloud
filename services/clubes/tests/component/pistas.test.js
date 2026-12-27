@@ -19,14 +19,36 @@ const OTRO_ADMIN_ID = '6751a0c2e4b0a1b2c3d4e6ff';
 const TERCER_ADMIN_ID = '6751a0c2e4b0a1b2c3d4e6fe';
 const NO_EXISTE = '6751a0c2e4b0a1b2c3d4e5aa';
 const GEO = { lat: 37.38, lng: -5.97 };
+const HORARIO = [
+  { dias: [1, 2, 3, 4, 5], apertura: '08:00', cierre: '23:00' },
+  { dias: [6, 7], apertura: '09:00', cierre: '14:00' },
+];
+// Lo que cada pista lleva de su club: Reservas lo guarda en su PistaMV.
+const DEL_CLUB = { geo: GEO, horario: HORARIO };
+const OTRO_SITIO = { geo: { lat: 40.42, lng: -3.7 }, horario: [{ dias: [1, 2, 3, 4, 5, 6, 7], apertura: '07:00', cierre: '22:00' }] };
 const PISTA = { nombre: 'Pista 1', tipo: 'cristal', exterior: true, precioHora: 16 };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
-// El modelo Club completo llega con A4: hasta entonces el club se guarda directamente en la colección.
+// El club se guarda directamente en la colección, sin pasar por el modelo Club: estos tests solo
+// necesitan el dueño, el geo y el horario, y así pueden crear clubes sin geo ni horario, como los antiguos.
 // Cada admin tiene un solo club (índice único de A4): los otros clubes de un test son de otros admins.
-async function createClub({ adminId = ADMIN_ID, geo = GEO } = {}) {
-  const { insertedId } = await Club.collection.insertOne({ adminId: new mongoose.Types.ObjectId(adminId), geo });
+async function createClub({ adminId = ADMIN_ID, geo = GEO, horario = HORARIO } = {}) {
+  const { insertedId } = await Club.collection.insertOne({ adminId: new mongoose.Types.ObjectId(adminId), geo, horario });
   return insertedId.toString();
+}
+
+const clubFilter = (clubId) => ({ _id: new mongoose.Types.ObjectId(clubId) });
+
+// Otra petición cambia la ubicación y el horario del club (PUT del club, A4).
+const moveClub = (clubId, cambio = OTRO_SITIO) => Club.collection.updateOne(clubFilter(clubId), { $set: cambio });
+
+// Otra petición hace algo (recibe la pista) justo antes de que se guarde la pista.
+function beforePistaSave(meanwhile) {
+  const { save } = Pista.prototype;
+  jest.spyOn(Pista.prototype, 'save').mockImplementationOnce(async function savedAfterMeanwhile(...args) {
+    await meanwhile(this);
+    return save.apply(this, args);
+  });
 }
 
 const withAuth = (req, token) => (token ? req.set('Authorization', bearer(token)) : req);
@@ -71,10 +93,13 @@ beforeEach(async () => {
   await Promise.all(Object.values(mongoose.connection.collections).map((c) => c.deleteMany({})));
 });
 
-afterEach(() => relay.stop());
+afterEach(() => {
+  relay.stop();
+  jest.restoreAllMocks();
+});
 
 describe('POST /clubes/{id}/pistas', () => {
-  test('crea la pista: 201 con Location, la pista con el geo del club y el evento pista.creada', async () => {
+  test('crea la pista: 201 con Location, la pista con el geo y el horario del club y el evento pista.creada', async () => {
     const clubId = await createClub();
 
     const res = await api.create(clubId, PISTA);
@@ -84,12 +109,34 @@ describe('POST /clubes/{id}/pistas', () => {
       id: expect.stringMatching(/^[0-9a-f]{24}$/),
       clubId,
       ...PISTA,
-      geo: GEO,
+      ...DEL_CLUB,
       creadoEn: expect.stringMatching(ISO_DATE),
       actualizadoEn: expect.stringMatching(ISO_DATE),
     });
     expect(res.headers.location).toBe(`/api/v1/clubes/${clubId}/pistas/${res.body.id}`);
-    expect(await events('pista.creada')).toEqual([{ pistaId: res.body.id, clubId, ...PISTA, geo: GEO }]);
+    expect(await events('pista.creada')).toEqual([{ pistaId: res.body.id, clubId, ...PISTA, ...DEL_CLUB }]);
+  });
+
+  test('si el club se borra mientras se guarda la pista, la publica con el geo y el horario que tenía', async () => {
+    const clubId = await createClub();
+    beforePistaSave(() => Club.collection.deleteOne(clubFilter(clubId)));
+
+    const res = await api.create(clubId, PISTA);
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject(DEL_CLUB);
+    expect(await events('pista.creada')).toEqual([{ pistaId: res.body.id, clubId, ...PISTA, ...DEL_CLUB }]);
+  });
+
+  test('publica la pista con el geo y el horario que tiene el club al guardarla, aunque cambien mientras tanto', async () => {
+    const clubId = await createClub();
+    beforePistaSave(() => moveClub(clubId));
+
+    const res = await api.create(clubId, PISTA);
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject(OTRO_SITIO);
+    expect(await events('pista.creada')).toEqual([{ pistaId: res.body.id, clubId, ...PISTA, ...OTRO_SITIO }]);
   });
 
   test('comprueba maxPistas en SPACE con el club de la ruta y reenvía el X-Request-Id', async () => {
@@ -237,7 +284,7 @@ describe('GET /clubes/{id}/pistas', () => {
     expect(res.status).toBe(200);
     expect(res.headers['x-total-count']).toBe('3');
     expect(res.body.map((p) => p.nombre)).toEqual(['Central', 'Pista 2', 'Pista 10']);
-    expect(res.body[0]).toEqual({ id: expect.any(String), clubId, ...PISTA, nombre: 'Central', geo: GEO, creadoEn: expect.any(String), actualizadoEn: expect.any(String) });
+    expect(res.body[0]).toEqual({ id: expect.any(String), clubId, ...PISTA, nombre: 'Central', ...DEL_CLUB, creadoEn: expect.any(String), actualizadoEn: expect.any(String) });
   });
 
   test('pagina con limit y offset; X-Total-Count sigue siendo el total', async () => {
@@ -278,7 +325,7 @@ describe('GET /clubes/{id}/pistas', () => {
 });
 
 describe('GET /clubes/{id}/pistas/{pistaId}', () => {
-  test('devuelve sin token la pista con el geo del club, como la pide Reservas', async () => {
+  test('devuelve sin token la pista con el geo y el horario del club, como la pide Reservas', async () => {
     const clubId = await createClub();
     const pista = await createPista(clubId);
 
@@ -286,7 +333,16 @@ describe('GET /clubes/{id}/pistas/{pistaId}', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual(pista);
-    expect(res.body).toMatchObject({ id: pista.id, clubId, ...PISTA, geo: GEO });
+    expect(res.body).toMatchObject({ id: pista.id, clubId, ...PISTA, ...DEL_CLUB });
+  });
+
+  test('devuelve geo null y horario vacío si el club se guardó sin ellos (antes de que A4 los exigiera)', async () => {
+    const { insertedId } = await Club.collection.insertOne({ adminId: new mongoose.Types.ObjectId(ADMIN_ID) });
+    const pista = await createPista(insertedId.toString());
+
+    const res = await api.get(insertedId.toString(), pista.id);
+
+    expect(res.body).toMatchObject({ geo: null, horario: [] });
   });
 
   test('devuelve 404 si la pista es de otro club', async () => {
@@ -328,7 +384,19 @@ describe('PUT /clubes/{id}/pistas/{pistaId}', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ...pista, ...CAMBIO, actualizadoEn: expect.stringMatching(ISO_DATE) });
     expect((await api.get(clubId, pista.id)).body).toEqual(res.body);
-    expect(await events('pista.actualizada')).toEqual([{ pistaId: pista.id, clubId, ...CAMBIO, geo: GEO }]);
+    expect(await events('pista.actualizada')).toEqual([{ pistaId: pista.id, clubId, ...CAMBIO, ...DEL_CLUB }]);
+  });
+
+  test('publica la edición con el geo y el horario que tiene el club al guardarla, aunque cambien mientras tanto', async () => {
+    const clubId = await createClub();
+    const pista = await createPista(clubId);
+    beforePistaSave(() => moveClub(clubId));
+
+    const res = await api.replace(clubId, pista.id, CAMBIO);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject(OTRO_SITIO);
+    expect(await events('pista.actualizada')).toEqual([{ pistaId: pista.id, clubId, ...CAMBIO, ...OTRO_SITIO }]);
   });
 
   test('no comprueba el límite del plan: editar no crea pistas', async () => {
@@ -394,11 +462,7 @@ describe('PUT /clubes/{id}/pistas/{pistaId}', () => {
   test('devuelve 404 si otra petición borra la pista mientras se edita', async () => {
     const clubId = await createClub();
     const pista = await createPista(clubId);
-    const { save } = Pista.prototype;
-    jest.spyOn(Pista.prototype, 'save').mockImplementationOnce(async function deletedMeanwhile(...args) {
-      await Pista.deleteOne({ _id: this._id });
-      return save.apply(this, args);
-    });
+    beforePistaSave((saving) => Pista.deleteOne({ _id: saving._id }));
 
     const res = await api.replace(clubId, pista.id, CAMBIO);
 
@@ -430,7 +494,8 @@ describe('DELETE /clubes/{id}/pistas/{pistaId}', () => {
     expect(await events('pista.eliminada')).toEqual([]);
   });
 
-  test('devuelve 404 sin publicar si otra petición borra la pista después de leerla', async () => {
+  // En la API, la otra petición habría publicado el suyo: este sale repetido y Reservas tiene que admitirlo.
+  test('devuelve 404 si otra petición borra la pista después de leerla, con su pista.eliminada ya guardado', async () => {
     const clubId = await createClub();
     const pista = await createPista(clubId);
     const { findOne } = Pista;
@@ -444,17 +509,47 @@ describe('DELETE /clubes/{id}/pistas/{pistaId}', () => {
 
     expectError(res, 404, 'NOT_FOUND');
     expectNoPista(res);
-    expect(await events('pista.eliminada')).toEqual([]);
+    expect(await events('pista.eliminada')).toEqual([{ pistaId: pista.id, clubId }]);
   });
 
-  test('con dos DELETE a la vez (doble clic) uno da 204, el otro 404 y se publica un solo evento', async () => {
+  test('con dos DELETE a la vez (doble clic) uno da 204, el otro 404 y los eventos son de esa pista', async () => {
     const clubId = await createClub();
     const pista = await createPista(clubId);
 
     const results = await Promise.all([api.remove(clubId, pista.id), api.remove(clubId, pista.id)]);
 
     expect(results.map((res) => res.status).sort()).toEqual([204, 404]);
+    const eliminadas = await events('pista.eliminada');
+    expect(eliminadas.length).toBeGreaterThanOrEqual(1);
+    eliminadas.forEach((data) => expect(data).toEqual({ pistaId: pista.id, clubId }));
+  });
+
+  test('si Mongo no puede guardar el pista.eliminada, no borra la pista y repetir el DELETE la borra y publica', async () => {
+    const clubId = await createClub();
+    const pista = await createPista(clubId);
+    jest.spyOn(OutboxEvent, 'fromEvent').mockRejectedValueOnce(new Error('Mongo caído'));
+
+    expectError(await api.remove(clubId, pista.id), 500, 'INTERNAL_ERROR');
+    expect((await api.get(clubId, pista.id)).status).toBe(200);
+
+    expect((await api.remove(clubId, pista.id)).status).toBe(204);
     expect(await events('pista.eliminada')).toEqual([{ pistaId: pista.id, clubId }]);
+  });
+
+  test('si Mongo falla al borrar después de guardar el pista.eliminada, da 500, la pista sigue y el reintento la borra', async () => {
+    const clubId = await createClub();
+    const pista = await createPista(clubId);
+    jest.spyOn(Pista, 'deleteOne').mockRejectedValueOnce(new Error('Mongo caído'));
+
+    expectError(await api.remove(clubId, pista.id), 500, 'INTERNAL_ERROR');
+    expect((await api.get(clubId, pista.id)).status).toBe(200);
+    expect(await events('pista.eliminada')).toEqual([{ pistaId: pista.id, clubId }]);
+
+    expect((await api.remove(clubId, pista.id)).status).toBe(204);
+    expect(await events('pista.eliminada')).toEqual([
+      { pistaId: pista.id, clubId },
+      { pistaId: pista.id, clubId },
+    ]);
   });
 
   test('devuelve 400 INVALID_ID con el campo pistaId si el id de la pista está mal formado', async () => {
@@ -503,6 +598,28 @@ describe('servicio de pistas', () => {
     ]);
   });
 
+  test('si Mongo no puede guardar un pista.eliminada a mitad de deleteAllOfClub, repetirlo publica el de cada pista', async () => {
+    const clubId = await createClub();
+    const p1 = await createPista(clubId, { ...PISTA, nombre: 'Pista 1' });
+    const p2 = await createPista(clubId, { ...PISTA, nombre: 'Pista 2' });
+    const { fromEvent } = OutboxEvent;
+    jest.spyOn(OutboxEvent, 'fromEvent')
+      .mockImplementationOnce((event) => fromEvent.call(OutboxEvent, event))
+      .mockRejectedValueOnce(new Error('Mongo caído'));
+    const club = await Club.findById(clubId);
+
+    await expect(pistasService().deleteAllOfClub(club)).rejects.toThrow('Mongo caído');
+    expect(await Pista.findById(p1.id)).toBeNull();
+    expect(await Pista.findById(p2.id)).not.toBeNull();
+    await pistasService().deleteAllOfClub(club);
+
+    expect((await api.list(clubId)).body).toEqual([]);
+    expect(await events('pista.eliminada')).toEqual([
+      { pistaId: p1.id, clubId },
+      { pistaId: p2.id, clubId },
+    ]);
+  });
+
   test('resumenPistas devuelve por club el total, las exteriores y el precio más bajo, con ceros si no tiene', async () => {
     const clubId = await createClub();
     const otroClub = await createClub({ adminId: OTRO_ADMIN_ID });
@@ -525,14 +642,13 @@ describe('servicio de pistas', () => {
     await expect(pistasService().resumenPistas([])).resolves.toEqual({});
   });
 
-  test('republishAllOfClub publica pista.actualizada de cada pista con el geo actual del club', async () => {
+  test('republishAllOfClub publica pista.actualizada de cada pista con el geo y el horario actuales del club', async () => {
     const clubId = await createClub();
     const pista = await createPista(clubId);
-    const nuevoGeo = { lat: 40.42, lng: -3.7 };
-    await Club.collection.updateOne({ _id: new mongoose.Types.ObjectId(clubId) }, { $set: { geo: nuevoGeo } });
+    await moveClub(clubId);
 
     await pistasService().republishAllOfClub(await Club.findById(clubId));
 
-    expect(await events('pista.actualizada')).toEqual([{ pistaId: pista.id, clubId, ...PISTA, geo: nuevoGeo }]);
+    expect(await events('pista.actualizada')).toEqual([{ pistaId: pista.id, clubId, ...PISTA, ...OTRO_SITIO }]);
   });
 });

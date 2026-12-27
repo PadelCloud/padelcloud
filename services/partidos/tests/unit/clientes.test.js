@@ -112,16 +112,17 @@ describe('Cliente de Ranking', () => {
   const datos = { partidoId: 'p1', clubId: 'c1', parejas: [[], []], ganadora: 0 };
 
   test('calcularElo → POST /elo con x-api-key y sin el JWT', async () => {
-    respond(200, [{ jugadorId: 'j1', elo: 1516 }]);
+    const calculado = { partidoId: 'p1', calculadoEn: '2026-12-16T18:00:00.000Z', elos: [{ jugadorId: 'j1', elo: 1516 }] };
+    respond(200, calculado);
 
-    await expect(ranking.calcularElo(datos, ctx)).resolves.toEqual([{ jugadorId: 'j1', elo: 1516 }]);
+    await expect(ranking.calcularElo(datos, ctx)).resolves.toEqual(calculado);
     expect(lastCall()).toMatchObject({ url: 'http://ranking.test/elo', method: 'POST', body: datos });
     expect(lastCall().headers).toMatchObject({ 'x-api-key': 'test-ranking-key', 'X-Request-Id': 'req-1' });
     expect(lastCall().headers).not.toHaveProperty('Authorization');
   });
 
-  test.each([400, 403, 404])('%i de la Lambda es un fallo de integración → 500, no del usuario', async (status) => {
-    respond(status, { error: 'FORBIDDEN' });
+  test.each([400, 401, 404])('%i de la Lambda es un fallo de integración → 500, no del usuario', async (status) => {
+    respond(status, { error: 'UNAUTHORIZED' });
 
     await expect(ranking.calcularElo(datos, ctx)).rejects.toMatchObject({ status: 500, code: 'INTERNAL_ERROR' });
   });

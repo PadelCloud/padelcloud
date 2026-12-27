@@ -99,7 +99,7 @@ Para cada endpoint nuevo o modificado:
 ## 7. Tests
 
 - Cada función no trivial tiene escenario positivo y negativo, incluidos los caminos de fallo del §3.
-- Los clientes externos (SPACE, Google Maps, S3, broker) van mockeados en `tests/component/`, con dobles fieles a la librería (§3).
+- Los clientes externos (SPACE, geocoding, S3, broker) van mockeados en `tests/component/`, con dobles fieles a la librería (§3).
 - Los tests comprueban comportamiento (código de estado, cuerpo, evento publicado), no detalles internos.
 - Los nombres de los tests describen el caso en español: «devuelve 403 si el club supera maxPistas».
 - Cada `feat` tiene sus tests escritos antes: el commit `test(...)` va antes que el `feat(...)` (`/clubes-alcance` §7).

@@ -1835,7 +1835,7 @@ const FEED = [
             <div class="price"><span class="tiny muted">desde</span><b class="num">${c.desde} €/h</b></div>
           </a>`;
         }).join('')}</div>
-        <div class="map" ${own('P2 · geocoding con Google Maps')}>
+        <div class="map" ${own('P2 · geocoding con Nominatim (OpenStreetMap)')}>
           ${mapSvg()}
           <span class="me-dot" style="left:47%;top:58%" title="Tú"></span>
           ${list.map((c, i) => `<a class="pin ${planOf(c.id).destacado ? 'top' : ''}" href="#/clubes/${c.id}" data-club="${c.id}" style="left:${c.pos.x}%;top:${c.pos.y}%" aria-label="${c.nombre}"><span class="b"><i>${i + 1}</i>${c.nombre.replace(/^(Club Pádel|Pádel) /, '').split(' ').slice(0, 2).join(' ')}</span></a>`).join('')}

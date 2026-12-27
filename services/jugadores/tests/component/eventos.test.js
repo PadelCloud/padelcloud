@@ -7,6 +7,7 @@ const { createConsumer, processEvent } = require('../../src/events/consumer');
 const notificaciones = require('../../src/services/notificaciones');
 const { signToken } = require('../../src/services/token');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
+const { metricValue } = require('../helpers/metrics');
 
 const ID_A = '6751a0c2e4b0a1b2c3d4e5f6';
 const CLUB = '6751a0c2e4b0a1b2c3d4e600';
@@ -69,6 +70,17 @@ describe('publicador de eventos', () => {
     expect(ok).toBe(false);
     expect(getChannel).toHaveBeenCalledTimes(3);
     expect(log).toHaveBeenCalledWith(expect.stringContaining('jugador.eliminado'), 'sin conexión con RabbitMQ');
+  });
+
+  test('cuenta los eventos publicados y fallidos en /metrics', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const labels = (resultado) => ({ type: 'jugador.creado', resultado });
+    const [ok, ko] = [await metricValue('eventos_publicados_total', labels('publicado')), await metricValue('eventos_publicados_total', labels('fallido'))];
+    await createPublisher({ enabled: true, getChannel: () => okChannel() }).publish('jugador.creado', {});
+    await createPublisher({ enabled: true, getChannel: () => null, retryDelayMs: 1 }).publish('jugador.creado', {});
+
+    expect(await metricValue('eventos_publicados_total', labels('publicado'))).toBe(ok + 1);
+    expect(await metricValue('eventos_publicados_total', labels('fallido'))).toBe(ko + 1);
   });
 
   test('sin RABBITMQ_URL no publica nada', async () => {
@@ -224,6 +236,18 @@ describe('ack, reintentos y DLQ', () => {
       headers: { 'x-retries': 2 },
     });
     expect(ch.ack).toHaveBeenCalledWith(msg);
+  });
+
+  test('cuenta los eventos consumidos por tipo y resultado en /metrics', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const value = (type, resultado) => metricValue('eventos_consumidos_total', { type, resultado });
+    const before = [await value('club.creado', 'procesado'), await value('club.creado', 'reintento'), await value('otro', 'dlq')];
+    const ok = mensaje(evento('club.creado', { clubId: CLUB, adminId: ID_A }));
+    await onMessage(channel(), ok);
+    await onMessage(channel(), mensaje(fallo()));
+    await onMessage(channel(), mensaje('no es json'));
+
+    expect([await value('club.creado', 'procesado'), await value('club.creado', 'reintento'), await value('otro', 'dlq')]).toEqual(before.map((n) => n + 1));
   });
 
   test('tras 3 reintentos lo manda a la DLQ', async () => {

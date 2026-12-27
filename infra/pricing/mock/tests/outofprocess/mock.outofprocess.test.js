@@ -1,6 +1,7 @@
 // Contra el contenedor levantado: docker compose -f infra/pricing/mock/docker-compose.yml up --build -d
 const BASE = process.env.SPACE_URL || 'http://localhost:5403';
-const KEY = process.env.SPACE_API_KEY || 'org_outofprocess';
+// La misma que SPACE_MOCK_API_KEY si se levantó el compose con ella; si no, cualquiera vale.
+const KEY = process.env.SPACE_MOCK_API_KEY || process.env.SPACE_API_KEY || 'org_outofprocess';
 const BASICO = '65a000000000000000000001';
 const PRO = '65a000000000000000000002';
 const BASICO_PACK = '65a000000000000000000004';

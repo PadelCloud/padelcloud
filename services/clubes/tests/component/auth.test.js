@@ -7,8 +7,10 @@ const clubesService = require('../../src/services/clubes');
 const Club = require('../../src/models/Club');
 const { publicKey, newKeyPair, signToken, tokenJugador, tokenAdmin, bearer, JUGADOR_ID, ADMIN_ID } = require('../helpers/auth');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
+const { expectError } = require('../helpers/errors');
+const clubes = require('../helpers/clubes');
 
-// App mínima con los middlewares reales: aún no hay rutas de clubes montadas (llegan con A4).
+// App mínima con los middlewares reales, sin las rutas de clubes: así se prueba cada middleware solo.
 const app = express()
   .use(requestId)
   .get('/perfil', authenticate, (req, res) => res.json(req.user))
@@ -26,9 +28,10 @@ const putClub = (id, token) => {
   return token ? req.set('Authorization', bearer(token)) : req;
 };
 
-function expectError(res, status, error) {
-  expect(res.status).toBe(status);
-  expect(res.body).toEqual({ error, message: expect.any(String), requestId: REQUEST_ID });
+// Formato común y además sin details: los 401 y 403 no explican por qué se rechaza el token.
+function expectBareError(res, status, error) {
+  expectError(res, status, error);
+  expect(res.body).not.toHaveProperty('details');
 }
 
 const OTRO_ADMIN_ID = '6751a0c2e4b0a1b2c3d4e6ff';
@@ -37,7 +40,7 @@ describe('authenticate', () => {
   test('devuelve 401 UNAUTHORIZED si no hay cabecera Authorization', async () => {
     const res = await get('/perfil');
 
-    expectError(res, 401, 'UNAUTHORIZED');
+    expectBareError(res, 401, 'UNAUTHORIZED');
   });
 
   test.each([
@@ -47,7 +50,7 @@ describe('authenticate', () => {
   ])('devuelve 401 con %s', async (_caso, authorization) => {
     const res = await get('/perfil', authorization);
 
-    expectError(res, 401, 'UNAUTHORIZED');
+    expectBareError(res, 401, 'UNAUTHORIZED');
   });
 
   test('devuelve 401 si el token está firmado con otra clave', async () => {
@@ -56,7 +59,7 @@ describe('authenticate', () => {
 
     const res = await get('/perfil', bearer(token));
 
-    expectError(res, 401, 'UNAUTHORIZED');
+    expectBareError(res, 401, 'UNAUTHORIZED');
   });
 
   test('devuelve 401 y dice que ha caducado si el token ha caducado', async () => {
@@ -64,7 +67,7 @@ describe('authenticate', () => {
 
     const res = await get('/perfil', bearer(token));
 
-    expectError(res, 401, 'UNAUTHORIZED');
+    expectBareError(res, 401, 'UNAUTHORIZED');
     expect(res.body.message).toMatch(/caducado/);
   });
 
@@ -73,7 +76,7 @@ describe('authenticate', () => {
 
     const res = await get('/perfil', bearer(token));
 
-    expectError(res, 401, 'UNAUTHORIZED');
+    expectBareError(res, 401, 'UNAUTHORIZED');
   });
 
   test('devuelve 401 si el token es HS256 firmado con la clave pública como secreto', async () => {
@@ -81,7 +84,7 @@ describe('authenticate', () => {
 
     const res = await get('/perfil', bearer(token));
 
-    expectError(res, 401, 'UNAUTHORIZED');
+    expectBareError(res, 401, 'UNAUTHORIZED');
   });
 
   test('devuelve 401 si el token está firmado con RS512 aunque la clave sea la buena', async () => {
@@ -89,17 +92,18 @@ describe('authenticate', () => {
 
     const res = await get('/perfil', bearer(token));
 
-    expectError(res, 401, 'UNAUTHORIZED');
+    expectBareError(res, 401, 'UNAUTHORIZED');
   });
 
   test.each([
     ['sin sub', { rol: 'jugador' }],
     ['sin rol', { sub: JUGADOR_ID }],
     ['con un rol desconocido', { sub: JUGADOR_ID, rol: 'superadmin' }],
+    ['con un sub que no es un ObjectId', { sub: 'luis', rol: 'admin_club' }],
   ])('devuelve 401 si el token viene %s', async (_caso, payload) => {
     const res = await get('/perfil', bearer(signToken(payload)));
 
-    expectError(res, 401, 'UNAUTHORIZED');
+    expectBareError(res, 401, 'UNAUTHORIZED');
   });
 
   test('con un token válido deja en req.user el id, el rol y el nombre', async () => {
@@ -123,7 +127,7 @@ describe('requireRole', () => {
   test('devuelve 403 FORBIDDEN si un jugador entra en una ruta de admin_club', async () => {
     const res = await get('/admin', bearer(tokenJugador()));
 
-    expectError(res, 403, 'FORBIDDEN');
+    expectBareError(res, 403, 'FORBIDDEN');
   });
 
   test('deja pasar a un admin_club', async () => {
@@ -141,7 +145,7 @@ describe('requireClubOwner', () => {
     await Club.deleteMany({});
   });
 
-  const crearClub = (adminId = ADMIN_ID) => Club.create({ adminId });
+  const crearClub = (adminId = ADMIN_ID) => clubes.crearClub({ adminId });
 
   test('deja pasar al admin dueño del club y deja el club en req.club', async () => {
     const club = await crearClub();
@@ -166,7 +170,7 @@ describe('requireClubOwner', () => {
 
     const res = await putClub(club.id, tokenAdmin({ clubId: '6751a0c2e4b0a1b2c3d4e5f6' }));
 
-    expectError(res, 403, 'FORBIDDEN');
+    expectBareError(res, 403, 'FORBIDDEN');
   });
 
   test('devuelve 403 aunque el token diga que el club es suyo si adminId es otro', async () => {
@@ -174,7 +178,7 @@ describe('requireClubOwner', () => {
 
     const res = await putClub(club.id, tokenAdmin({ clubId: club.id }));
 
-    expectError(res, 403, 'FORBIDDEN');
+    expectBareError(res, 403, 'FORBIDDEN');
   });
 
   test('devuelve 403 FORBIDDEN si un token de jugador tiene el sub del adminId del club', async () => {
@@ -182,13 +186,13 @@ describe('requireClubOwner', () => {
 
     const res = await putClub(club.id, tokenJugador());
 
-    expectError(res, 403, 'FORBIDDEN');
+    expectBareError(res, 403, 'FORBIDDEN');
   });
 
   test('devuelve 404 NOT_FOUND si el club no existe', async () => {
     const res = await putClub('6751a0c2e4b0a1b2c3d4e5aa', tokenAdmin());
 
-    expectError(res, 404, 'NOT_FOUND');
+    expectBareError(res, 404, 'NOT_FOUND');
   });
 
   test('devuelve 400 INVALID_ID si el id del club está mal formado', async () => {
@@ -204,7 +208,7 @@ describe('requireClubOwner', () => {
 
     const res = await putClub(club.id);
 
-    expectError(res, 401, 'UNAUTHORIZED');
+    expectBareError(res, 401, 'UNAUTHORIZED');
     expect(findById).not.toHaveBeenCalled();
   });
 });
