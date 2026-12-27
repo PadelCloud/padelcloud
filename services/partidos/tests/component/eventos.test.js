@@ -139,6 +139,7 @@ describe('Consumidor · entrega, idempotencia y errores', () => {
     ['sin elos', { partidoId: newId() }],
     ['con un elo que no es un número', { partidoId: newId(), elos: [{ jugadorId, elo: 'mucho' }] }],
     ['con un jugador sin elo', { partidoId: newId(), elos: [{ jugadorId }] }],
+    ['con un null en la lista', { partidoId: newId(), elos: [null] }],
   ])('un elo.actualizado %s va a la DLQ sin reintentar', async (_caso, data) => {
     const { canal, msg } = await entregar(evento('elo.actualizado', data, { source: 'partidos' }));
 
@@ -179,6 +180,20 @@ describe('Consumidor · JugadorMV (jugador.*)', () => {
     await entregar(evento('jugador.actualizado', datosJugador({ nombre: 'Nuevo' }), { occurredAt: DESPUES }));
 
     const { canal } = await entregar(evento('jugador.actualizado', datosJugador({ nombre: 'Viejo' }), { occurredAt: ANTES }));
+
+    expect(canal.ack).toHaveBeenCalled();
+    expect((await ficha()).nombre).toBe('Nuevo');
+  });
+
+  test('si otro evento crea la ficha a la vez (E11000), repite el guardado y no pierde el más nuevo', async () => {
+    const updateOne = JugadorMV.updateOne.bind(JugadorMV);
+    jest.spyOn(JugadorMV, 'updateOne').mockImplementationOnce(async () => {
+      // Mientras tanto, un jugador.creado más antiguo, procesado a la vez (prefetch 10), crea la ficha.
+      await updateOne({ jugadorId }, { $set: { nombre: 'Antiguo', nivel: 3, ciudad: 'Sevilla', datosActualizadosEn: new Date(ANTES) } }, { upsert: true });
+      throw Object.assign(new Error('E11000 duplicate key error'), { code: 11000 });
+    });
+
+    const { canal } = await entregar(evento('jugador.actualizado', datosJugador({ nombre: 'Nuevo' }), { occurredAt: DESPUES }));
 
     expect(canal.ack).toHaveBeenCalled();
     expect((await ficha()).nombre).toBe('Nuevo');
