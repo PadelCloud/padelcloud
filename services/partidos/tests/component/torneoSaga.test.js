@@ -7,7 +7,7 @@ const reservas = require('../../src/clients/reservas');
 const space = require('../../src/clients/space');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
 const { tokenAdmin, newId } = require('../helpers/tokens');
-const { nuevoTorneo } = require('../helpers/torneos');
+const { nuevoTorneo, partidoDelCuadro } = require('../helpers/torneos');
 
 // Saga «crear torneo» (comunicacion.md §10, docs/partidos «Crear torneo (saga)»). Reservas y SPACE, mockeados.
 jest.mock('../../src/clients/reservas');
@@ -97,6 +97,53 @@ describe('Saga crear torneo · todas las reservas van bien', () => {
   });
 });
 
+/** Un cuadro de `n` partidos de 1 h seguidos, desde las 8:00. */
+const cuadroDe = (n) => nuevoTorneo({ partidos: Array.from({ length: n }, (_, i) => partidoDelCuadro(8 + i)) });
+
+describe('Saga crear torneo · reservas en paralelo', () => {
+  test('reserva como mucho 4 partidos a la vez y los apunta todos en su sitio', async () => {
+    let enCurso = 0;
+    let maximo = 0;
+    reservas.crear.mockImplementation(async (reserva) => {
+      enCurso += 1;
+      maximo = Math.max(maximo, enCurso);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      enCurso -= 1;
+      return { id: newId(), ...reserva };
+    });
+    const body = cuadroDe(7);
+
+    const res = await crear(body);
+
+    expect(res.status).toBe(201);
+    expect(res.body.estado).toBe('confirmado');
+    expect(maximo).toBe(4);
+    const ids = await reservasCreadas();
+    const idPorInicio = new Map(reservas.crear.mock.calls.map(([{ inicio }], i) => [inicio, ids[i]]));
+    expect(res.body.partidos.map((p) => p.reservaId)).toEqual(body.partidos.map(({ inicio }) => idPorInicio.get(inicio)));
+  });
+
+  test('si falla una, no pide más reservas y libera las que ya estaban en marcha', async () => {
+    reservasQueFallan({ 1: pistaOcupada });
+
+    const res = await crear(cuadroDe(8));
+
+    expect(res.status).toBe(201);
+    expect(res.body.estado).toBe('rechazado');
+    expect(reservas.crear).toHaveBeenCalledTimes(4);
+    expect(reservasBorradas().sort()).toEqual((await reservasCreadas()).sort());
+    expect(res.body.partidos.every((p) => p.reservaId === null)).toBe(true);
+  });
+
+  test('si fallan varias, el motivo es el del primer partido del cuadro que ha fallado', async () => {
+    reservasQueFallan({ 2: pistaOcupada, 4: () => new AppError(404, 'NOT_FOUND', 'La pista no existe') });
+
+    const res = await crear(cuadroDe(4));
+
+    expect(res.body.motivoRechazo).toBe('No se ha podido reservar el partido 2: La pista está ocupada a esa hora (PISTA_OCUPADA)');
+  });
+});
+
 describe('Saga crear torneo · falla una reserva (compensación)', () => {
   test('201 rechazado: borra las reservas ya creadas, no crea partidos y explica el motivo', async () => {
     reservasQueFallan({ 3: pistaOcupada });
@@ -130,7 +177,7 @@ describe('Saga crear torneo · falla una reserva (compensación)', () => {
       estado: 'rechazado',
       motivoRechazo: 'No se ha podido reservar el partido 1: Fuera de la antelación del plan (PLAN_LIMIT_EXCEEDED)',
     });
-    expect(reservas.borrar).not.toHaveBeenCalled();
+    expect(reservasBorradas().sort()).toEqual((await reservasCreadas()).sort());
   });
 
   test('si una compensación falla, esa reserva se queda en el torneo para liberarla con DELETE', async () => {
@@ -231,5 +278,19 @@ describe('Saga crear torneo · el torneo se borra mientras se reservan sus pista
     expect(reservasBorradas().sort()).toEqual((await reservasCreadas()).sort());
     expect(await Partido.countDocuments()).toBe(0);
     expect(space.revertir).toHaveBeenCalled();
+  });
+
+  test('409 CONFLICT si se borra mientras se compensa: devuelve igualmente el consumo de SPACE', async () => {
+    reservasQueFallan({ 3: pistaOcupada });
+    reservas.borrar.mockImplementation(async () => {
+      await Torneo.deleteMany({});
+    });
+
+    const res = await crear();
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('CONFLICT');
+    expect(reservasBorradas().sort()).toEqual((await reservasCreadas()).sort());
+    expect(space.revertir).toHaveBeenCalledWith(clubId, 'torneos', 'consumo-1', expect.any(Object));
   });
 });
