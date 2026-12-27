@@ -2,7 +2,7 @@
 
 > Estado vivo del trabajo de P4 (Jesús Villalba @jesvii · Juan Ramírez @Juanramire). Las **reglas** están en `CLAUDE.md`; aquí solo **qué falta, quién lo hace y para qué cuenta**.
 > Fuente de requisitos: `Proyecto-2027.pdf`. Contratos: `docs/entregas/01-diseno/` (reparto.md, comunicacion.md, pricing.md).
-> Última actualización: 16 dic 2026 · Estado: API de partidos (T11) en revisión.
+> Última actualización: 27 dic 2026 · Estado: modelo `Torneo` (T20) hecho; CRUD de `/torneos` en curso.
 
 ## Cómo se usa este fichero (para Claude y para nosotros)
 
@@ -67,8 +67,8 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 - [ ] **T15** Tests de componente de partidos: ≥ 15 (crear OK/sin token/datos inválidos/Reservas 409, PUT idempotente, unirse completo, matchmaking sin plan → 403…). · **N9 (30 tests)**
 
 ### Torneos + saga (Jesús)
-- [ ] **T20** Modelo `Torneo` (estados `pendiente`, `confirmado`, `rechazado`) y CRUD `/torneos` para `admin_club`. · **B**
-- [ ] **T21** `services/torneoSaga.js`: comprueba `torneos`/`torneosMes` en SPACE → reserva cada partido → si falla una, `DELETE` de las creadas (404 cuenta como compensada) → `rechazado`; si todo va bien, `confirmado` + registra consumo de `torneosMes`. · **App (deshacer transacciones) + App (límites de uso)**
+- [ ] **T20** Modelo `Torneo` (estados `pendiente`, `confirmado`, `rechazado`) y CRUD `/torneos` para `admin_club`: el `POST` guarda `pendiente` (la saga llega en T21), `PUT` con `inscritos`, `DELETE` libera las reservas (409 si hay un partido `jugado`). Decisiones en `docs/partidos/README.md` §2 (27 dic). · **B**
+- [ ] **T21** `services/torneoSaga.js`: comprueba `torneos`/`torneosMes` en SPACE → reserva cada partido → si falla una, `DELETE` de las creadas (404 cuenta como compensada) → `rechazado` + `revert` de `torneosMes`; si todo va bien, `confirmado`. Crea un `Partido` por reserva con `torneoId` y sin jugadores (los pone el admin con `PUT`, T12). Las reservas pasan por la antelación y `reservasMes` del club (`docs/partidos/README.md` «Crear torneo (saga)»). · **App (deshacer transacciones) + App (límites de uso)**
 - [x] **T22** Clientes `src/clients/reservas.js` y `ranking.js` con `opossum` + timeout; Reservas caído → 503. · **A(g)**
 - [ ] **T23** Tests de la saga: todo OK → `confirmado`; falla una → compensación + `rechazado`; Reservas caído → 503; límite `torneosMes` agotado → 403. + CRUD torneos. ≥ 15. · **N9 (30 tests)**
 
@@ -79,7 +79,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 - [ ] **T32** Tests unitarios de la Lambda (ELO, idempotencia, filtros) y despliegue en AWS (Function URL) con `ranking.yml`. · **A(h), CI**
 
 ### Eventos (Jesús)
-- [ ] **T40** Publicador en `src/events/`: `partido.jugado` y `elo.actualizado` (los espera P1 el 16 dic). `elo.actualizado` lleva `occurredAt = calculadoEn` de la respuesta de `POST /elo`, nunca la hora de publicar (`docs/ranking/README.md` §2 y §4). · **App (cola de mensajes)**
+- [ ] **T40** Publicador en `src/events/publisher.js` con la firma `publicar(type, data, { occurredAt } = {})` (acordada con Juan el 27 dic para T12; mientras tanto, stub): `partido.jugado` y `elo.actualizado` (los espera P1 el 16 dic). `elo.actualizado` lleva `occurredAt = calculadoEn` de la respuesta de `POST /elo`, nunca la hora de publicar (`docs/ranking/README.md` §2 y §4). · **App (cola de mensajes)**
 - [ ] **T41** Consumidor `jugador.*` → `JugadorMV`; consumidor `reserva.cancelada` → partido `aplazado`. Tests con el canal mockeado. **También nuestro propio `elo.actualizado` → `elo` de la `JugadorMV`** (P1 no republica `jugador.actualizado`): enlazarlo a `partidos.events`, guardar `eloActualizadoEn` e ignorar el `elo` de `jugador.actualizado` (`docs/ranking/README.md` §4). · **A(b) + App (cola de mensajes)**
 
 ### Integración
@@ -137,3 +137,4 @@ Cada uno tiene **código propio en backend, frontend y tests** para que quede ev
 | 16 dic | API de partidos (T11): solo el **creador de la reserva** abre un partido (un `admin_club` → 403). Nuevo campo interno `jugadoresReserva` (los que venían en la reserva) para que el `DELETE` solo quite de la reserva a quien se unió por el partido. Si al borrar la reserva ya no existe o está cancelada/empezada, se borra el partido sin más. La comprobación de `matchmaking` en SPACE al abrir pasa a T14. `src/controllers/paginacion.js` sirve también para `/torneos` (T20) | `docs/partidos/README.md` §2 y §3 · [PR #95](https://github.com/PadelCloud/padelcloud/pull/95) |
 | 16 dic | Un partido `jugado` no se borra: `DELETE` → 409 `INVALID_STATE` sin llamar a Reservas, porque su resultado ya cuenta en el ELO y en el ranking del club. Uno `cancelado` sí | `docs/partidos/README.md` §2 · [PR #95](https://github.com/PadelCloud/padelcloud/pull/95) |
 | 16 dic | Lambda de Ranking (T30): `POST /elo` responde `{ partidoId, calculadoEn, elos }`; `elo.actualizado` lo publica Partidos con `occurredAt = calculadoEn` (hora del primer cálculo, igual en cada repetición); idempotencia y concurrencia en una transacción de Mongo; `x-api-key` mal → 401; plan B con el adaptador `src/local.js`. La `JugadorMV` consume nuestro propio `elo.actualizado` (T41). Pendiente: comunicacion.md §7.4 y §8 en un PR aparte y avisar a P1 | `docs/ranking/README.md` §2–§4 |
+| 27 dic | Torneos: el admin manda los partidos (`pistaId`, `inicio`, `fin`) en `POST /torneos` y las parejas con `PUT`; los jugadores de cada partido de torneo, con `PUT /partidos/{id}` (T12), sin entrar en la reserva (no les llegan los emails). `DELETE /torneos/{id}` libera las reservas (409 si hay algún partido `jugado`). La saga hace `revert` de `torneosMes` si acaba `rechazado` y sus reservas pasan por la antelación y `reservasMes` del club. Firma del publicador para T12: `publicar(type, data, { occurredAt })`. Modelo `Torneo` hecho (validación de horas completas, fechas, solapes y plazas) y `src/models/comun.js` | `docs/partidos/README.md` §2 y §3 · Acordado Juan + Jesús |
