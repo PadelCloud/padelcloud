@@ -26,6 +26,8 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p4--partidostorneos--ranking). Res
 | 2026-12-27 | **Las parejas inscritas las pone el `admin_club`** con `PUT /torneos/{id}` (`inscritos: [{ jugador1, jugador2 }]`, como mucho `plazas`) | Subrecurso `/torneos/{id}/parejas` para que se inscriban los jugadores | Menos trabajo para llegar a la entrega. La inscripción desde la app queda fuera |
 | 2026-12-27 | **Los jugadores de cada partido de torneo los pone el `admin_club`** con `PUT /partidos/{id}` (T12). La saga crea un `Partido` por cada reserva, con `torneoId` y sin jugadores | Sacarlos del cuadro de inscritos automáticamente | Reutiliza el `PUT` de partidos. Como `PUT /reservas` ignora `jugadores`, en T12 Partidos los mete también en la reserva con `POST /reservas/{id}/jugadores` y el JWT del admin, que es el creador de las reservas de la saga (sin `x-internal-key`): así les llegan los emails de lluvia y de cancelación. Propuesto por Juan el 27 dic (revisión de la [#151](https://github.com/PadelCloud/padelcloud/pull/151)) |
 | 2026-12-27 | **Borrar un torneo** (`DELETE /torneos/{id}`) libera sus reservas con `DELETE /reservas/{id}` (404 cuenta como hecho) y borra sus partidos. Si Reservas falla → 503 y el torneo no se borra. Con algún partido `jugado` → 409 `INVALID_STATE`. El cupo de `torneosMes` **no** se devuelve (`infra/pricing`) | No dejar borrar un torneo confirmado | El club puede deshacer un torneo y la pista no se queda ocupada. Un partido jugado ya cuenta en el ELO, igual que al borrar un partido |
+| 2026-12-27 | **Si Reservas rechaza una reserva de la saga** (400, 403, 404, 409: pista ocupada, límite o antelación del plan, pista que no existe), `POST /torneos` responde **201 con el torneo `rechazado`** y `motivoRechazo` («No se ha podido reservar el partido 3: … (PISTA_OCUPADA)») | Devolver el error de Reservas y borrar el torneo | Es el contrato (201 con el estado final, comunicacion.md §10) y el mockup enseña los torneos rechazados con su motivo |
+| 2026-12-27 | **Si Reservas no responde a mitad de la saga** (5xx, timeout, breaker abierto) se compensa lo creado, el torneo se **guarda `rechazado`** con su motivo y se responde **503**. Una reserva que no se puede liberar se queda apuntada en el torneo y en el log, y `DELETE /torneos/{id}` la libera después | Borrar el torneo y responder 503 | Si falla también algún `DELETE` de compensación, esas reservas no se pierden: siguen en el torneo hasta que se libere. Es la «revisión manual» de comunicacion.md §7.1 hecha con la API |
 
 ### Abrir un partido
 
@@ -104,8 +106,14 @@ Errores de Reservas al unirse: 403 si la reserva no está abierta · 409 `INVALI
 
 #### Crear torneo (saga)
 
-- Comprueba `torneos` en SPACE consumiendo 1 de `torneosMes`. Si la saga acaba `rechazado`, se hace **`revert`** de ese consumo (`infra/pricing`).
-- **Las reservas de la saga pasan por los límites de Reservas** del club: antelación máxima (7 días en Pro y 14 en Premium; Básico no tiene torneos) y una de `reservasMes` por partido. Un torneo más lejano que la antelación del plan acaba `rechazado`. Hay que tenerlo en cuenta en la demo.
+1. **SPACE:** evalúa `torneos` consumiendo 1 de `torneosMes` en la misma operación. Sin `torneos` en el plan → 403 `FEATURE_NOT_IN_PLAN`; sin cupo → 403 `PLAN_LIMIT_EXCEEDED`; SPACE caído → 503. En los tres casos no se guarda nada. Los datos se validan **antes**, para no gastar una consulta.
+2. Se guarda el torneo **`pendiente`**.
+3. **Una reserva por partido, 4 a la vez**: `POST /reservas { clubId, pistaId, inicio, fin }` con el JWT del admin. Cada `reservaId` se apunta en el torneo en cuanto llega, así que si la saga se corta, las reservas se pueden liberar con `DELETE /torneos/{id}`. En paralelo para que un cuadro de 8–16 partidos quepa en el timeout del gateway (revisión de Juan en la [#153](https://github.com/PadelCloud/padelcloud/pull/153)); como mucho 4 para no cargar de golpe a Reservas ni a SPACE. Tras el primer fallo no se pide ninguna más, pero se espera a las que ya estaban en marcha para poder liberarlas. Si fallan varias, el motivo es el del primer partido del cuadro que ha fallado.
+   - **Las reservas pasan por los límites de Reservas** del club: antelación máxima (7 días en Pro y 14 en Premium; Básico no tiene torneos) y una de `reservasMes` por partido. Un torneo más lejano que la antelación del plan acaba `rechazado`. Hay que tenerlo en cuenta en la demo.
+4. **Si van todas:** un `Partido` por reserva (`torneoId`, el admin como `organizadorId`, sin jugadores, `abierto`) y el torneo pasa a **`confirmado`** → 201.
+5. **Si falla una:** se borran los partidos creados y las reservas ya hechas (`DELETE /reservas/{id}`, 404 cuenta como hecho), el torneo pasa a **`rechazado`** con `motivoRechazo` y se hace **`revert`** del consumo en SPACE (si falla, solo se registra). Responde 201 si Reservas rechazó la reserva y el error (503, 500) si no respondió (decisiones del 27 dic en §2).
+6. **Borrado a mitad:** si alguien hace `DELETE` del torneo mientras se reservan sus pistas o mientras se compensa, la saga lo ve al apuntar la siguiente reserva, al confirmar o al guardar el rechazo (el torneo ya no está `pendiente`), libera lo que haya creado, devuelve el consumo y responde **409 `CONFLICT`**.
+7. **Con un 503 la respuesta no lleva el torneo** (formato de error de comunicacion.md §4), pero se queda guardado `rechazado` con su motivo: el panel del club lo ve en `GET /torneos`. Reintentar crea un torneo nuevo, que es lo esperado; el rechazado se puede borrar con `DELETE`.
 
 ## 3. Desarrollo final
 
@@ -131,17 +139,18 @@ Qué se ha implementado al final (endpoints, modelos, eventos, características 
 - La comprobación de `matchmaking` en SPACE al abrir con `nivelObjetivo` llega en T14.
 - Tests: [`tests/component/partidos.test.js`](../../services/partidos/tests/component/partidos.test.js) (36, con Reservas mockeado).
 
-### API de torneos (T20)
+### API de torneos (T20 y T21)
 
 - [`src/routes/v1/torneos.js`](../../services/partidos/src/routes/v1/torneos.js): todas las rutas piden JWT; `GET` para cualquiera y `POST`, `PUT` y `DELETE` solo para el rol `admin_club`.
 - [`src/controllers/torneos.js`](../../services/partidos/src/controllers/torneos.js) (solo HTTP: 201 + `Location`, `X-Total-Count`, 204) con la misma [paginación](../../services/partidos/src/controllers/paginacion.js) que partidos.
 - [`src/services/torneos.js`](../../services/partidos/src/services/torneos.js):
-  - `POST`: el `clubId` sale del JWT (admin sin club → 403). Se guarda `pendiente`; `estado`, `clubId` y los `reservaId` del cuerpo se ignoran. La saga se engancha aquí en T21.
+  - `POST`: el `clubId` sale del JWT (admin sin club → 403); `estado`, `clubId` y los `reservaId` del cuerpo se ignoran. Lo guarda y lo lleva a su estado final la saga (abajo).
   - `PUT` reemplaza `nombre`, `categoria`, `plazas` e `inscritos` (si falta alguno, 400). Un torneo `rechazado` → 409 `INVALID_STATE`. `fechaInicio`, `fechaFin`, `partidos` y `estado` se ignoran, como hace Reservas con `jugadores`: ya hay reservas hechas y el estado lo pone la saga.
   - `DELETE`: 409 `INVALID_STATE` si algún partido del torneo está `jugado`; si no, `DELETE /reservas/{id}` de cada reserva de la saga con el JWT del admin (404 cuenta como hecho, 503 si Reservas falla y no se borra nada) y después borra sus partidos y el torneo. Si se corta a medias, repetir el `DELETE` termina el trabajo.
+- [`src/services/torneoSaga.js`](../../services/partidos/src/services/torneoSaga.js): la [saga](#crear-torneo-saga) del `POST`, paso a paso. [`src/clients/space.js`](../../services/partidos/src/clients/space.js): `consumir` y `revertir` contra SPACE (infra/pricing/README.md §3.3), con el mismo timeout y circuit breaker que el resto de clientes; ningún 4xx de SPACE es culpa del usuario (→ 500) y un `revert` que SPACE ya no conoce (404) cuenta como hecho.
 - [`src/services/permisos.js`](../../services/partidos/src/services/permisos.js): un `admin_club` solo gestiona lo de su club; lo usan partidos y torneos.
 - Los errores de validación dentro de una lista dan la ruta completa del campo (`partidos.0.fin`).
-- Tests: [`tests/component/torneos.test.js`](../../services/partidos/tests/component/torneos.test.js) (29, con Reservas mockeado) y [`tests/unit/torneo.model.test.js`](../../services/partidos/tests/unit/torneo.model.test.js) (36).
+- Tests: [`tests/component/torneos.test.js`](../../services/partidos/tests/component/torneos.test.js) (29) y [`tests/component/torneoSaga.test.js`](../../services/partidos/tests/component/torneoSaga.test.js) (14), con Reservas y SPACE mockeados; [`tests/unit/space.test.js`](../../services/partidos/tests/unit/space.test.js) (el cliente) y [`tests/unit/torneo.model.test.js`](../../services/partidos/tests/unit/torneo.model.test.js) (36).
 
 ### Resultado y pareja ganadora
 
