@@ -6,6 +6,17 @@ const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
 
 jest.mock('../../src/events/broker');
 
+describe('GET /health/live', () => {
+  test('devuelve 200 aunque fallen Mongo y RabbitMQ', async () => {
+    broker.isConnected.mockReturnValue(false);
+
+    const res = await request(app).get('/health/live');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: 'ok', service: 'clubes', version });
+  });
+});
+
 describe('GET /health', () => {
   test('devuelve 503 degraded si Mongo no está conectado', async () => {
     broker.isConnected.mockReturnValue(true);

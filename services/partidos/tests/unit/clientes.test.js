@@ -74,6 +74,15 @@ describe('Cliente de Reservas', () => {
     await expect(reservas.unirJugador(R, J, ctx)).rejects.toMatchObject({ status: 409, code: 'CONFLICT' });
   });
 
+  test('anadirJugador (el creador añade a otro) → POST con su JWT y sin la clave interna', async () => {
+    respond(201, { id: 'r1', jugadores: ['j1', 'j2'] });
+
+    await reservas.anadirJugador(R, J, ctx);
+    expect(lastCall()).toMatchObject({ url: `${RESERVAS}/${R}/jugadores`, method: 'POST', body: { jugadorId: J } });
+    expect(lastCall().headers).toMatchObject({ Authorization: 'Bearer jwt-del-usuario' });
+    expect(lastCall().headers).not.toHaveProperty('x-internal-key');
+  });
+
   test('quitarJugador → DELETE /reservas/{id}/jugadores/{jugadorId}, sin la clave interna', async () => {
     respond(204);
 
@@ -112,16 +121,17 @@ describe('Cliente de Ranking', () => {
   const datos = { partidoId: 'p1', clubId: 'c1', parejas: [[], []], ganadora: 0 };
 
   test('calcularElo → POST /elo con x-api-key y sin el JWT', async () => {
-    respond(200, [{ jugadorId: 'j1', elo: 1516 }]);
+    const calculado = { partidoId: 'p1', calculadoEn: '2026-12-16T18:00:00.000Z', elos: [{ jugadorId: 'j1', elo: 1516 }] };
+    respond(200, calculado);
 
-    await expect(ranking.calcularElo(datos, ctx)).resolves.toEqual([{ jugadorId: 'j1', elo: 1516 }]);
+    await expect(ranking.calcularElo(datos, ctx)).resolves.toEqual(calculado);
     expect(lastCall()).toMatchObject({ url: 'http://ranking.test/elo', method: 'POST', body: datos });
     expect(lastCall().headers).toMatchObject({ 'x-api-key': 'test-ranking-key', 'X-Request-Id': 'req-1' });
     expect(lastCall().headers).not.toHaveProperty('Authorization');
   });
 
-  test.each([400, 403, 404])('%i de la Lambda es un fallo de integración → 500, no del usuario', async (status) => {
-    respond(status, { error: 'FORBIDDEN' });
+  test.each([400, 401, 404])('%i de la Lambda es un fallo de integración → 500, no del usuario', async (status) => {
+    respond(status, { error: 'UNAUTHORIZED' });
 
     await expect(ranking.calcularElo(datos, ctx)).rejects.toMatchObject({ status: 500, code: 'INTERNAL_ERROR' });
   });

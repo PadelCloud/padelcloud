@@ -57,6 +57,18 @@ describe('Traductor de errores (comunicacion.md §4)', () => {
     });
   });
 
+  test('VersionError (dos cambios a la vez) → 409 CONFLICT', async () => {
+    const { id } = await Partido.create(nuevoPartido());
+    const [uno, otro] = await Promise.all([Partido.findById(id), Partido.findById(id)]);
+    await uno.set('nivelObjetivo', 3).save();
+
+    const res = await pedir(() => otro.set('nivelObjetivo', 4).save());
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('CONFLICT');
+    expect((await Partido.findById(id)).nivelObjetivo).toBe(3);
+  });
+
   test('CastError de un ObjectId → 400 INVALID_ID', async () => {
     const res = await pedir(() => Partido.findById('abc'));
 

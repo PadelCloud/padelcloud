@@ -307,11 +307,14 @@ X-Request-Id: …
   ],
   "ganadora": 0 }
 
-→ 200 [ { "jugadorId": "…a", "elo": 1526 }, { "jugadorId": "…b", "elo": 1496 },
-        { "jugadorId": "…c", "elo": 1509 }, { "jugadorId": "…d", "elo": 1444 } ]
+→ 200 { "partidoId": "6751…", "calculadoEn": "2026-12-16T18:00:00.000Z",
+        "elos": [ { "jugadorId": "…a", "elo": 1526 }, { "jugadorId": "…b", "elo": 1496 },
+                  { "jugadorId": "…c", "elo": 1509 }, { "jugadorId": "…d", "elo": 1444 } ] }
 ```
 
-- Es idempotente por `partidoId`: si se repite, devuelve el mismo resultado sin recalcular.
+- Es idempotente por `partidoId`: si se repite, devuelve el mismo resultado sin recalcular, **también el mismo `calculadoEn`**.
+- `calculadoEn` es la hora en que la Lambda calculó ese partido por primera vez. Partidos la usa como `occurredAt` de `elo.actualizado` ([sección 8](#catálogo)).
+- Sin `x-api-key` o con una incorrecta → `401 UNAUTHORIZED`. Cuerpo inválido → `400 VALIDATION_ERROR`. Detalle en [docs/ranking](../../ranking/README.md#post-elo-t30).
 - Con cada llamada la Lambda **actualiza sus datos de los cuatro jugadores** (nombre, ciudad, nivel, ELO, partidos y victorias) y sus participaciones en el club. Partidos saca `nombre`, `nivel` y `ciudad` de `JugadorMV`.
 
 ### 7.5 Ranking (Lambda) · datos y consulta
@@ -381,7 +384,7 @@ Si SPACE no responde, la operación se rechaza con `503 SERVICE_UNAVAILABLE` (`d
 |---|---|
 | `jugadores.events` | `club.creado`, `club.eliminado`, `reserva.cancelada`, `elo.actualizado` |
 | `reservas.events` | `pista.*` |
-| `partidos.events` | `jugador.*`, `reserva.cancelada` (opcional: `reserva.creada`) |
+| `partidos.events` | `jugador.*`, `reserva.cancelada`, `elo.actualizado` (opcional: `reserva.creada`) |
 
 ### Sobre común
 
@@ -474,11 +477,14 @@ Puede llegar **repetido para la misma pista con `id` distintos**: Clubes lo guar
   "resultado": [ { "pareja1": 6, "pareja2": 4 }, { "pareja1": 7, "pareja2": 5 } ] }
 ```
 
-**`elo.actualizado`** — Partidos → Jugadores
+**`elo.actualizado`** — Partidos → Jugadores (ELO del perfil) y Partidos (`JugadorMV`)
 
 ```json
 { "partidoId": "6751…700", "elos": [ { "jugadorId": "…a", "elo": 1526 }, { "jugadorId": "…b", "elo": 1496 } ] }
 ```
+
+- `occurredAt` es el `calculadoEn` que devuelve la Lambda ([§7.4](#74-partidos--ranking-lambda--calcular-elo)): la hora en que se calculó ese ELO por primera vez, nunca la hora de publicar. Los ELO son acumulados, así que esa hora sigue el orden en que se acumulan, aunque un partido se reintente tarde.
+- Partidos también lo consume para actualizar el `elo` de su `JugadorMV`, porque Jugadores no republica `jugador.actualizado` al aplicarlo.
 
 ### Garantías y reglas
 
@@ -603,9 +609,9 @@ sequenceDiagram
   alt Lambda no responde
     PTD->>PTD: ELO pendiente, un job reintenta
   else correcto
-    PTD->>PTD: actualiza JugadorMV
-    PTD->>MQ: partido.jugado + elo.actualizado
+    PTD->>MQ: partido.jugado + elo.actualizado (occurredAt = calculadoEn)
     MQ->>JUG: actualiza el ELO del perfil
+    MQ->>PTD: actualiza el ELO de JugadorMV
   end
   PTD-->>FE: 200
 ```
