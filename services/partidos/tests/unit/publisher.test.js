@@ -66,6 +66,17 @@ describe('Publicador de eventos', () => {
     expect(enviado(ch, 1).evento).toEqual(enviado(ch, 0).evento);
   });
 
+  test('si el broker no confirma a tiempo, cuenta el intento como fallido y no se queda colgado', async () => {
+    const mudo = { publish: jest.fn(() => true) }; // acepta el mensaje, pero nunca llama al callback (flow control)
+    const antes = await contador('partido.jugado', 'fallido');
+
+    await nuevoPublicador(() => mudo, { confirmTimeoutMs: 10 }).publicar('partido.jugado', {});
+
+    expect(mudo.publish).toHaveBeenCalledTimes(3);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('RabbitMQ no ha confirmado el evento en 10 ms'));
+    expect(await contador('partido.jugado', 'fallido')).toBe(antes + 1);
+  });
+
   test('cuenta los eventos publicados', async () => {
     const antes = await contador('partido.jugado', 'publicado');
 
