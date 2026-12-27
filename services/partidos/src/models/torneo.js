@@ -108,14 +108,21 @@ const torneoSchema = new Schema(
 );
 
 // Reglas entre campos. Van en un hook para que se comprueben siempre, cambie el campo que cambie.
+const DIA_MS = 24 * HORA_MS;
+
+/** Medianoche (UTC) del día de la fecha: `fechaInicio` y `fechaFin` son días, venga o no la hora. */
+const inicioDelDia = (fecha) => new Date(Math.floor(fecha.getTime() / DIA_MS) * DIA_MS);
+
 function validarFechas(torneo) {
   const { fechaInicio, fechaFin, partidos } = torneo;
   if (!fechaInicio || !fechaFin) return;
-  if (fechaFin < fechaInicio) {
+  const desde = inicioDelDia(fechaInicio);
+  const hasta = new Date(inicioDelDia(fechaFin).getTime() + DIA_MS); // incluye todo el último día
+  if (hasta <= desde) {
     torneo.invalidate('fechaFin', 'La fecha de fin no puede ser anterior a la de inicio');
     return;
   }
-  const dentro = (p) => p.inicio >= fechaInicio && p.fin <= fechaFin;
+  const dentro = (p) => p.inicio >= desde && p.fin <= hasta;
   if (partidos && !conFechas(partidos).every(dentro)) {
     torneo.invalidate('partidos', 'Todos los partidos tienen que estar dentro de las fechas del torneo');
   }

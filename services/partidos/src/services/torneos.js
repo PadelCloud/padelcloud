@@ -45,9 +45,12 @@ async function obtenerParaGestionar(id, usuario) {
   return torneo;
 }
 
-/** PUT /torneos/{id}: reemplaza los campos editables; si falta alguno, 400 (como al crear). */
+/** PUT /torneos/{id}: reemplaza los campos editables; si falta alguno, 400 (como al crear). Un rechazado → 409. */
 async function reemplazar(id, datos, usuario) {
   const torneo = await obtenerParaGestionar(id, usuario);
+  if (torneo.estado === 'rechazado') {
+    throw new AppError(409, 'INVALID_STATE', 'El torneo está rechazado: ya no se puede modificar');
+  }
   CAMPOS_EDITABLES.forEach((campo) => torneo.set(campo, datos?.[campo]));
   return torneo.save();
 }
