@@ -31,6 +31,8 @@ module.exports = {
   },
   internalKey: requireEnv('INTERNAL_KEY'),
   reservasUrl: url('RESERVAS_URL'),
+  // Opcional: sin ella no se publican eventos (tests y desarrollo sin broker). En el compose y en Kubero, siempre.
+  rabbitmqUrl: process.env.RABBITMQ_URL || null,
   ranking: {
     url: url('RANKING_URL'),
     apiKey: requireEnv('RANKING_API_KEY'),

@@ -173,7 +173,7 @@ Qué se ha implementado al final (endpoints, modelos, eventos, características 
 - [`src/services/partidoReserva.js`](../../services/partidos/src/services/partidoReserva.js): todo lo que un partido hace con su reserva (abrir, cerrar, cancelar, cambiar jugadores, mover a otra reserva), con lo que se deshace si algo falla.
 - [`src/services/partidoElo.js`](../../services/partidos/src/services/partidoElo.js) y [`src/jobs/eloPendiente.js`](../../services/partidos/src/jobs/eloPendiente.js): resultado, eventos y reintento de los ELO pendientes.
 - [`src/models/jugadorMV.js`](../../services/partidos/src/models/jugadorMV.js): solo el modelo de la vista materializada. **Hasta que T41 la rellene, todos los ELO quedan pendientes.**
-- [`src/events/publisher.js`](../../services/partidos/src/events/publisher.js): **stub** hasta T40. Registra el evento en el log y no lo manda.
+- Los eventos salen por el [publicador](#eventos-publicador-t40), sin `await`: nunca rechaza y, con el broker caído, sus reintentos no retrasan la respuesta.
 - El modelo usa `optimisticConcurrency`: un `save()` sobre datos antiguos lanza `VersionError` (409 `CONFLICT` si vuelve a pasar al repetirlo).
 - Tests: [`tests/component/partidosPut.test.js`](../../services/partidos/tests/component/partidosPut.test.js), con Reservas, Ranking y el publicador mockeados.
 
@@ -207,6 +207,14 @@ Es la regla habitual de los clubes, para poder registrar un partido aunque se ac
 | `6-3, 3-6, 2-2` | Nadie → 400 |
 | `6-3, 3-6` | Nadie → 400 |
 | `4-2` | Pareja 1: va por delante |
+
+### Eventos: publicador (T40)
+
+- [`src/events/publisher.js`](../../services/partidos/src/events/publisher.js): `publicar(type, data, { occurredAt } = {})`, la firma acordada con Juan para T12. Monta el sobre común (`id` UUID, `version: 1`, `source: 'partidos'`, `occurredAt`: el que le pasan o ahora) y lo publica en `padelcloud.events` con el `type` como routing key, persistente, `contentType: application/json` y `messageId` = `id` (infra/rabbitmq/README.md «Publicar»), por un canal de confirmación.
+- **Nunca rechaza** (decisión del 27 dic): si RabbitMQ no confirma (o no lo hace en **2 s**, por ejemplo con *flow control*) o no hay conexión, reintenta 3 veces con espera creciente y, si no, lo registra en el log y lo cuenta como `fallido`. **Se llama sin `await`** (`void publicar(...)`): con el broker caído los reintentos tardan unos segundos y no deben retrasar la respuesta (revisión de Juan en la [#155](https://github.com/PadelCloud/padelcloud/pull/155)). No se deshace la operación del usuario (comunicacion.md §8). Se eligió frente a un *outbox* en Mongo como el de Clubes porque perder un `elo.actualizado` se corrige solo (el siguiente lleva el ELO acumulado de la Lambda) y `partido.jugado` no tiene consumidores.
+- [`src/events/broker.js`](../../services/partidos/src/events/broker.js): conexión con reconexión automática de `amqplib` (`recovery`); comprueba el exchange con `checkExchange`, nunca lo declara. Partidos arranca y atiende peticiones aunque RabbitMQ no esté. `RABBITMQ_URL` es opcional: sin ella no se publica nada (tests y desarrollo sin broker); **ojo al desplegar (T58)**, porque sin ella Partidos arranca y solo lo avisa en el log. Con `SIGTERM` (así para Kubero el contenedor) o `SIGINT`, [`src/server.js`](../../services/partidos/src/server.js) deja de aceptar peticiones, termina las que hay y cierra RabbitMQ y Mongo.
+- Métrica `eventos_publicados_total { type, resultado }` (`publicado`/`fallido`), con las series a 0 desde el arranque, para el panel (T51).
+- Tests: [`tests/unit/publisher.test.js`](../../services/partidos/tests/unit/publisher.test.js) y [`tests/unit/broker.test.js`](../../services/partidos/tests/unit/broker.test.js). Probado además contra el RabbitMQ de `infra/rabbitmq`: un `elo.actualizado` llega a `jugadores.events` con su `occurredAt`, y con el broker apagado se registra el fallo sin tirar el proceso.
 
 ## 4. Cambios en contratos compartidos
 
