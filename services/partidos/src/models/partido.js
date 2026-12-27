@@ -1,6 +1,7 @@
 const { Schema, model } = require('mongoose');
 const { ESTADOS } = require('./partidoEstados');
 const { estaTerminado, esPosible, ganadora } = require('./partidoResultado');
+const { sinRepetidos, opcionesEsquema } = require('./comun');
 
 const { ObjectId } = Schema.Types;
 
@@ -24,8 +25,6 @@ const soloUltimoAMedias = (sets) => sets.slice(0, -1).every(estaTerminado);
 // Sin sets no se comprueba: que falte el resultado depende del estado (validarResultadoSegunEstado).
 const hayGanadora = (sets) => sets.length === 0 || ganadora(sets) !== null;
 
-const sinRepetidos = (ids) => new Set(ids.map(String)).size === ids.length;
-
 const partidoSchema = new Schema(
   {
     reservaId: { type: ObjectId, required: [true, 'Falta la reserva'], unique: true },
@@ -41,6 +40,9 @@ const partidoSchema = new Schema(
         { validator: sinRepetidos, message: 'Un jugador no puede estar dos veces' },
       ],
     },
+    // Los que ya venían en la reserva al abrir el partido. Al borrarlo solo se quita de la reserva a los demás,
+    // los que se unieron por el partido. Es interno: no sale en el JSON.
+    jugadoresReserva: { type: [ObjectId], default: [] },
     nivelObjetivo: {
       type: Number,
       min: [NIVEL_MIN, `El nivel mínimo es ${NIVEL_MIN}`],
@@ -48,6 +50,7 @@ const partidoSchema = new Schema(
     },
     estado: {
       type: String,
+      required: [true, 'Falta el estado'],
       enum: { values: ESTADOS, message: `Debe ser uno de: ${ESTADOS.join(', ')}` },
       default: 'abierto',
     },
@@ -61,18 +64,12 @@ const partidoSchema = new Schema(
         { validator: hayGanadora, message: 'Ninguna pareja va ganando: el partido no se puede marcar como jugado' },
       ],
     },
+    // Jugado, pero Ranking aún no ha calculado su ELO: lo reintenta el job (src/jobs/eloPendiente.js).
+    eloPendiente: { type: Boolean, default: false },
   },
-  {
-    timestamps: { createdAt: 'creadoEn', updatedAt: 'actualizadoEn' },
-    toJSON: {
-      virtuals: true,
-      versionKey: false,
-      transform: (doc, ret) => {
-        delete ret._id;
-        return ret;
-      },
-    },
-  },
+  // jugadoresReserva es interno: no sale en el JSON. Con optimisticConcurrency, dos cambios a la vez no se pisan:
+  // el segundo save() lanza VersionError.
+  { ...opcionesEsquema(['jugadoresReserva']), optimisticConcurrency: true },
 );
 
 // Reglas entre campos. Van en un hook para que se comprueben siempre, cambie el campo que cambie.

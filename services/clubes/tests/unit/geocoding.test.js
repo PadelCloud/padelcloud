@@ -8,6 +8,8 @@ const GEOCODING_DOWN = [{ field: 'dependency', message: 'geocoding' }];
 let geocoding;
 let fetchMock;
 
+const { metricValue } = require('../helpers/metrics');
+
 // Cada test parte de un módulo nuevo: ni la caché, ni el breaker, ni el rate limit pasan de un test a otro.
 function loadClient(env = {}) {
   jest.resetModules();
@@ -288,5 +290,95 @@ describe('rate limit', () => {
 
     await expectAppError(geocoding.geocode(DIRECCION), 503, 'SERVICE_UNAVAILABLE');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+// A8: métricas para el panel de Grafana de clubes. Cada test carga módulos nuevos, así que los
+// contadores empiezan en 0.
+describe('métricas', () => {
+  const cache = (resultado) => metricValue('cache_consultas_total', { cache: 'geocoding', resultado });
+  const llamadas = (resultado) => metricValue('dependencia_llamadas_total', { dependencia: 'geocoding', resultado });
+  const circuito = () => metricValue('circuito_estado', { dependencia: 'geocoding' });
+
+  test('cuenta los aciertos y los fallos de la caché', async () => {
+    fetchMock.mockResolvedValue(found());
+
+    await geocoding.geocode(DIRECCION);
+    await geocoding.geocode(DIRECCION);
+    await geocoding.geocode(DIRECCION.toUpperCase());
+
+    expect(await cache('fallo')).toBe(1);
+    expect(await cache('acierto')).toBe(2);
+  });
+
+  test('cuenta cada búsqueda en Nominatim por resultado: encontrada, no encontrada, caída o error', async () => {
+    fetchMock
+      .mockResolvedValueOnce(found())
+      .mockResolvedValueOnce(notFound())
+      .mockResolvedValueOnce(down())
+      .mockResolvedValueOnce(json(403, { error: 'Access blocked' }));
+
+    await geocoding.geocode('Calle 1, Sevilla');
+    await geocoding.geocode('Calle 2, Sevilla').catch(() => {});
+    await geocoding.geocode('Calle 3, Sevilla').catch(() => {});
+    await geocoding.geocode('Calle 4, Sevilla').catch(() => {});
+
+    expect(await llamadas('encontrada')).toBe(1);
+    expect(await llamadas('no_encontrada')).toBe(1);
+    expect(await llamadas('caida')).toBe(1);
+    expect(await llamadas('error')).toBe(1);
+  });
+
+  test('un acierto de la caché no cuenta como búsqueda en Nominatim', async () => {
+    fetchMock.mockResolvedValue(found());
+
+    await geocoding.geocode(DIRECCION);
+    await geocoding.geocode(DIRECCION);
+
+    expect(await llamadas('encontrada')).toBe(1);
+  });
+
+  test('con el breaker abierto cuenta la búsqueda como rechazada', async () => {
+    fetchMock.mockImplementation(async () => down());
+    await failTimes(5);
+
+    await geocoding.geocode(DIRECCION).catch(() => {});
+
+    expect(await llamadas('caida')).toBe(5);
+    expect(await llamadas('rechazada')).toBe(1);
+  });
+
+  test('con otra búsqueda en curso cuenta la nueva como descartada', async () => {
+    let responder;
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => { responder = resolve; }));
+
+    const enCurso = geocoding.geocode(DIRECCION);
+    await geocoding.geocode('Calle Betis 41, Sevilla').catch(() => {});
+    while (!responder) await new Promise((resolve) => setTimeout(resolve, 5));
+    responder(found());
+    await enCurso;
+
+    expect(await llamadas('descartada')).toBe(1);
+    expect(await llamadas('encontrada')).toBe(1);
+  });
+
+  test('el estado del circuito vale 0 cerrado y 2 al abrirse', async () => {
+    expect(await circuito()).toBe(0);
+    fetchMock.mockImplementation(async () => down());
+
+    await failTimes(5);
+
+    expect(await circuito()).toBe(2);
+  });
+
+  test('mide la duración de cada búsqueda en Nominatim, también de las que fallan', async () => {
+    const count = () => metricValue('dependencia_duracion_segundos_count', { dependencia: 'geocoding' });
+    fetchMock.mockResolvedValueOnce(found()).mockResolvedValueOnce(down());
+
+    await geocoding.geocode(DIRECCION);
+    await geocoding.geocode(DIRECCION);
+    await geocoding.geocode('Calle Betis 41, Sevilla').catch(() => {});
+
+    expect(await count()).toBe(2);
   });
 });

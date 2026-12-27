@@ -43,9 +43,13 @@ const unirJugador = async (reservaId, jugadorId, ctx) =>
     extraHeaders: { 'x-internal-key': config.internalKey },
   });
 
+/** El creador de la reserva añade a otro jugador con su propio JWT, sin la clave interna (docs/reservas). */
+const anadirJugador = async (reservaId, jugadorId, ctx) =>
+  client.request({ method: 'POST', path: `/${idSeguro(reservaId)}/jugadores`, body: { jugadorId }, ctx });
+
 const quitarJugador = async (reservaId, jugadorId, ctx) =>
   client
     .request({ method: 'DELETE', path: `/${idSeguro(reservaId)}/jugadores/${idSeguro(jugadorId)}`, ctx })
     .then(() => undefined, ignoreNotFound);
 
-module.exports = { obtener, actualizar, crear, borrar, unirJugador, quitarJugador, circuit: client.circuit };
+module.exports = { obtener, actualizar, crear, borrar, unirJugador, anadirJugador, quitarJugador, circuit: client.circuit };

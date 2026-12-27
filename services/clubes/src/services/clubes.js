@@ -6,6 +6,7 @@ const s3 = require('../clients/s3');
 const pistasService = require('./pistas');
 const { publish } = require('../events/publisher');
 const { invalidateClubesCache } = require('../cache/clubes');
+const { metrics } = require('../metrics');
 
 // Lo único que el admin puede fijar; el resto (adminId, geo, fotos, fechas) lo pone el servidor.
 const EDITABLE = ['nombre', 'direccion', 'horario'];
@@ -82,6 +83,7 @@ async function create(adminId, datos, options = {}) {
   await save(club);
   await createContract(club, options);
   invalidateClubesCache();
+  metrics.clubesCreados.inc(); // antes del evento: si falla guardarlo, el club ya existe
   await publish('club.creado', { clubId: club.id, adminId: String(club.adminId), nombre: club.nombre });
   return club;
 }
@@ -117,6 +119,7 @@ async function remove(club, options = {}) {
   await s3.deleteAllFromClub(club.id, options);
   await deleteClub(club);
   invalidateClubesCache();
+  metrics.clubesEliminados.inc();
   await publish('club.eliminado', { clubId: club.id, adminId: String(club.adminId) });
 }
 
