@@ -21,7 +21,7 @@ const DUPLICATE_KEY = 11000;
 const HANDLERS = {
   'jugador.creado': (data, ev) => jugadoresMV.guardarJugador(data, ev.occurredAt),
   'jugador.actualizado': (data, ev) => jugadoresMV.guardarJugador(data, ev.occurredAt),
-  'jugador.eliminado': (data) => jugadoresMV.eliminarJugador(data),
+  'jugador.eliminado': (data, ev) => jugadoresMV.eliminarJugador(data, ev.occurredAt),
   'elo.actualizado': (data, ev) => jugadoresMV.actualizarElos(data, ev.occurredAt),
   'reserva.cancelada': (data) => aplazarPorReservaCancelada(data),
 };
@@ -40,7 +40,9 @@ for (const type of [...Object.keys(HANDLERS), 'otro']) {
 const contar = (type, resultado) => consumidos.inc({ type: Object.hasOwn(HANDLERS, type) ? type : 'otro', resultado });
 
 const esperar = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const esPermanente = (err) => err instanceof MongooseError.ValidationError || err instanceof MongooseError.CastError;
+// Datos que no se pueden procesar nunca: reintentar no los arregla (400 VALIDATION_ERROR de los servicios incluido).
+const esPermanente = (err) =>
+  err instanceof MongooseError.ValidationError || err instanceof MongooseError.CastError || err.status === 400;
 
 function leer(msg) {
   try {

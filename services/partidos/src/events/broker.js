@@ -31,7 +31,13 @@ async function prepararConsumo(modelo, onMessage) {
   canal.on('error', registrarError('canal de consumo'));
   await canal.prefetch(PREFETCH);
   await canal.checkQueue(QUEUE);
-  await canal.consume(QUEUE, (msg) => onMessage(canal, msg));
+  // Si el canal se cierra a mitad (por ejemplo, durante la espera de un reintento), el ack o el reenvío fallan:
+  // se registra y RabbitMQ reentrega el mensaje sin confirmar al reconectar. Sin el catch, Node terminaría el proceso.
+  const recibir = (msg) =>
+    Promise.resolve()
+      .then(() => onMessage(canal, msg))
+      .catch(registrarError('mensaje sin confirmar'));
+  await canal.consume(QUEUE, recibir);
 }
 
 /**

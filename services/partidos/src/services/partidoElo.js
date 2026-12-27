@@ -1,12 +1,16 @@
 const Partido = require('../models/partido');
 const JugadorMV = require('../models/jugadorMV');
+const { ACTIVA } = require('./jugadoresMV');
 const { ganadora } = require('../models/partidoResultado');
 const ranking = require('../clients/ranking');
 const { publicar } = require('../events/publisher');
 
-/** Las dos parejas con los datos que pide `POST /elo`, en el orden de `jugadores` (comunicacion.md §7.4). */
+/**
+ * Las dos parejas con los datos que pide `POST /elo`, en el orden de `jugadores` (comunicacion.md §7.4).
+ * Un jugador eliminado cuenta como que no está: su ficha ya no tiene datos.
+ */
 async function parejasDe(partido) {
-  const fichas = await JugadorMV.find({ jugadorId: { $in: partido.jugadores } });
+  const fichas = await JugadorMV.find({ jugadorId: { $in: partido.jugadores }, ...ACTIVA });
   const porId = new Map(fichas.map((ficha) => [String(ficha.jugadorId), ficha]));
   const jugadores = partido.jugadores.map((id) => {
     const ficha = porId.get(String(id));
