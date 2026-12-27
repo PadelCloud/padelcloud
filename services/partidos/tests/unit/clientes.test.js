@@ -74,6 +74,15 @@ describe('Cliente de Reservas', () => {
     await expect(reservas.unirJugador(R, J, ctx)).rejects.toMatchObject({ status: 409, code: 'CONFLICT' });
   });
 
+  test('anadirJugador (el creador añade a otro) → POST con su JWT y sin la clave interna', async () => {
+    respond(201, { id: 'r1', jugadores: ['j1', 'j2'] });
+
+    await reservas.anadirJugador(R, J, ctx);
+    expect(lastCall()).toMatchObject({ url: `${RESERVAS}/${R}/jugadores`, method: 'POST', body: { jugadorId: J } });
+    expect(lastCall().headers).toMatchObject({ Authorization: 'Bearer jwt-del-usuario' });
+    expect(lastCall().headers).not.toHaveProperty('x-internal-key');
+  });
+
   test('quitarJugador → DELETE /reservas/{id}/jugadores/{jugadorId}, sin la clave interna', async () => {
     respond(204);
 

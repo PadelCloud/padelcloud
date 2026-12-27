@@ -2,7 +2,7 @@
 
 > Estado vivo del trabajo de P4 (Jesús Villalba @jesvii · Juan Ramírez @Juanramire). Las **reglas** están en `CLAUDE.md`; aquí solo **qué falta, quién lo hace y para qué cuenta**.
 > Fuente de requisitos: `Proyecto-2027.pdf`. Contratos: `docs/entregas/01-diseno/` (reparto.md, comunicacion.md, pricing.md).
-> Última actualización: 27 dic 2026 · Estado: saga de torneos (T21) lista para PR.
+> Última actualización: 27 dic 2026 · Estado: saga de torneos (T21) en `dev` y `PUT` de partidos (T12) en `dev`; siguiente de Juan, T13.
 
 ## Cómo se usa este fichero (para Claude y para nosotros)
 
@@ -39,7 +39,7 @@ Leyenda de lo que cubre cada tarea:
 
 | Otros requisitos de nivel | Nivel | Estado |
 |---|---|---|
-| ≥ 30 pruebas de componente, positivas y negativas | N9 | 103/30 (36 de `/partidos`, 29 de `/torneos`, 14 de la saga, 24 de `/health`, errores y JWT) |
+| ≥ 30 pruebas de componente, positivas y negativas | N9 | 172/30 (101 de `/partidos`, 29 de `/torneos`, 18 de la saga, 24 de `/health`, errores y JWT) |
 | OpenAPI (Swagger) de `/partidos`, `/torneos`, `/ranking` | N7 | ☐ |
 | Análisis de la suscripción óptima de AWS Lambda | N9 | ☐ |
 
@@ -61,7 +61,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 ### Partidos (Juan)
 - [x] **T10** Modelo `Partido` con validación Mongoose (estados `abierto`, `completo`, `jugado`, `aplazado`, `cancelado`; 4 jugadores máx.; `reservaId`, `clubId`, `organizadorId`). Transiciones según `docs/partidos/README.md` §2: `jugado` y `cancelado` son finales. · **B (persistencia + validación)** · [PR #15](https://github.com/PadelCloud/padelcloud/pull/15)
 - [x] **T11** `POST /partidos { reservaId, nivelObjetivo }`: abre el partido desde una reserva del organizador (`GET` y `PUT` con `abierta: true` en Reservas, ver `docs/partidos/README.md` «Abrir un partido»), 201 + `Location`. `GET` lista con paginación + `X-Total-Count`, `GET /{id}`, `DELETE` 204. · **B (GET/POST/DELETE + códigos)** · [PR #95](https://github.com/PadelCloud/padelcloud/pull/95)
-- [ ] **T12** `PUT /partidos/{id}` reemplazo completo, incluido el resultado; **idempotente**: solo al **pasar** a `jugado` llama a Ranking y publica eventos. · **B (PUT) + riesgo del 4 si se hace mal**
+- [x] **T12** `PUT /partidos/{id}` reemplazo completo, incluido el resultado; **idempotente**: solo al **pasar** a `jugado` llama a Ranking y publica eventos. También cancelar, reprogramar un aplazado y los jugadores de los partidos de torneo. Job que reintenta los ELO pendientes. · **B (PUT) + riesgo del 4 si se hace mal** · [PR #154](https://github.com/PadelCloud/padelcloud/pull/154)
 - [ ] **T13** Subrecurso de jugadores (según T00) con 409 si está completo, 403 si el nivel no encaja y 403 si es un `admin_club`. Primero se une en Reservas con su JWT y, si falla al guardar, se deshace (`docs/partidos/README.md` «Unirse y salir»). **Depende de P3:** el campo `abierta` y el alta del que se une (acordado el 11 dic, lo implementan ellos). · **B**
 - [ ] **T14** Matchmaking: `GET /partidos?abiertos=true&nivel=` restringido por la feature `matchmaking` del plan del club (SPACE, cliente propio en `src/clients/space.js`). · **App (pricing autoadaptable, N5)**
 - [ ] **T15** Tests de componente de partidos: ≥ 15 (crear OK/sin token/datos inválidos/Reservas 409, PUT idempotente, unirse completo, matchmaking sin plan → 403…). · **N9 (30 tests)**
@@ -80,8 +80,8 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
   - ✅ CI y contenedor: `ranking.yml` (lint, tests e imagen), `Dockerfile` del plan B y `GET /health`. Falta: tests de los filtros (con T31), despliegue en AWS y pasar la URL a P1.
 
 ### Eventos (Jesús)
-- [ ] **T40** Publicador en `src/events/publisher.js` con la firma `publicar(type, data, { occurredAt } = {})` (acordada con Juan el 27 dic para T12; mientras tanto, stub): `partido.jugado` y `elo.actualizado` (los espera P1 el 16 dic). `elo.actualizado` lleva `occurredAt = calculadoEn` de la respuesta de `POST /elo`, nunca la hora de publicar (`docs/ranking/README.md` §2 y §4). · **App (cola de mensajes)**
-- [ ] **T41** Consumidor `jugador.*` → `JugadorMV`; consumidor `reserva.cancelada` → partido `aplazado`. Tests con el canal mockeado. **También nuestro propio `elo.actualizado` → `elo` de la `JugadorMV`** (P1 no republica `jugador.actualizado`): enlazarlo a `partidos.events`, guardar `eloActualizadoEn` e ignorar el `elo` de `jugador.actualizado` (`docs/ranking/README.md` §4). · **A(b) + App (cola de mensajes)**
+- [ ] **T40** Publicador en `src/events/publisher.js` con la firma `publicar(type, data, { occurredAt } = {})` (acordada con Juan el 27 dic para T12; mientras tanto, stub): `partido.jugado` y `elo.actualizado` (los espera P1 el 16 dic). `elo.actualizado` lleva `occurredAt = calculadoEn` de la respuesta de `POST /elo`, nunca la hora de publicar (`docs/ranking/README.md` §2 y §4). T12 deja el stub y ya lo llama: basta con sustituir `src/events/publisher.js` (no puede lanzar). · **App (cola de mensajes)**
+- [ ] **T41** Consumidor `jugador.*` → `JugadorMV`; consumidor `reserva.cancelada` → partido `aplazado`. Tests con el canal mockeado. El modelo `src/models/jugadorMV.js` ya existe (T12): hasta que se rellene, los ELO quedan pendientes. **También nuestro propio `elo.actualizado` → `elo` de la `JugadorMV`** (P1 no republica `jugador.actualizado`): enlazarlo a `partidos.events`, guardar `eloActualizadoEn` e ignorar el `elo` de `jugador.actualizado` (`docs/ranking/README.md` §4). · **A(b) + App (cola de mensajes)**
 
 ### Integración
 - [ ] **T45** Escenarios de integración de nuestros flujos (crear partido → reserva; resultado → ELO; torneo con compensación) para `integration.yml` de P1. · **App (tests de integración)** · Ambos
@@ -108,12 +108,12 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 
 ## Dependencias de otras parejas
 
-| Qué | De quién | Cuándo | Estado (11 dic) | Mientras tanto |
+| Qué | De quién | Cuándo | Estado (27 dic) | Mientras tanto |
 |---|---|---|---|---|
 | Claves RS256 de desarrollo y script de tokens | P1 | 4 dic | ✅ En `dev` (PR #2): claves en `services/jugadores/.env.example` y `npm run token` en jugadores | En los tests, par de claves generado en `tests/setup.js` (T04) |
-| Nombres de features en `infra/pricing/` y mock de SPACE | P2 | 4 dic | ❌ La carpeta sigue vacía en `dev` | Mock propio con los nombres de pricing.md |
+| Nombres de features en `infra/pricing/` y mock de SPACE | P2 | 4 dic | ✅ En `dev`: especificación, documentación y mock en `infra/pricing/` | — (se usa en T14 y T21) |
 | RabbitMQ en el compose | P3 | 4 dic | ✅ En `dev` (PR #3) | Canal mockeado en tests |
-| `POST`/`DELETE /reservas` | P3 | 9 dic | ⏳ PR #6 (`reservas/feat/entorno-base`) abierto, sin fusionar | Mock del cliente de Reservas |
+| API de `/reservas` (CRUD, `abierta` y `/reservas/{id}/jugadores`) | P3 | 9 dic | ⏳ En `dev` solo el esqueleto (PR #6) y los acuerdos (PR #16). El CRUD está en la rama `reservas/feat/crud-reservas`, sin PR y todavía sin `abierta` ni jugadores | Mock del cliente de Reservas |
 | Gateway enrutando `/api/v1/partidos`, `/torneos`, `/ranking` | P1 | 9 dic | ✅ En `dev` (PR #4): `PARTIDOS_URL` para `/partidos` y `/torneos`, `RANKING_URL` para `/ranking` (`GET` público) | — |
 
 ## Reparto: criterio
@@ -138,6 +138,8 @@ Cada uno tiene **código propio en backend, frontend y tests** para que quede ev
 | 16 dic | API de partidos (T11): solo el **creador de la reserva** abre un partido (un `admin_club` → 403). Nuevo campo interno `jugadoresReserva` (los que venían en la reserva) para que el `DELETE` solo quite de la reserva a quien se unió por el partido. Si al borrar la reserva ya no existe o está cancelada/empezada, se borra el partido sin más. La comprobación de `matchmaking` en SPACE al abrir pasa a T14. `src/controllers/paginacion.js` sirve también para `/torneos` (T20) | `docs/partidos/README.md` §2 y §3 · [PR #95](https://github.com/PadelCloud/padelcloud/pull/95) |
 | 16 dic | Un partido `jugado` no se borra: `DELETE` → 409 `INVALID_STATE` sin llamar a Reservas, porque su resultado ya cuenta en el ELO y en el ranking del club. Uno `cancelado` sí | `docs/partidos/README.md` §2 · [PR #95](https://github.com/PadelCloud/padelcloud/pull/95) |
 | 16 dic | Lambda de Ranking (T30): `POST /elo` responde `{ partidoId, calculadoEn, elos }`; `elo.actualizado` lo publica Partidos con `occurredAt = calculadoEn` (hora del primer cálculo, igual en cada repetición); idempotencia y concurrencia en una transacción de Mongo; `x-api-key` mal → 401; plan B con el adaptador `src/local.js`. La `JugadorMV` consume nuestro propio `elo.actualizado` (T41). Pendiente: comunicacion.md §7.4 y §8 en un PR aparte y avisar a P1 | `docs/ranking/README.md` §2–§4 |
-| 27 dic | Torneos: el admin manda los partidos (`pistaId`, `inicio`, `fin`) en `POST /torneos` y las parejas con `PUT`; los jugadores de cada partido de torneo, con `PUT /partidos/{id}` (T12), sin entrar en la reserva (no les llegan los emails). `DELETE /torneos/{id}` libera las reservas (409 si hay algún partido `jugado`). La saga hace `revert` de `torneosMes` si acaba `rechazado` y sus reservas pasan por la antelación y `reservasMes` del club. Firma del publicador para T12: `publicar(type, data, { occurredAt })`. Modelo `Torneo` hecho (validación de horas completas, fechas, solapes y plazas) y `src/models/comun.js` | `docs/partidos/README.md` §2 y §3 · Acordado Juan + Jesús · [PR #151](https://github.com/PadelCloud/padelcloud/pull/151) |
+| 27 dic | Torneos: el admin manda los partidos (`pistaId`, `inicio`, `fin`) en `POST /torneos` y las parejas con `PUT`; los jugadores de cada partido de torneo, con `PUT /partidos/{id}` (T12), que los mete también en la reserva para que les lleguen los emails (cambiado en la revisión de la #151). `DELETE /torneos/{id}` libera las reservas (409 si hay algún partido `jugado`). La saga hace `revert` de `torneosMes` si acaba `rechazado` y sus reservas pasan por la antelación y `reservasMes` del club. Firma del publicador para T12: `publicar(type, data, { occurredAt })`. Modelo `Torneo` hecho (validación de horas completas, fechas, solapes y plazas) y `src/models/comun.js` | `docs/partidos/README.md` §2 y §3 · Acordado Juan + Jesús · [PR #151](https://github.com/PadelCloud/padelcloud/pull/151) |
 | 27 dic | Saga de torneos (T21): un rechazo de Reservas (400/403/404/409) → 201 `rechazado` con `motivoRechazo`; Reservas caído → 503 con el torneo guardado `rechazado`. Cada `reservaId` se apunta en el torneo al crearse, y la que no se puede compensar se queda ahí para liberarla con `DELETE`. `DELETE` a mitad → 409. Cliente propio de SPACE (`consumir`/`revertir`) con `SPACE_URL` y `SPACE_API_KEY` obligatorias. **Pendiente:** añadir Partidos al compose global (con el mock de SPACE) y las dos variables en Kubero (T58) | `docs/partidos/README.md` §2 y «Crear torneo (saga)» |
 | 27 dic | Revisión de Juan en la #153: la saga reserva **4 partidos a la vez** para caber en el timeout de 3 s del gateway; un `DELETE` del torneo mientras se compensa da 409 y devuelve igualmente el consumo de SPACE (antes, 500 sin `revert`). **Pendiente:** P3 tiene que aceptar reservas sin jugadores creadas por un `admin_club` (lo habla Juan) y pedir a P1 más timeout para `/api/v1/torneos` | `docs/partidos/README.md` «Crear torneo (saga)» · [PR #153](https://github.com/PadelCloud/padelcloud/pull/153) |
+| 27 dic | `PUT` de partidos (T12): reemplazo completo e idempotente. Un `aplazado` se reprograma con `PUT` y otra reserva del mismo club; los jugadores de un partido de torneo entran también en la reserva. `partido.jugado` se publica al guardar y `elo.actualizado` cuando responde Ranking; si falla, `eloPendiente` y un job lo reintenta (`ELO_REINTENTO_MS`). El modelo `JugadorMV` ya existe (lo rellena T41) y `src/events/publisher.js` es un stub (T40) | `docs/partidos/README.md` §2 y §3 · [PR #154](https://github.com/PadelCloud/padelcloud/pull/154) |
+| 27 dic | Revisión de Jesús en la #154: el resultado solo se registra con la reserva confirmada y ya empezada (409 si no), para que no quede un partido `jugado` con la reserva cancelada. `publicar` se llama sin `await`. **Pendiente:** el gateway corta a los 3 s y `POST /elo` puede tardar 5 s (Lambda en frío): tratarlo en T52 o pedir a P1 más timeout para `/partidos` | `docs/partidos/README.md` «Al registrar el resultado» · [PR #154](https://github.com/PadelCloud/padelcloud/pull/154) |
