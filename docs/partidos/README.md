@@ -130,6 +130,18 @@ Qué se ha implementado al final (endpoints, modelos, eventos, características 
 - La comprobación de `matchmaking` en SPACE al abrir con `nivelObjetivo` llega en T14.
 - Tests: [`tests/component/partidos.test.js`](../../services/partidos/tests/component/partidos.test.js) (36, con Reservas mockeado).
 
+### API de torneos (T20)
+
+- [`src/routes/v1/torneos.js`](../../services/partidos/src/routes/v1/torneos.js): todas las rutas piden JWT; `GET` para cualquiera y `POST`, `PUT` y `DELETE` solo para el rol `admin_club`.
+- [`src/controllers/torneos.js`](../../services/partidos/src/controllers/torneos.js) (solo HTTP: 201 + `Location`, `X-Total-Count`, 204) con la misma [paginación](../../services/partidos/src/controllers/paginacion.js) que partidos.
+- [`src/services/torneos.js`](../../services/partidos/src/services/torneos.js):
+  - `POST`: el `clubId` sale del JWT (admin sin club → 403). Se guarda `pendiente`; `estado`, `clubId` y los `reservaId` del cuerpo se ignoran. La saga se engancha aquí en T21.
+  - `PUT` reemplaza `nombre`, `categoria`, `plazas` e `inscritos` (si falta alguno, 400). `fechaInicio`, `fechaFin`, `partidos` y `estado` se ignoran, como hace Reservas con `jugadores`: ya hay reservas hechas y el estado lo pone la saga.
+  - `DELETE`: 409 `INVALID_STATE` si algún partido del torneo está `jugado`; si no, `DELETE /reservas/{id}` de cada reserva de la saga con el JWT del admin (404 cuenta como hecho, 503 si Reservas falla y no se borra nada) y después borra sus partidos y el torneo. Si se corta a medias, repetir el `DELETE` termina el trabajo.
+- [`src/services/permisos.js`](../../services/partidos/src/services/permisos.js): un `admin_club` solo gestiona lo de su club; lo usan partidos y torneos.
+- Los errores de validación dentro de una lista dan la ruta completa del campo (`partidos.0.fin`).
+- Tests: [`tests/component/torneos.test.js`](../../services/partidos/tests/component/torneos.test.js) (28, con Reservas mockeado) y [`tests/unit/torneo.model.test.js`](../../services/partidos/tests/unit/torneo.model.test.js) (31).
+
 ### Resultado y pareja ganadora
 
 Es la regla habitual de los clubes, para poder registrar un partido aunque se acabe la hora de pista. Acordada en la revisión del [PR #15](https://github.com/PadelCloud/padelcloud/pull/15) (14 dic).
