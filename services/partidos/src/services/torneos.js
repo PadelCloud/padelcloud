@@ -16,12 +16,12 @@ const cuadro = (partidos) =>
   Array.isArray(partidos) ? partidos.map((p) => ({ pistaId: p?.pistaId, inicio: p?.inicio, fin: p?.fin })) : partidos;
 
 /**
- * POST /torneos: el torneo del club del admin, `pendiente`. La saga (T21) reservará sus partidos.
- * Decisiones en docs/partidos/README.md §2 (27 dic) y «Torneos».
+ * El torneo que pide el admin, sin guardar: del club del admin y `pendiente`. Lo guarda la saga del `POST`
+ * ([torneoSaga](./torneoSaga.js)). Decisiones en docs/partidos/README.md §2 (27 dic) y «Torneos».
  */
-async function crear(datos, usuario) {
+function nuevo(datos, usuario) {
   if (!usuario.clubId) throw prohibido('Tu cuenta todavía no tiene un club');
-  return Torneo.create({ ...elegir(datos, CAMPOS_AL_CREAR), partidos: cuadro(datos?.partidos), clubId: usuario.clubId });
+  return new Torneo({ ...elegir(datos, CAMPOS_AL_CREAR), partidos: cuadro(datos?.partidos), clubId: usuario.clubId });
 }
 
 async function listar({ limit, offset }) {
@@ -76,4 +76,4 @@ async function borrar(id, usuario, ctx) {
   await torneo.deleteOne();
 }
 
-module.exports = { crear, listar, obtener, reemplazar, borrar };
+module.exports = { nuevo, listar, obtener, reemplazar, borrar };

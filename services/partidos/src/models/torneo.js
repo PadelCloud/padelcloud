@@ -103,6 +103,8 @@ const torneoSchema = new Schema(
       enum: { values: ESTADOS, message: `Debe ser uno de: ${ESTADOS.join(', ')}` },
       default: 'pendiente',
     },
+    // Por qué la saga lo ha rechazado (qué partido no se pudo reservar y el error de Reservas).
+    motivoRechazo: { type: String, default: null },
   },
   opcionesEsquema(),
 );
