@@ -77,6 +77,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
   - **Plan B (si AWS Lambda no está disponible):** el mismo `handler` se sirve desde un contenedor con un adaptador HTTP mínimo ([`services/ranking/src/local.js`](../ranking/src/local.js), `npm start`), que convierte la petición en el evento de Function URL. Es también lo que se usa en el compose y en los tests out-of-process (T32/T55); su Mongo tiene que ser un replica set (`--replSet`), porque `POST /elo` usa transacciones.
 - [ ] **T31** `GET /ranking` general y `?club=` (403 `FEATURE_NOT_IN_PLAN` sin `rankingClub`), paginación + `X-Total-Count`. · **A(h) + App (pricing)**
 - [ ] **T32** Tests unitarios de la Lambda (ELO, idempotencia, filtros) y despliegue en AWS (Function URL) con `ranking.yml`. · **A(h), CI**
+  - ✅ CI y contenedor: `ranking.yml` (lint, tests e imagen), `Dockerfile` del plan B y `GET /health`. Falta: tests de los filtros (con T31), despliegue en AWS y pasar la URL a P1.
 
 ### Eventos (Jesús)
 - [ ] **T40** Publicador en `src/events/`: `partido.jugado` y `elo.actualizado` (los espera P1 el 16 dic). `elo.actualizado` lleva `occurredAt = calculadoEn` de la respuesta de `POST /elo`, nunca la hora de publicar (`docs/ranking/README.md` §2 y §4). · **App (cola de mensajes)**
