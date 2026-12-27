@@ -15,6 +15,7 @@ import { clubesApi } from '../api.js';
 import useMyClub from '../hooks/useMyClub.js';
 import ClubFormDrawer from '../components/ClubFormDrawer.jsx';
 import { horarioTexto } from '../horario.js';
+import { resumenCambio } from '../cambioPlan.js';
 
 const yesNo = (v) => (v ? 'Sí' : 'No');
 const limitText = (n, unit = '') => (n === Infinity ? 'Ilimitadas' : `${formatNumber(n)}${unit}`);
@@ -83,7 +84,7 @@ export default function PanelPage() {
 
       {cambioPendiente && (
         <Notice icon={CalendarClock} className="mb">
-          El {formatDate(cambioPendiente.efectivoEn, { day: 'numeric', month: 'long' })} pasas al plan <b>{planOf(cambioPendiente.plan).nombre}</b>. Hasta entonces sigues con {P.nombre}.
+          El {formatDate(cambioPendiente.efectivoEn, { day: 'numeric', month: 'long' })} {resumenCambio(suscripcion, cambioPendiente)}. Hasta entonces sigues como ahora.
         </Notice>
       )}
 
