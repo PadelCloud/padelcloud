@@ -11,15 +11,24 @@ const anteriorA = (campo, fecha) => ({ $or: [{ [campo]: null }, { [campo]: { $lt
 
 const datosInvalidos = (message) => new AppError(400, 'VALIDATION_ERROR', message);
 
+const guardarFicha = (filtro, cambios, runValidators) =>
+  JugadorMV.updateOne(filtro, cambios, { upsert: true, runValidators });
+
 /**
- * Crea la ficha si no existe o la actualiza si `filtro` la encuentra. Si existe pero el filtro no la encuentra (tiene
- * datos más nuevos o está eliminada), el upsert choca con el índice único de `jugadorId` y no hay nada que hacer.
+ * Crea la ficha si no existe o la actualiza si `filtro` la encuentra. Con `prefetch` 10, dos eventos del mismo jugador
+ * pueden llegar a la vez sin ficha: los dos intentan crearla y el segundo choca con el índice único de `jugadorId`.
+ * Entonces se repite una vez: la ficha ya existe y el filtro de fechas decide. Si vuelve a chocar, la ficha tiene datos
+ * más nuevos (o está eliminada) y no hay nada que hacer (revisión de Juan en la #156).
  */
 async function upsertSiProcede(filtro, cambios, { runValidators = true } = {}) {
-  try {
-    await JugadorMV.updateOne(filtro, cambios, { upsert: true, runValidators });
-  } catch (err) {
+  const ignorarSiDuplicado = (err) => {
     if (err.code !== DUPLICATE_KEY) throw err;
+  };
+  try {
+    await guardarFicha(filtro, cambios, runValidators);
+  } catch (err) {
+    ignorarSiDuplicado(err);
+    await guardarFicha(filtro, cambios, runValidators).catch(ignorarSiDuplicado);
   }
 }
 
@@ -53,7 +62,7 @@ async function eliminarJugador({ jugadorId }, occurredAt) {
 
 function comprobarElos(elos) {
   if (!Array.isArray(elos)) throw datosInvalidos('elo.actualizado sin la lista de elos');
-  if (!elos.every(({ elo } = {}) => Number.isFinite(elo))) throw datosInvalidos('elo.actualizado con un elo que no es un número');
+  if (!elos.every((entrada) => Number.isFinite(entrada?.elo))) throw datosInvalidos('elo.actualizado con un elo que no es un número');
 }
 
 /** `elo.actualizado`: el ELO acumulado de la Lambda. Se salta a quien no está en la vista o está eliminado. */
