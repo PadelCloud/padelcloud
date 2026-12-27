@@ -36,11 +36,11 @@ function reservasQueFallan(fallos = {}) {
   });
 }
 
-/** Ids de las reservas que Reservas ha creado, en orden. */
-const reservasCreadas = async () =>
-  Promise.all(reservas.crear.mock.results.filter((r) => r.type === 'return').map((r) => r.value)).then((rs) =>
-    rs.map((r) => r.id),
-  );
+/** Ids de las reservas que Reservas ha creado, en orden (las llamadas que fallan no cuentan). */
+async function reservasCreadas() {
+  const resultados = await Promise.allSettled(reservas.crear.mock.results.map((r) => r.value));
+  return resultados.filter((r) => r.status === 'fulfilled').map((r) => r.value.id);
+}
 const reservasBorradas = () => reservas.borrar.mock.calls.map(([reservaId]) => String(reservaId));
 
 beforeAll(connectDb, DB_TIMEOUT);
