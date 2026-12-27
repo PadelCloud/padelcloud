@@ -161,6 +161,14 @@ Es la regla habitual de los clubes, para poder registrar un partido aunque se ac
 | `6-3, 3-6` | Nadie → 400 |
 | `4-2` | Pareja 1: va por delante |
 
+### Eventos: publicador (T40)
+
+- [`src/events/publisher.js`](../../services/partidos/src/events/publisher.js): `publicar(type, data, { occurredAt } = {})`, la firma acordada con Juan para T12. Monta el sobre común (`id` UUID, `version: 1`, `source: 'partidos'`, `occurredAt`: el que le pasan o ahora) y lo publica en `padelcloud.events` con el `type` como routing key, persistente, `contentType: application/json` y `messageId` = `id` (infra/rabbitmq/README.md «Publicar»), por un canal de confirmación.
+- **Nunca rechaza** (decisión del 27 dic): si RabbitMQ no confirma o no hay conexión, reintenta 3 veces con espera creciente y, si no, lo registra en el log y lo cuenta como `fallido`. No se deshace la operación del usuario (comunicacion.md §8). Se eligió frente a un *outbox* en Mongo como el de Clubes porque perder un `elo.actualizado` se corrige solo (el siguiente lleva el ELO acumulado de la Lambda) y `partido.jugado` no tiene consumidores.
+- [`src/events/broker.js`](../../services/partidos/src/events/broker.js): conexión con reconexión automática de `amqplib` (`recovery`); comprueba el exchange con `checkExchange`, nunca lo declara. Partidos arranca y atiende peticiones aunque RabbitMQ no esté. `RABBITMQ_URL` es opcional: sin ella no se publica nada (tests y desarrollo sin broker).
+- Métrica `eventos_publicados_total { type, resultado }` (`publicado`/`fallido`), con las series a 0 desde el arranque, para el panel (T51).
+- Tests: [`tests/unit/publisher.test.js`](../../services/partidos/tests/unit/publisher.test.js) y [`tests/unit/broker.test.js`](../../services/partidos/tests/unit/broker.test.js). Probado además contra el RabbitMQ de `infra/rabbitmq`: un `elo.actualizado` llega a `jugadores.events` con su `occurredAt`, y con el broker apagado se registra el fallo sin tirar el proceso.
+
 ## 4. Cambios en contratos compartidos
 
 Cambios que afectan a otras parejas (API, eventos, pricing): qué cambia, con quién se acordó y cuándo. Recuerda actualizar también CLAUDE.md.
