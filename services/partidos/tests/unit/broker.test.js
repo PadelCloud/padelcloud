@@ -69,6 +69,14 @@ describe('Conexión con RabbitMQ', () => {
     expect(console.error).toHaveBeenCalledTimes(2);
   });
 
+  test('un fallo de conexión sin mensaje (ECONNREFUSED) se registra con su código', async () => {
+    const { conexion } = await conectarYPreparar();
+
+    conexion.emit('connect-failed', Object.assign(new AggregateError([], ''), { code: 'ECONNREFUSED' }));
+
+    expect(console.error).toHaveBeenCalledWith('[rabbitmq] no se ha podido conectar: ECONNREFUSED');
+  });
+
   test('cerrar cierra la conexión y deja de haber canal', async () => {
     const { conexion } = await conectarYPreparar();
 
