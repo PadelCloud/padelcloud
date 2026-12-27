@@ -43,6 +43,11 @@ describe('Modelo Torneo', () => {
       expect(torneo.inscritos).toHaveLength(0);
     });
 
+    test('sin motivo de rechazo hasta que la saga lo rechaza', () => {
+      expect(new Torneo(datosValidos()).motivoRechazo).toBeNull();
+      expect(new Torneo(datosValidos({ estado: 'rechazado', motivoRechazo: 'Pista ocupada' })).motivoRechazo).toBe('Pista ocupada');
+    });
+
     test('exige club, nombre, categoría, fechas, plazas y partidos', async () => {
       const errores = await erroresDe({});
 

@@ -36,4 +36,9 @@ module.exports = {
     apiKey: requireEnv('RANKING_API_KEY'),
     reintentoMs: Number(process.env.ELO_REINTENTO_MS) || 5 * 60 * 1000,
   },
+  // Plan del club (infra/pricing/README.md §1): SPACE real en la nube, el mock en local y en la CI.
+  space: {
+    url: url('SPACE_URL'),
+    apiKey: requireEnv('SPACE_API_KEY'),
+  },
 };
