@@ -12,10 +12,189 @@ servers:
 security:
   - bearerAuth: []
 tags:
+  - name: clubes
+    description: Alta, consulta, edición y baja de clubes
   - name: técnico
-    description: Estado del servicio
+    description: Estado del servicio y métricas
+  - name: pistas
+    description: Pistas de un club. Cada cambio publica su evento `pista.*` (comunicacion.md §8)
+  - name: suscripción
+    description: Plan y add-ons del club en SPACE (pricing.md §5)
+  - name: fotos
+    description: Fotos del club en Cloudflare R2. El navegador sube el fichero directamente a R2 con una URL prefirmada
 
 paths:
+  /api/v1/clubes:
+    get:
+      tags: [clubes]
+      operationId: listarClubes
+      security: []
+      summary: Busca clubes, por nombre o por cercanía
+      description: |
+        Público. Sin `cerca`, por nombre en orden numérico («Club 2» antes que «Club 10»).
+        Con `cerca`, por distancia y con `distanciaKm` en cada club; los clubes cuyo plan incluye
+        `destacadoCercania` (Premium) salen **antes que todos los demás** y llevan `destacado: true`.
+        Si SPACE no responde, los clubes salen con `plan: null` y `destacado: false` y se ordenan solo por distancia.
+
+        La respuesta se guarda en caché 30 s (el plan de cada club, como mucho 60 s); el alta, la edición y la
+        baja de un club la renuevan al momento. Los cambios de pistas, fotos y plan pueden tardar esos 30 s.
+      parameters:
+        - $ref: '#/components/parameters/Cerca'
+        - $ref: '#/components/parameters/Q'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Página de clubes
+          headers:
+            X-Total-Count:
+              description: Número total de clubes que cumplen el filtro
+              schema: { type: integer, example: 14 }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Club' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [clubes]
+      operationId: crearClub
+      summary: Da de alta el club del administrador
+      description: |
+        Solo `admin_club`. El club queda a nombre de quien lo da de alta (`adminId` = `sub` del token)
+        y cada administrador tiene como mucho un club.
+
+        `geo` se calcula a partir de `direccion` con Nominatim (OpenStreetMap), solo en España. Si no
+        encuentra la dirección, `400 VALIDATION_ERROR` en `direccion`; si no responde, `503` con
+        `dependency: geocoding`. En los dos casos no se guarda nada. Los campos que calcula el servidor
+        (`id`, `adminId`, `geo`, `fotos`, `creadoEn`, `actualizadoEn`) se ignoran si vienen en el cuerpo.
+
+        Al guardarlo se crea su contrato en SPACE en plan Básico y se publica `club.creado`. Un club no
+        existe sin contrato: si SPACE falla, no se guarda.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClubInput' }
+      responses:
+        '201':
+          description: Club creado
+          headers:
+            Location:
+              description: URL del club creado
+              schema: { type: string, example: /api/v1/clubes/6751a0c2e4b0a1b2c3d4e5f6 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Club' }
+        '400':
+          description: Datos no válidos (`VALIDATION_ERROR`), con un elemento de `details` por campo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error: VALIDATION_ERROR
+                message: Los datos no son válidos
+                details:
+                  - { field: nombre, message: Debe tener al menos 3 caracteres }
+                  - { field: horario.0.cierre, message: Debe ser posterior a la apertura }
+                requestId: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: Quien lo da de alta no es `admin_club` (`FORBIDDEN`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: El administrador ya tiene un club (`CONFLICT`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error: CONFLICT
+                message: Ya administras un club
+                requestId: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/clubes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ClubId'
+    get:
+      tags: [clubes]
+      operationId: obtenerClub
+      security: []
+      summary: Ficha pública de un club
+      responses:
+        '200':
+          description: El club
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Club' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      tags: [clubes]
+      operationId: reemplazarClub
+      summary: Reemplaza los datos del club
+      description: |
+        Solo el `admin_club` dueño del club. **Reemplaza** el recurso: hay que enviar todos los campos
+        editables (`nombre`, `direccion`, `horario`); si falta alguno, `400`. Los campos que calcula
+        el servidor se ignoran. Si cambia `direccion`, se vuelven a calcular las coordenadas; si
+        cambian, se publica un `pista.actualizada` por cada pista del club con el `geo` nuevo, para
+        que Reservas actualice su vista materializada. Si la dirección nueva no se encuentra (`400` en
+        `direccion`) o el geocoding no responde (`503`), el club se queda como estaba.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClubInput' }
+      responses:
+        '200':
+          description: Club actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Club' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: No es `admin_club` o el club no es suyo (`FORBIDDEN`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Otra petición ha cambiado el club mientras se editaba (`CONFLICT`); hay que volver a cargarlo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [clubes]
+      operationId: borrarClub
+      summary: Da de baja el club
+      description: |
+        Solo el `admin_club` dueño del club. Borra el club de verdad; un `GET` posterior da `404`.
+
+        Elimina su contrato en SPACE, borra sus pistas publicando un `pista.eliminada` por cada una,
+        borra de R2 sus fotos y, después de todo ello, publica `club.eliminado`. Si SPACE falla, no se
+        borra nada; si falla R2, el club sigue ahí. En los dos casos la baja se puede repetir.
+      responses:
+        '204':
+          description: Club borrado
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: No es `admin_club` o el club no es suyo (`FORBIDDEN`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
   /health:
     get:
       tags: [técnico]
@@ -39,6 +218,349 @@ paths:
                 version: 0.1.0
                 checks: { mongo: ok, rabbitmq: down }
 
+  /metrics:
+    get:
+      tags: [técnico]
+      operationId: metrics
+      security: []
+      summary: Métricas para Prometheus
+      description: |
+        Lo lee Prometheus cada 15 s por la red interna (`clubes:3000/metrics`); no pasa por el gateway.
+        Además de las métricas por defecto de Node:
+
+        - `http_requests_total` y `http_request_duration_seconds` con `method`, `route` (el patrón,
+          p. ej. `/api/v1/clubes/:id`; `<base>/*` si no llega a ninguna ruta del recurso, como Swagger UI;
+          `unmatched` fuera de los recursos) y `status`.
+        - `clubes_creados_total` y `clubes_eliminados_total`.
+        - `dependencia_llamadas_total` (`dependencia`, `resultado`), `dependencia_duracion_segundos`
+          (`dependencia`) y `circuito_estado` (`dependencia`: 0 cerrado, 1 semiabierto, 2 abierto).
+        - `cache_consultas_total` (`cache`, `resultado`: `acierto` o `fallo`).
+        - `eventos_publicados_total` (`type`, `resultado`) y `outbox_eventos_pendientes`.
+      responses:
+        '200':
+          description: Métricas en el formato de texto de Prometheus
+          content:
+            text/plain:
+              schema: { type: string }
+              example: |
+                # HELP clubes_creados_total Clubes dados de alta
+                # TYPE clubes_creados_total counter
+                clubes_creados_total 3
+
+  /api/v1/clubes/{id}/pistas:
+    parameters:
+      - $ref: '#/components/parameters/ClubId'
+    get:
+      tags: [pistas]
+      operationId: listPistas
+      security: []
+      summary: Pistas del club, por nombre en orden numérico («Pista 2» antes que «Pista 10»)
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Página de pistas del club
+          headers:
+            X-Total-Count:
+              description: Número total de pistas del club
+              schema: { type: integer, example: 6 }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Pista' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [pistas]
+      operationId: createPista
+      summary: Añade una pista al club (solo su `admin_club`)
+      description: |
+        Comprueba el límite `maxPistas` del plan del club en SPACE: el del plan más 2 por cada
+        `packPistas`; Premium no tiene límite. Publica `pista.creada`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PistaInput' }
+      responses:
+        '201':
+          description: Pista creada
+          headers:
+            Location:
+              description: URL de la pista creada
+              schema: { type: string, example: /api/v1/clubes/6751a0c2e4b0a1b2c3d4e5f6/pistas/6751a0c2e4b0a1b2c3d4e5f7 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pista' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: Sin permiso sobre el club (`FORBIDDEN`) o el club ha llegado a `maxPistas` (`PLAN_LIMIT_EXCEEDED`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error: PLAN_LIMIT_EXCEEDED
+                message: El club ha llegado al límite de su plan
+                details: [{ field: maxPistas, message: 2/2 }]
+                requestId: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/NombrePistaRepetido' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/clubes/{id}/pistas/{pistaId}:
+    parameters:
+      - $ref: '#/components/parameters/ClubId'
+      - $ref: '#/components/parameters/PistaId'
+    get:
+      tags: [pistas]
+      operationId: getPista
+      security: []
+      summary: Una pista con el `geo` y el `horario` del club
+      description: |
+        Es la llamada de Reservas cuando le falta la pista en su vista materializada (comunicacion.md §7.3).
+        `404` si la pista no existe o es de otro club.
+      responses:
+        '200':
+          description: La pista
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pista' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [pistas]
+      operationId: replacePista
+      summary: Reemplaza la pista (solo el `admin_club` del club)
+      description: |
+        Hay que enviar todos los campos editables; `id`, `clubId`, `geo` y las fechas se ignoran.
+        No comprueba el límite del plan. Publica `pista.actualizada`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PistaInput' }
+      responses:
+        '200':
+          description: Pista reemplazada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pista' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/NombrePistaRepetido' }
+    delete:
+      tags: [pistas]
+      operationId: deletePista
+      summary: Borra la pista (solo el `admin_club` del club)
+      description: Un `GET` posterior da `404`. Publica `pista.eliminada`, con la que Reservas cancela sus reservas futuras.
+      responses:
+        '204': { description: Pista borrada }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/clubes/{id}/suscripcion:
+    parameters:
+      - $ref: '#/components/parameters/ClubId'
+    get:
+      tags: [suscripción]
+      operationId: obtenerSuscripcion
+      summary: Plan y add-ons del club, y la bajada pendiente si la hay
+      description: Solo el `admin_club` dueño del club. El plan y los add-ons son los que tiene el club en SPACE.
+      responses:
+        '200':
+          description: La suscripción del club
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Suscripcion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: No es `admin_club` o el club no es suyo (`FORBIDDEN`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    put:
+      tags: [suscripción]
+      operationId: cambiarSuscripcion
+      summary: Cambia el plan y los add-ons del club
+      description: |
+        Solo el `admin_club` dueño del club. **Reemplaza** la suscripción: los add-ons que no se envían
+        quedan a 0. Premium no admite packs.
+
+        Cada parte del cambio va por separado (pricing.md §5):
+
+        - **Lo que sube** (un plan más alto o más packs de un tipo) se aplica ya en SPACE y anula la
+          bajada pendiente que hubiera.
+        - **Lo que baja** (un plan más bajo o menos packs) no cambia nada todavía: el cambio completo
+          queda en `cambioPendiente` hasta la renovación del contrato (cada mes desde el alta del club,
+          cuando vuelven a 0 las reservas y los torneos del mes), y entonces lo aplica el servicio. Un
+          `PUT` nuevo lo sustituye; enviar la suscripción actual lo cancela.
+        - Ejemplo: de Básico con 5 packs de pistas a Pro, el club pasa a Pro ya, con los 5 packs, y los
+          pierde en la renovación. Premium no admite packs: subir a Premium los quita ya, y de Premium a
+          Pro con packs espera entero a la renovación.
+        - **No se puede cambiar a un plan que el club ya supera**: si tiene más pistas o fotos de las
+          que permite el plan nuevo con sus packs, `409 PLAN_DOWNGRADE_CONFLICT` hasta que borre las que sobran.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SuscripcionInput' }
+            examples:
+              subida:
+                summary: Pasar a Pro con un pack de reservas (inmediato)
+                value: { plan: pro, addOns: { packReservas: 1 } }
+              bajada:
+                summary: Volver a Básico (en la renovación)
+                value: { plan: basico }
+      responses:
+        '200':
+          description: Suscripción después del cambio; si baja algo, con `cambioPendiente`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Suscripcion' }
+              example:
+                clubId: 6751a0c2e4b0a1b2c3d4e5f6
+                plan: pro
+                addOns: { packPistas: 0, packReservas: 0 }
+                cambioPendiente: { plan: basico, addOns: { packPistas: 0, packReservas: 0 }, efectivoEn: '2027-01-14T10:00:00.000Z' }
+        '400':
+          description: Plan que no existe, add-on que no existe, cantidad que no es un entero de 0 a 10 o pack en Premium (`VALIDATION_ERROR`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error: VALIDATION_ERROR
+                message: Los datos no son válidos
+                details: [{ field: addOns.packPistas, message: 'No se puede contratar con el plan premium: solo con basico, pro' }]
+                requestId: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: No es `admin_club` o el club no es suyo (`FORBIDDEN`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: El club supera los límites del plan nuevo (`PLAN_DOWNGRADE_CONFLICT`); un detalle por cada límite
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error: PLAN_DOWNGRADE_CONFLICT
+                message: El club supera los límites del plan nuevo
+                details: [{ field: maxPistas, message: 'Tienes 5 pistas y el plan nuevo permite 2: elimina 3 antes de cambiar' }]
+                requestId: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/clubes/{id}/fotos:
+    parameters:
+      - $ref: '#/components/parameters/ClubId'
+    get:
+      tags: [fotos]
+      operationId: listFotos
+      security: []
+      summary: Fotos del club, en el orden en que se subieron
+      responses:
+        '200':
+          description: Fotos del club (las mismas que `fotos` en `GET /clubes/{id}`)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Foto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [fotos]
+      operationId: createFoto
+      summary: Pide una URL para subir una foto del club (solo su `admin_club`)
+      description: |
+        No recibe el fichero. Comprueba el límite `maxFotos` del plan del club en SPACE (3 en Básico,
+        10 en Pro, 30 en Premium), apunta la foto en el club y devuelve `uploadUrl`, una URL prefirmada
+        de R2 válida 5 minutos. El navegador sube el fichero con:
+
+        ```
+        PUT {uploadUrl}
+        Content-Type: {contentType}
+        ```
+
+        con exactamente `tamano` bytes en el cuerpo: R2 rechaza (`403`) otro tipo u otro tamaño. Si el
+        navegador no llega a subirlo, la foto queda en el club con una `url` que no carga y el admin
+        la puede borrar.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FotoInput' }
+      responses:
+        '201':
+          description: Foto apuntada en el club, pendiente de subir
+          headers:
+            Location:
+              description: URL de la foto creada
+              schema: { type: string, example: /api/v1/clubes/6751a0c2e4b0a1b2c3d4e5f6/fotos/6751a0c2e4b0a1b2c3d4e700 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FotoSubida' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: Sin permiso sobre el club (`FORBIDDEN`) o el club ha llegado a `maxFotos` (`PLAN_LIMIT_EXCEEDED`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error: PLAN_LIMIT_EXCEEDED
+                message: El club ha llegado al límite de su plan
+                details: [{ field: maxFotos, message: 3/3 }]
+                requestId: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/clubes/{id}/fotos/{fotoId}:
+    parameters:
+      - $ref: '#/components/parameters/ClubId'
+      - $ref: '#/components/parameters/FotoId'
+    get:
+      tags: [fotos]
+      operationId: getFoto
+      security: []
+      summary: Una foto del club
+      responses:
+        '200':
+          description: La foto
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Foto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [fotos]
+      operationId: deleteFoto
+      summary: Borra la foto de R2 y del club (solo el `admin_club` del club)
+      description: Un `GET` posterior da `404`. Si R2 no responde (`503`), la foto sigue en el club y el borrado se puede repetir.
+      responses:
+        '204': { description: Foto borrada }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -56,7 +578,7 @@ components:
           La propiedad se comprueba con el `adminId` del club y no con el `clubId` del token,
           que no aparece hasta el siguiente login tras dar de alta el club.
 
-        Rutas públicas: `GET /clubes`, `GET /clubes/{id}`, `GET /clubes/{id}/pistas`,
+        Rutas públicas: `GET /clubes`, `GET /clubes/{id}`, `GET /clubes/{id}/pistas`, `GET /clubes/{id}/fotos[/{fotoId}]`,
         `/health`, `/metrics` y `/api/v1/docs`.
 
         `GET /clubes/{id}/pistas/{pistaId}` no pide token en Clubes, pero **a través del gateway sí**:
@@ -64,7 +586,124 @@ components:
         si se llama a Clubes directamente por la red interna, como hace Reservas cuando le falta
         una pista en su vista materializada (comunicacion.md §7.3).
 
+  parameters:
+    ClubId:
+      name: id
+      in: path
+      required: true
+      description: Id del club
+      schema: { type: string, pattern: '^[0-9a-fA-F]{24}$', example: 6751a0c2e4b0a1b2c3d4e5f6 }
+    PistaId:
+      name: pistaId
+      in: path
+      required: true
+      description: Id de la pista
+      schema: { type: string, pattern: '^[0-9a-fA-F]{24}$', example: 6751a0c2e4b0a1b2c3d4e5f7 }
+    Cerca:
+      name: cerca
+      in: query
+      description: |
+        `lat,lng` desde donde se mide la distancia (admite espacios junto a la coma). Latitud entre -90 y 90
+        y longitud entre -180 y 180; si no, `400 VALIDATION_ERROR` en `cerca`.
+      schema: { type: string, example: '37.3891,-5.9845' }
+    Q:
+      name: q
+      in: query
+      description: |
+        Texto que se busca en el nombre o la dirección, sin distinguir mayúsculas ni acentos («nervion»
+        encuentra «Nervión»). Como mucho 100 caracteres; vacío no filtra.
+      schema: { type: string, maxLength: 100, example: nervion }
+    FotoId:
+      name: fotoId
+      in: path
+      required: true
+      description: Id de la foto
+      schema: { type: string, pattern: '^[0-9a-fA-F]{24}$', example: 6751a0c2e4b0a1b2c3d4e700 }
+    Limit:
+      name: limit
+      in: query
+      description: Elementos por página
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Offset:
+      name: offset
+      in: query
+      description: Elementos que se saltan
+      schema: { type: integer, minimum: 0, default: 0 }
+
   schemas:
+    Franja:
+      type: object
+      description: Días y horas en que abre el club. `cierre` es posterior a `apertura`.
+      required: [dias, apertura, cierre]
+      properties:
+        dias:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: Días de la semana, de 1 (lunes) a 7 (domingo)
+          items: { type: integer, minimum: 1, maximum: 7 }
+          example: [1, 2, 3, 4, 5]
+        apertura: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', example: '08:00' }
+        cierre: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', example: '23:00' }
+
+    ClubInput:
+      type: object
+      description: Campos editables del club. Se quitan los espacios de los extremos de los textos.
+      required: [nombre, direccion, horario]
+      properties:
+        nombre: { type: string, minLength: 3, maxLength: 100, example: Club Pádel Nervión }
+        direccion: { type: string, minLength: 5, maxLength: 200, example: 'Avenida de Eduardo Dato 22, Sevilla' }
+        horario:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/Franja' }
+
+    Club:
+      allOf:
+        - $ref: '#/components/schemas/ClubInput'
+        - type: object
+          required: [id, geo, fotos, adminId, plan, destacado, resumenPistas, creadoEn, actualizadoEn]
+          properties:
+            id: { type: string, example: 6751a0c2e4b0a1b2c3d4e5f6 }
+            geo:
+              type: object
+              description: Coordenadas calculadas a partir de `direccion`
+              required: [lat, lng]
+              properties:
+                lat: { type: number, example: 37.3826 }
+                lng: { type: number, example: -5.9733 }
+            fotos:
+              type: array
+              items: { $ref: '#/components/schemas/Foto' }
+            adminId: { type: string, description: Id del jugador `admin_club` dueño del club, example: 6751a0c2e4b0a1b2c3d4e600 }
+            plan:
+              type: string
+              nullable: true
+              enum: [basico, pro, premium, null]
+              description: Plan del club en SPACE. `null` si SPACE no responde o el club aún no tiene contrato
+              example: pro
+            destacado:
+              type: boolean
+              description: El plan incluye `destacadoCercania` (Premium). `false` si SPACE no responde
+              example: false
+            resumenPistas:
+              type: object
+              required: [total, exteriores, precioDesde]
+              properties:
+                total: { type: integer, example: 6 }
+                exteriores: { type: integer, example: 4 }
+                precioDesde:
+                  type: number
+                  nullable: true
+                  description: Precio por hora más barato, en euros. `null` si el club no tiene pistas
+                  example: 12.00
+            distanciaKm:
+              type: number
+              description: Solo en `GET /clubes?cerca=`. Distancia en km desde `cerca`, con 2 decimales
+              example: 1.16
+            creadoEn: { type: string, format: date-time, example: '2026-12-16T10:12:00.000Z' }
+            actualizadoEn: { type: string, format: date-time, example: '2026-12-16T10:12:00.000Z' }
+
     Health:
       type: object
       required: [status, service, version, checks]
@@ -101,6 +740,115 @@ components:
           type: string
           example: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
 
+    Geo:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat: { type: number, example: 37.38 }
+        lng: { type: number, example: -5.97 }
+
+    Foto:
+      type: object
+      required: [id, url]
+      properties:
+        id: { type: string, example: 6751a0c2e4b0a1b2c3d4e700 }
+        url:
+          type: string
+          format: uri
+          description: URL pública del objeto en R2 (`clubes/{clubId}/{fotoId}.{jpg|png|webp}`)
+          example: https://pub-3f26bbdc34d34e8a966313ec626884a8.r2.dev/clubes/6751a0c2e4b0a1b2c3d4e5f6/6751a0c2e4b0a1b2c3d4e700.jpg
+        nombre: { type: string, description: Nombre del fichero original, si se envió, example: pista-central.jpg }
+    FotoInput:
+      type: object
+      required: [contentType, tamano]
+      properties:
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp] }
+        tamano: { type: integer, minimum: 1, maximum: 5242880, description: Tamaño del fichero en bytes (como mucho 5 MB), example: 250000 }
+        nombre: { type: string, maxLength: 200, example: pista-central.jpg }
+    FotoSubida:
+      allOf:
+        - $ref: '#/components/schemas/Foto'
+        - type: object
+          required: [uploadUrl]
+          properties:
+            uploadUrl:
+              type: string
+              format: uri
+              description: URL prefirmada de R2 para un `PUT` con el fichero, válida 5 minutos
+    PistaInput:
+      type: object
+      required: [nombre, tipo, exterior, precioHora]
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Único dentro del club sin distinguir mayúsculas. Se recortan los espacios
+          example: Pista 3
+        tipo: { type: string, enum: [cristal, muro] }
+        exterior: { type: boolean, description: 'Las exteriores entran en la cancelación por lluvia' }
+        precioHora:
+          type: number
+          minimum: 0.01
+          maximum: 1000
+          multipleOf: 0.01
+          description: Euros con 2 decimales como mucho
+          example: 16.00
+
+    Pista:
+      allOf:
+        - $ref: '#/components/schemas/PistaInput'
+        - type: object
+          required: [id, clubId, geo, horario, creadoEn, actualizadoEn]
+          properties:
+            id: { type: string, example: 6751a0c2e4b0a1b2c3d4e5f7 }
+            clubId: { type: string, example: 6751a0c2e4b0a1b2c3d4e5f6 }
+            geo:
+              allOf: [{ $ref: '#/components/schemas/Geo' }]
+              nullable: true
+              description: Ubicación del club
+            horario:
+              type: array
+              description: |
+                Horario del club, el mismo de `GET /clubes/{id}`. Las horas son hora local de España
+                (`Europe/Madrid`); un día puede tener varias franjas y ninguna pasa de medianoche.
+              items: { $ref: '#/components/schemas/Franja' }
+            creadoEn: { type: string, format: date-time }
+            actualizadoEn: { type: string, format: date-time }
+
+    AddOns:
+      type: object
+      description: Cantidad de cada pack (0 = no lo tiene). Solo en Básico y Pro.
+      properties:
+        packPistas: { type: integer, minimum: 0, maximum: 10, description: +2 pistas por pack (9 €/mes), example: 1 }
+        packReservas: { type: integer, minimum: 0, maximum: 10, description: +500 reservas al mes por pack (15 €/mes), example: 0 }
+
+    SuscripcionInput:
+      type: object
+      required: [plan]
+      properties:
+        plan: { type: string, enum: [basico, pro, premium] }
+        addOns: { $ref: '#/components/schemas/AddOns' }
+
+    Suscripcion:
+      type: object
+      required: [clubId, plan, addOns, cambioPendiente]
+      properties:
+        clubId: { type: string, example: 6751a0c2e4b0a1b2c3d4e5f6 }
+        plan: { type: string, enum: [basico, pro, premium], description: Plan actual en SPACE }
+        addOns:
+          allOf: [{ $ref: '#/components/schemas/AddOns' }]
+          description: Add-ons actuales en SPACE, con todos los packs
+        cambioPendiente:
+          type: object
+          nullable: true
+          description: Suscripción completa que se aplicará en la renovación del contrato porque baja algo; `null` si no hay ninguna
+          required: [plan, addOns, efectivoEn]
+          properties:
+            plan: { type: string, enum: [basico, pro, premium] }
+            addOns: { $ref: '#/components/schemas/AddOns' }
+            efectivoEn: { type: string, format: date-time, description: Renovación del contrato en la que se aplica }
+
   # Respuestas de error reutilizables por los endpoints de clubes, pistas, fotos y suscripción.
   responses:
     BadRequest:
@@ -129,7 +877,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     ServiceUnavailable:
-      description: Una dependencia (SPACE, Google Maps, S3) no responde (`SERVICE_UNAVAILABLE`)
+      description: Una dependencia (`space`, `geocoding`, `r2`) no responde o su circuit breaker está abierto (`SERVICE_UNAVAILABLE`)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -137,6 +885,16 @@ components:
             error: SERVICE_UNAVAILABLE
             message: El servicio de pricing no está disponible, inténtalo más tarde
             details: [{ field: dependency, message: space }]
+            requestId: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
+    NombrePistaRepetido:
+      description: El club ya tiene una pista con ese nombre (`CONFLICT`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: CONFLICT
+            message: Ya hay una pista con ese nombre en el club
+            details: [{ field: nombre, message: Ya hay una pista con ese nombre en el club }]
             requestId: 0f8b3c1e-6a2d-4f7e-9c1b-2d3e4f5a6b7c
     InternalError:
       description: Error no previsto (`INTERNAL_ERROR`)

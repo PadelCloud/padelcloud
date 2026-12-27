@@ -5,6 +5,10 @@ if (missing.length) {
   throw new Error(`Faltan variables de entorno: ${missing.join(', ')}`);
 }
 
+if (process.env.SPACE_URL && !process.env.SPACE_API_KEY) {
+  throw new Error('Con SPACE_URL hace falta SPACE_API_KEY (clave de organización de SPACE)');
+}
+
 const pem = (value) => value.replace(/\\n/g, '\n');
 const url = (value) => (value ? value.replace(/\/+$/, '') : null);
 const trustProxy = (value) => {
@@ -24,6 +28,7 @@ module.exports = {
   port: Number(process.env.PORT) || 8080,
   trustProxy: trustProxy(process.env.TRUST_PROXY),
   jwtPublicKey: pem(process.env.JWT_PUBLIC_KEY),
+  space: { url: url(process.env.SPACE_URL), apiKey: process.env.SPACE_API_KEY || '' },
   services: SERVICES.map((s) => ({
     ...s,
     url: url(s.url),

@@ -9,8 +9,18 @@ Todo lo que necesita un servicio para aplicar el plan de un club con SPACE: cone
 | [`PadelCloud.yml`](PadelCloud.yml) | El pricing en Pricing2Yaml 3.0. Fuente única: lo carga SPACE, lo lee el mock y es lo que se sube a SPHERE |
 | [`ejemplos.http`](ejemplos.http) | Las peticiones de este documento, ejecutables con la extensión REST Client de VS Code |
 | `mock/` | Mock de SPACE para desarrollo y tests (ver [§8](#8-mock-de-space)) |
+| [`scripts/space-real.js`](scripts/space-real.js) | Comprueba el SPACE real y le carga los clubes de prueba (ver [SPACE real](#space-real)) |
+
+**Pricing publicado en SPHERE:** <https://sphere.score.us.es/pricings/6aea32f561b075b132487146/padelcloud> (público, en la organización Grupo-4). Es [`PadelCloud.yml`](PadelCloud.yml) `1.0.0` y pasa las 14 comprobaciones de SPHERE, incluida «Ready for enforcement». La copia de SPHERE está en la sintaxis `3.1` (`variables: {}` y otro formato del YAML) porque se convirtió al validarla con Pricing4TS; planes, límites, precios y add-ons son los mismos. El repo sigue en `3.0`, que es la que está probada con SPACE 1.9.1 y con el mock.
+
+> Pricing4TS (`retrievePricingFromPath`) **reescribe el fichero que lee** a la última sintaxis. Para validar el YAML con él, pasadle una copia, no `infra/pricing/PadelCloud.yml`.
 
 Diseño comercial y customer agreement: [`docs/entregas/01-diseno/pricing.md`](../../docs/entregas/01-diseno/pricing.md) y [`customer-agreement.md`](../../docs/entregas/01-diseno/customer-agreement.md).
+
+Dos cosas de SPHERE que conviene saber al leer `pricing.md`:
+
+- **«Ilimitado»** sale como `1000000` (por ejemplo, «1000000 pistas» en Premium), porque Pricing2Yaml no tiene un valor infinito y es el número que usa SPACE ([§2](#2-nombres-exactos)).
+- **`peticionesMinuto`** es un límite no renovable de valor fijo (`pricing.md` §3): SPACE no lo consume, solo da el valor, y la ventana de un minuto la aplica el gateway. Marcarlo como renovable haría que SPACE llevara un contador que nadie usa.
 
 ---
 
@@ -18,13 +28,31 @@ Diseño comercial y customer agreement: [`docs/entregas/01-diseno/pricing.md`](.
 
 | Variable | Valor | Notas |
 |---|---|---|
-| `SPACE_URL` | `http://space-mock:5403` con el mock · URL del SPACE real cuando esté desplegado (B6) | Las rutas cuelgan de `${SPACE_URL}/api/v1` |
-| `SPACE_API_KEY` | Clave de organización (`org_…`) | Va en la cabecera **`x-api-key`**. Solo en variables de entorno, nunca en el repo |
+| `SPACE_URL` | En la nube (Kubero): `https://space.score.us.es` ([SPACE real](#space-real)) · en local y en la CI: `http://space-mock:5403` ([mock](#8-mock-de-space)) | Sin `/api/v1`: las rutas cuelgan de `${SPACE_URL}/api/v1` |
+| `SPACE_API_KEY` | En la nube, la clave de la organización `fis-2627-g4` (`org_…`) · con el mock, cualquiera (`org_dev`) | Va en la cabecera **`x-api-key`**. Solo en variables de entorno, nunca en el repo |
 
 - **Servicio en SPACE:** `padelcloud` (en minúsculas en todos los ids).
 - **Un contrato por club.** El `userId` del contrato es el **`clubId`**. El plan siempre es el del club implicado, nunca el del jugador.
 - **Solo Clubes crea, cambia y elimina contratos.** El resto de servicios solo evalúa.
 - Timeout recomendado: 3 s, con circuit breaker (comunicacion.md §7). Si SPACE no responde, la operación se rechaza con `503` y **no** se ejecuta.
+
+### SPACE real
+
+El SPACE de la nube no lo desplegamos nosotros: lo aloja el SCORE Lab de la US para la asignatura en **<https://space.score.us.es>**, con una organización por grupo. La nuestra es **`fis-2627-g4`**.
+
+- **Pricing cargado:** servicio `PadelCloud` con [`PadelCloud.yml`](PadelCloud.yml) `1.0.0`, el mismo fichero que lee el mock. Comprobado el 2026-12-16 con `space-real.js check`: las 21 comprobaciones dan lo mismo que en el mock, y los 6 clubes de prueba de §8 ya están cargados.
+- **Acceso al panel:** «Continue with SCORETech Identity», con la misma cuenta que en SPHERE. Para añadir a alguien a la organización (Members → Add Member, por su usuario, que es el uvus), tiene que haber entrado antes una vez. Si al entrar sale «Verify your email in SCORETech Identity», hay que vincular la cuenta de la Universidad de Sevilla en <https://identity.score.us.es> (Security → Connected identities): el correo de verificación no llega.
+- **API key:** en API Keys. Se pone directamente en las variables de cada app de Kubero; no se pasa por el chat del grupo ni se sube al repo.
+- **Quién la usa en Kubero:** las apps que consultan SPACE, con las dos variables de la tabla: `gateway` (ya configurado en `stage`), `clubes`, `reservas` y `partidos`. El frontend no: nunca habla con SPACE ([§7](#7-frontend-toggles-por-plan)).
+
+**Comprobarlo y cargar los clubes de prueba** con [`scripts/space-real.js`](scripts/space-real.js). Crea `infra/pricing/.env` (está en `.gitignore`) con `SPACE_URL=https://space.score.us.es` y `SPACE_API_KEY=<clave>`, y desde la raíz del repo:
+
+```sh
+node --env-file=infra/pricing/.env infra/pricing/scripts/space-real.js check   # las peticiones de este README, con un club efímero que borra al acabar
+node --env-file=infra/pricing/.env infra/pricing/scripts/space-real.js seed    # los 6 clubes de prueba del mock (§8), con sus planes y add-ons
+```
+
+`check` termina con código 1 si alguna respuesta no es la que dice este README. `seed` se puede repetir: crea los contratos que faltan y deja los demás con el plan del mock. A diferencia del mock, en el SPACE real **los contratos de prueba se quedan** (no hay `reset`), y el club `…06` vuelve a 0 reservas en cada renovación mensual: basta con lanzar `seed` otra vez. Contra el mock (`SPACE_URL=http://localhost:5403`) funcionan igual **solo si el mock arranca con una clave fija** y el script usa esa misma clave en `SPACE_API_KEY`: en el compose, con `SPACE_MOCK_API_KEY=<clave>`; con `npm start`, con `SPACE_API_KEY=<clave>`. Sin clave fija el mock acepta cualquiera, y `check` falla en «con una clave inventada da 401» (el mock responde `404` porque el contrato no existe).
 
 ## 2. Nombres exactos
 
@@ -277,6 +305,10 @@ Servidor Node en [`mock/`](mock/) con las mismas rutas y respuestas que el SPACE
 
 > Comprobado: las 20 peticiones de este documento (evaluaciones, consumos, reversiones, contratos y errores) dan la misma respuesta en el mock y en el SPACE real `1.9.1`. Solo cambian los ids, las fechas y la firma del pricing token.
 
+### En el compose global
+
+`infra/docker-compose.yml` ya incluye [`mock/docker-compose.yml`](mock/docker-compose.yml): con el entorno completo levantado, cada servicio llega al mock en `SPACE_URL=http://space-mock:5403`, con cualquier `SPACE_API_KEY` (por ejemplo `org_dev`). Desde el host escucha en `http://localhost:5403`. El compose del mock no lee `SPACE_API_KEY` de vuestra terminal, así que tenerla exportada (por ejemplo con la clave del SPACE real) no cambia nada; para que el mock acepte solo una clave, levantadlo con `SPACE_MOCK_API_KEY=<clave>`. En la nube no va el mock (sus rutas de control no piden API key): va el SPACE real (B6).
+
 ### Añadirlo a vuestro compose
 
 ```yaml
@@ -317,7 +349,7 @@ Para clubes vuestros, cread el contrato con `POST /api/v1/contracts` (§5). Los 
 
 También se puede arrancar caído con `MOCK_SPACE_DOWN=true`.
 
-> Estas rutas no piden API key: **el mock no se despliega expuesto**, es solo para local y la CI. En la nube va el SPACE real (B6).
+> Estas rutas no piden API key: **el mock no se despliega expuesto**, es solo para local y la CI. En la nube va el [SPACE real](#space-real).
 
 ### En los tests de componente
 
@@ -328,20 +360,20 @@ En los tests in-process se mockea vuestro propio `src/clients/space.js` (con `je
 | Variable | Por defecto | Para qué |
 |---|---|---|
 | `PORT` | `5403` | Puerto; si no es un entero positivo, no arranca |
-| `SPACE_API_KEY` | vacía | Si se define, solo vale esa clave; si no, cualquiera no vacía |
+| `SPACE_API_KEY` | vacía | Si se define, solo vale esa clave; si no, cualquiera no vacía. Con `mock/docker-compose.yml` se le da valor con `SPACE_MOCK_API_KEY` |
 | `MOCK_SPACE_DOWN` | `false` | `true` arranca caído |
 | `PRICING_FILE` | `infra/pricing/PadelCloud.yml` | Pricing que sirve (en la imagen, `/app/PadelCloud.yml`) |
 
 Desde `infra/pricing/mock/`:
 
 - `npm test` (= `npm run test:component`): tests in-process con supertest. Son los que pasa la CI.
-- `npm run test:outofprocess`: contra el contenedor levantado (`docker compose up --build -d`). Usa `SPACE_URL` (por defecto `http://localhost:5403`) y `SPACE_API_KEY`.
+- `npm run test:outofprocess`: contra el contenedor levantado (`docker compose up --build -d`). Usa `SPACE_URL` (por defecto `http://localhost:5403`) y la clave de `SPACE_MOCK_API_KEY` o, si no está, de `SPACE_API_KEY`.
 
 La CI ([`pricing-mock.yml`](../../.github/workflows/pricing-mock.yml)) ejecuta lint, `npm test` y la imagen solo cuando cambia `infra/pricing/mock/` o algún workflow. **Si cambiáis solo `PadelCloud.yml`, no se lanza**: pasad `npm test` en local antes del PR.
 
 ## 9. Cambiar el pricing
 
 1. Editar [`PadelCloud.yml`](PadelCloud.yml) y subir `version`.
-2. Subirlo a SPHERE como nueva versión.
-3. Cargarlo en SPACE (`POST /api/v1/services/padelcloud/pricings`).
+2. Subirlo a SPHERE como nueva versión: en [la página del pricing](https://sphere.score.us.es/pricings/6aea32f561b075b132487146/padelcloud), «New version». Hace falta ser admin de Grupo-4; un *member* no puede subir pricings a la organización.
+3. Cargarlo en el [SPACE real](#space-real): en el panel, organización `fis-2627-g4` → Services Management → PadelCloud, o con `POST /api/v1/services/padelcloud/pricings`. Después, `space-real.js check`.
 4. Si cambia un id, plan o add-on: actualizar este README y **avisar a todas las parejas** antes de fusionar.

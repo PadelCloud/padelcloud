@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const AppError = require('../errors/AppError');
+const { validationError, invalidId } = require('../errors/common');
 
 const BAD_FORMAT = 'No tiene un formato válido';
 const { CastError, ValidationError } = mongoose.Error;
@@ -8,19 +9,13 @@ const { CastError, ValidationError } = mongoose.Error;
 const fieldMessage = (err) => (err instanceof CastError ? BAD_FORMAT : err.message);
 const publicField = (path) => (path === '_id' ? 'id' : path);
 
-const validationError = (details) => new AppError(400, 'VALIDATION_ERROR', 'Los datos no son válidos', details);
-
 function fromValidationError(err) {
   const details = Object.entries(err.errors).map(([field, e]) => ({ field, message: fieldMessage(e) }));
   return validationError(details);
 }
 
 function fromCastError(err) {
-  if (err.kind === 'ObjectId') {
-    return new AppError(400, 'INVALID_ID', 'El identificador no tiene un formato válido', [
-      { field: publicField(err.path), message: 'Debe ser un ObjectId de 24 caracteres hexadecimales' },
-    ]);
-  }
+  if (err.kind === 'ObjectId') return invalidId(publicField(err.path));
   return validationError([{ field: publicField(err.path), message: BAD_FORMAT }]);
 }
 

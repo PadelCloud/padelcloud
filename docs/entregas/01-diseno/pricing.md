@@ -1,6 +1,6 @@
 # Pricing de PadelCloud
 
-> Definitivo · Responsable: P2 · Se especifica en Sphere y se sirve con SPACE.
+> Definitivo · Responsable: P2 · Se especifica en [Sphere](https://sphere.score.us.es/pricings/6aea32f561b075b132487146/padelcloud) y se sirve con SPACE.
 
 ## 1. Modelo de negocio
 
@@ -68,7 +68,7 @@ Todos los servicios usan **exactamente** estos nombres al consultar SPACE. P2 lo
 | `reservasMes` | `reservasOnline` | 100 | 1.000 | ∞ | Mensual, cada mes desde el alta del contrato |
 | `antelacionDias` | `reservasOnline` | 3 | 7 | 14 | Valor fijo del plan (no se consume) |
 | `torneosMes` | `torneos` | 0 | 2 | ∞ | Mensual, cada mes desde el alta del contrato |
-| `peticionesMinuto` | `apiAccess` | 60 | 300 | 1.000 | Cada minuto (la aplica el gateway) |
+| `peticionesMinuto` | `apiAccess` | 60 | 300 | 1.000 | No renovable en SPACE (valor fijo del plan); la ventana de un minuto la aplica el gateway |
 
 ## 4. Cómo se aplica en cada servicio
 

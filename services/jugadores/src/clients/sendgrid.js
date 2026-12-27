@@ -1,15 +1,34 @@
 const Bottleneck = require('bottleneck');
 const CircuitBreaker = require('opossum');
+const client = require('prom-client');
 const config = require('../config');
+const { register } = require('../middlewares/metrics');
 
 class EmailError extends Error {
-  constructor(message, { status, permanent = false } = {}) {
+  constructor(message, { status, permanent = false, resultado = 'error' } = {}) {
     super(message);
     this.name = 'EmailError';
     this.status = status;
     this.permanent = permanent;
+    this.resultado = resultado;
   }
 }
+
+const emailsTotal = new client.Counter({
+  name: 'emails_total',
+  help: 'Emails a SendGrid por resultado (enviado, desactivado, cupo_agotado, circuito_abierto, cola_llena, error)',
+  labelNames: ['resultado'],
+  registers: [register],
+});
+new client.Gauge({
+  name: 'sendgrid_circuito_estado',
+  help: 'Circuit breaker de SendGrid: 0 cerrado, 1 semiabierto, 2 abierto',
+  registers: [register],
+  collect() {
+    const { breaker } = module.exports.sendgrid;
+    this.set(breaker.opened ? 2 : breaker.halfOpen ? 1 : 0);
+  },
+});
 
 const DEFAULTS = {
   timeoutMs: 5000,
@@ -71,16 +90,27 @@ function createSendgridClient({ apiKey, from, url, fetch = globalThis.fetch, ...
     return true;
   }
 
-  async function send(email) {
+  async function deliver(email) {
     if (!apiKey) return { sent: false, reason: 'disabled' };
-    if (!takeDailyQuota()) throw new EmailError('Cupo diario de emails agotado');
+    if (!takeDailyQuota()) throw new EmailError('Cupo diario de emails agotado', { resultado: 'cupo_agotado' });
     try {
       await limiter.schedule(() => breaker.fire(toMail(from, email)));
       return { sent: true };
     } catch (err) {
       if (err instanceof EmailError) throw err;
-      if (err.code === 'EOPENBREAKER') throw new EmailError('SendGrid no está disponible (circuito abierto)');
-      if (err instanceof Bottleneck.BottleneckError) throw new EmailError('Demasiados emails en cola');
+      if (err.code === 'EOPENBREAKER') throw new EmailError('SendGrid no está disponible (circuito abierto)', { resultado: 'circuito_abierto' });
+      if (err instanceof Bottleneck.BottleneckError) throw new EmailError('Demasiados emails en cola', { resultado: 'cola_llena' });
+      throw err;
+    }
+  }
+
+  async function send(email) {
+    try {
+      const res = await deliver(email);
+      emailsTotal.inc({ resultado: res.sent ? 'enviado' : 'desactivado' });
+      return res;
+    } catch (err) {
+      emailsTotal.inc({ resultado: err.resultado ?? 'error' });
       throw err;
     }
   }

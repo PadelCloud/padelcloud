@@ -71,6 +71,10 @@ export default function ClubMap({ clubs, me, active, onHover }) {
         {clubs.some((c) => c.destacado) && <span><i className="y" />Destacado</span>}
         {me && <span><i style={{ background: 'var(--court)' }} />Tú</span>}
       </div>
+      {/* Las coordenadas de los clubes salen de OpenStreetMap (Nominatim), que pide atribución. */}
+      <a className="map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+        © OpenStreetMap
+      </a>
     </div>
   );
 }

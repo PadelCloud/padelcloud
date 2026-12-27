@@ -36,7 +36,7 @@
 | **Modelos** | `Club`, `Pista` |
 | **Publica** | `club.creado`, `club.eliminado`, `pista.creada`, `pista.actualizada`, `pista.eliminada` |
 | **Consume** | — |
-| **APIs externas** | AWS S3 (fotos, URL prefirmada) · Google Maps Geocoding, con caché, rate limit y circuit breaker |
+| **APIs externas** | AWS S3 (fotos, URL prefirmada) · Nominatim (geocoding de OpenStreetMap, sustituye a Google Maps), con caché, rate limit y circuit breaker |
 | **Plan (SPACE)** | `maxPistas`, `maxFotos`, `destacadoCercania`; crea, cambia y elimina el contrato de cada club |
 | **Pricing** | Especificación en Sphere, SPACE operativo en el compose, nombres y ejemplos en `infra/pricing/`, mock para el resto, responsable del customer agreement |
 | **Frontend** | Buscador de clubes, ficha del club, panel del club (pistas, fotos, suscripción) |
