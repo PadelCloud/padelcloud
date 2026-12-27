@@ -12,3 +12,6 @@ const IDLE = { loading: false, error: null };
 
 /** Carga y error de «Ver más» solo si son del listado que se ve; los de una búsqueda anterior no cuentan */
 export const loadMoreState = ({ base, loading, error }, data) => (base === data ? { loading, error } : IDLE);
+
+/** ¿Quedan clubes por cargar? Sin datos (la primera carga ha fallado), no */
+export const hasMore = (data) => (data?.items.length ?? 0) < (data?.total ?? 0);
