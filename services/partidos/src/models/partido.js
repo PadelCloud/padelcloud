@@ -41,6 +41,9 @@ const partidoSchema = new Schema(
         { validator: sinRepetidos, message: 'Un jugador no puede estar dos veces' },
       ],
     },
+    // Los que ya venían en la reserva al abrir el partido. Al borrarlo solo se quita de la reserva a los demás,
+    // los que se unieron por el partido. Es interno: no sale en el JSON.
+    jugadoresReserva: { type: [ObjectId], default: [] },
     nivelObjetivo: {
       type: Number,
       min: [NIVEL_MIN, `El nivel mínimo es ${NIVEL_MIN}`],
@@ -69,6 +72,7 @@ const partidoSchema = new Schema(
       versionKey: false,
       transform: (doc, ret) => {
         delete ret._id;
+        delete ret.jugadoresReserva;
         return ret;
       },
     },
