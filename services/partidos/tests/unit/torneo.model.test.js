@@ -122,6 +122,38 @@ describe('Modelo Torneo', () => {
       expect(errores.partidos).toBe('Todos los partidos tienen que estar dentro de las fechas del torneo');
     });
 
+    describe('las fechas del torneo son días (como las da un <input type="date">)', () => {
+      const porDias = (fechaInicio, fechaFin, partidos) => datosValidos({ fechaInicio, fechaFin, partidos });
+
+      test('un partido del último día entra aunque fechaFin venga sin hora', async () => {
+        expect(await erroresDe(porDias('2027-01-09', '2027-01-10', [partido('2027-01-10T17:00:00Z')]))).toEqual({});
+      });
+
+      test('un torneo de un solo día admite partidos ese día', async () => {
+        expect(await erroresDe(porDias('2027-01-09', '2027-01-09', [partido('2027-01-09T10:00:00Z')]))).toEqual({});
+      });
+
+      test('un partido que acaba pasada la medianoche del último día queda fuera', async () => {
+        const errores = await erroresDe(porDias('2027-01-09', '2027-01-10', [partido('2027-01-10T23:00:00Z', { horas: 2 })]));
+
+        expect(errores.partidos).toBe('Todos los partidos tienen que estar dentro de las fechas del torneo');
+      });
+
+      test('un partido del día anterior al inicio queda fuera', async () => {
+        const errores = await erroresDe(porDias('2027-01-09', '2027-01-10', [partido('2027-01-08T22:00:00Z')]));
+
+        expect(errores.partidos).toBe('Todos los partidos tienen que estar dentro de las fechas del torneo');
+      });
+
+      test('inicio y fin el mismo día no es un error aunque fechaFin lleve una hora anterior', async () => {
+        const errores = await erroresDe(
+          porDias('2027-01-09T18:00:00Z', '2027-01-09T08:00:00Z', [partido('2027-01-09T10:00:00Z')]),
+        );
+
+        expect(errores).toEqual({});
+      });
+    });
+
     test('rechaza dos partidos que se solapan en la misma pista', async () => {
       const pistaId = id();
       const partidos = [partido('2027-01-09T10:00:00Z', { horas: 2, pistaId }), partido('2027-01-09T11:00:00Z', { pistaId })];

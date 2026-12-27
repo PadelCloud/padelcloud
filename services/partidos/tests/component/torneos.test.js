@@ -259,6 +259,16 @@ describe('PUT /torneos/{id} · reemplazar los datos del torneo', () => {
     expect(res.body.details).toContainEqual(expect.objectContaining({ field: 'nombre' }));
   });
 
+  test('409 si el torneo está rechazado: ya no sale adelante, y no cambia', async () => {
+    const torneo = await guardarTorneo(clubId, { estado: 'rechazado' });
+
+    const res = await reemplazar(token, torneo.id, representacion(torneo, { nombre: 'Otro nombre' }));
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('INVALID_STATE');
+    expect((await Torneo.findById(torneo.id)).nombre).toBe('Torneo de Reyes');
+  });
+
   test('403 si el admin es de otro club', async () => {
     const torneo = await guardarTorneo(clubId);
 
