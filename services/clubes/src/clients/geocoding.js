@@ -7,6 +7,7 @@ const AppError = require('../errors/AppError');
 const { validationError } = require('../errors/common');
 const { getConfig } = require('../config');
 const TtlCache = require('../cache/ttlCache');
+const { metrics, initSeries, trackBreaker } = require('../metrics');
 
 // Una búsqueda tarda como mucho el intervalo del rate limit más este timeout (1 s + 1,5 s con los
 // valores por defecto): cabe en los 3 s que espera el gateway antes de cortar la petición.
@@ -16,6 +17,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const FOUND_TTL_MS = 30 * DAY_MS; // una dirección no cambia de sitio
 const NOT_FOUND_TTL_MS = DAY_MS; // Nominatim puede bloquear a quien repite la misma consulta fallida
 const MAX_ENTRIES = 5000;
+const DEPENDENCY = 'geocoding';
 
 const cache = new TtlCache({ maxEntries: MAX_ENTRIES });
 
@@ -55,7 +57,7 @@ function toCoordinates(status, text) {
   return coordinates;
 }
 
-async function search(direccion) {
+async function callNominatim(direccion) {
   const res = await fetch(searchUrl(direccion), {
     headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
     signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -63,6 +65,16 @@ async function search(direccion) {
   const text = await res.text();
   if (!res.ok) throw new GeocodingResponseError(res.status, text);
   return toCoordinates(res.status, text);
+}
+
+// Mide solo la llamada a Nominatim, sin la espera del rate limit.
+async function search(direccion) {
+  const stopTimer = metrics.dependencyDuration.startTimer({ dependencia: DEPENDENCY });
+  try {
+    return await callNominatim(direccion);
+  } finally {
+    stopTimer();
+  }
 }
 
 // El intervalo sale de la configuración, que se lee en la primera petición y no al cargar el módulo.
@@ -87,7 +99,19 @@ const breaker = new CircuitBreaker((direccion) => getLimiter().schedule(() => se
 });
 breaker.on('open', () => console.error('Geocoding: circuit breaker abierto, no se llama a Nominatim durante 30 s'));
 breaker.on('close', () => console.info('Geocoding: circuit breaker cerrado, Nominatim vuelve a responder'));
+trackBreaker(DEPENDENCY, breaker);
 const isOpenBreaker = (err) => err.code === 'EOPENBREAKER';
+
+const countCall = (resultado) => metrics.dependencyCalls.inc({ dependencia: DEPENDENCY, resultado });
+initSeries(metrics.dependencyCalls, 'resultado', ['encontrada', 'no_encontrada', 'caida', 'rechazada', 'descartada', 'error'], {
+  dependencia: DEPENDENCY,
+});
+initSeries(metrics.cacheLookups, 'resultado', ['acierto', 'fallo'], { cache: DEPENDENCY });
+
+function failureResult(err) {
+  if (isOpenBreaker(err)) return 'rechazada';
+  return isDown(err) ? 'caida' : 'error';
+}
 
 const unavailable = (message) =>
   new AppError(503, 'SERVICE_UNAVAILABLE', message, [{ field: 'dependency', message: 'geocoding' }]);
@@ -115,11 +139,17 @@ function toAppError(err, requestId) {
 }
 
 async function lookup(direccion, requestId) {
-  if (inFlight > 0) throw busy(requestId);
+  if (inFlight > 0) {
+    countCall('descartada');
+    throw busy(requestId);
+  }
   inFlight += 1;
   try {
-    return await breaker.fire(direccion);
+    const coordinates = await breaker.fire(direccion);
+    countCall(coordinates ? 'encontrada' : 'no_encontrada');
+    return coordinates;
   } catch (err) {
+    countCall(failureResult(err));
     throw toAppError(err, requestId);
   } finally {
     inFlight -= 1;
@@ -131,6 +161,7 @@ async function lookup(direccion, requestId) {
 async function geocode(direccion, { requestId } = {}) {
   const key = normalize(direccion);
   let coordinates = cache.get(key);
+  metrics.cacheLookups.inc({ cache: DEPENDENCY, resultado: coordinates === undefined ? 'fallo' : 'acierto' });
   if (coordinates === undefined) {
     coordinates = await lookup(direccion, requestId);
     cache.set(key, coordinates, coordinates ? FOUND_TTL_MS : NOT_FOUND_TTL_MS);

@@ -43,7 +43,8 @@ function toAppError(err, { name, userErrors, requestId }) {
   }
   if (isClientError(err)) {
     console.error(`${prefix}: fallo de integración, HTTP ${err.status}`, err.body);
-    return new AppError(500, 'INTERNAL_ERROR', 'Error interno del servidor');
+    // El código original queda para quien llama (p. ej. el 404 de un revert de SPACE), nunca para el usuario.
+    return Object.assign(new AppError(500, 'INTERNAL_ERROR', 'Error interno del servidor'), { upstreamStatus: err.status });
   }
   console.error(`${prefix} no disponible: ${cause(err)}`);
   return new AppError(503, 'SERVICE_UNAVAILABLE', `El servicio de ${name} no está disponible, inténtalo más tarde`, [

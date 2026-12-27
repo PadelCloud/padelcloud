@@ -29,6 +29,6 @@ Dos carriles para no bloquearnos: **A · Miguel** (esqueleto, JWT, publicador, c
 
 ## Comandos (desde `services/clubes/`)
 
-`npm run dev` · `npm test` · `npm run test:component` · `npm run test:outofprocess` · `npm run lint` · `docker compose up --build`
+`npm run dev` · `npm test` · `npm run test:component` · `npm run test:outofprocess` · `npm run test:space-real` (el cliente de SPACE contra el real, con `infra/pricing/.env`) · `npm run lint` · `docker compose up --build`
 
 Un solo fichero: `npx jest tests/component/clubes.test.js` · Un solo test: `npx jest -t "nombre del test"`

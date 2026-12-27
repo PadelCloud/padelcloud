@@ -31,4 +31,12 @@ describe('Documentación de la API', () => {
     expect(body.components.schemas).toHaveProperty('Club');
     expect(body.components.schemas).toHaveProperty('ClubInput');
   });
+
+  test('documenta GET /metrics como ruta pública en el formato de texto de Prometheus', async () => {
+    const { body } = await request(app).get('/api/v1/docs/openapi.json');
+
+    const metrics = body.paths['/metrics'].get;
+    expect(metrics.security).toEqual([]);
+    expect(metrics.responses['200'].content).toHaveProperty(['text/plain']);
+  });
 });

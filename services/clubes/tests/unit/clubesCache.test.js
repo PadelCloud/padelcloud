@@ -1,4 +1,5 @@
 const { cachedListado, cachedPlan, invalidateClubesCache } = require('../../src/cache/clubes');
+const { metricValue } = require('../helpers/metrics');
 
 // El listado guarda los planes de sus clubes: entre las dos cachés, un plan sale como mucho 60 s
 // después de leerlo de SPACE, el máximo de infra/pricing/README.md §3.2.
@@ -154,5 +155,40 @@ describe('caché del listado de clubes', () => {
     expect(await cachedListado('q=a', compute, siempre)).toEqual({ ok: true });
     expect(await cachedListado('q=a', compute, siempre)).toEqual({ ok: true });
     expect(compute).toHaveBeenCalledTimes(2);
+  });
+});
+
+// A8: aciertos y fallos para el panel de Grafana, con la misma métrica que la caché del geocoding.
+describe('métricas de la caché del listado', () => {
+  const consultas = (cache, resultado) => metricValue('cache_consultas_total', { cache, resultado });
+
+  async function delta(cache, action) {
+    const before = { acierto: await consultas(cache, 'acierto'), fallo: await consultas(cache, 'fallo') };
+    await action();
+    return { acierto: (await consultas(cache, 'acierto')) - before.acierto, fallo: (await consultas(cache, 'fallo')) - before.fallo };
+  }
+
+  test('cuenta un fallo al calcular un listado y un acierto al servirlo de la caché', async () => {
+    const compute = jest.fn().mockResolvedValue({ clubes: [], total: 0 });
+
+    const cambio = await delta('listado', async () => {
+      await cachedListado('q=metricas', compute, siempre);
+      await cachedListado('q=metricas', compute, siempre);
+    });
+
+    expect(cambio).toEqual({ acierto: 1, fallo: 1 });
+  });
+
+  test('una petición que se une a un cálculo en curso cuenta como acierto: no calcula otra vez', async () => {
+    const { promise, resolve } = deferred();
+
+    const cambio = await delta('planes', async () => {
+      const primera = cachedPlan('club-metricas', () => promise, siempre);
+      const segunda = cachedPlan('club-metricas', () => promise, siempre);
+      resolve({ plan: 'pro', destacado: false });
+      await Promise.all([primera, segunda]);
+    });
+
+    expect(cambio).toEqual({ acierto: 1, fallo: 1 });
   });
 });
