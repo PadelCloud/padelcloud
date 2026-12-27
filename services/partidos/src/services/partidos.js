@@ -1,12 +1,12 @@
 const Partido = require('../models/partido');
 const AppError = require('../errors/AppError');
 const reservas = require('../clients/reservas');
+const { esAdminDelClub, prohibido } = require('./permisos');
 
 const MAX_JUGADORES = 4;
 const DUPLICATE_KEY = 11000;
 
 const conflicto = () => new AppError(409, 'CONFLICT', 'Esta reserva ya tiene un partido');
-const prohibido = (message) => new AppError(403, 'FORBIDDEN', message);
 const esError = (err, status, code) => err.status === status && (!code || err.code === code);
 
 /** Valida la entrada con las reglas del modelo antes de tocar Reservas (400 VALIDATION_ERROR). */
@@ -85,7 +85,7 @@ async function obtener(id) {
 }
 
 function puedeGestionar(partido, usuario) {
-  if (usuario.rol === 'admin_club') return String(partido.clubId) === usuario.clubId;
+  if (usuario.rol === 'admin_club') return esAdminDelClub(partido.clubId, usuario);
   return String(partido.organizadorId) === usuario.id;
 }
 
