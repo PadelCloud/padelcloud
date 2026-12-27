@@ -12,14 +12,19 @@ function conexionFalsa() {
 }
 
 /** El `setup` que amqplib llama en cada (re)conexión, con un modelo falso. */
-async function conectarYPreparar() {
+async function conectarYPreparar(opciones) {
   const conexion = conexionFalsa();
-  await broker.conectar('amqp://rabbit.test');
+  await broker.conectar('amqp://rabbit.test', opciones);
   const { setup } = amqplib.connect.mock.calls.at(-1)[1].recovery;
   const canal = Object.assign(new EventEmitter(), { checkExchange: jest.fn().mockResolvedValue({}) });
-  const modelo = { createConfirmChannel: jest.fn().mockResolvedValue(canal) };
+  const canalConsumo = Object.assign(new EventEmitter(), {
+    prefetch: jest.fn().mockResolvedValue(),
+    checkQueue: jest.fn().mockResolvedValue({}),
+    consume: jest.fn().mockResolvedValue({ consumerTag: 'partidos' }),
+  });
+  const modelo = { createConfirmChannel: jest.fn().mockResolvedValue(canal), createChannel: jest.fn().mockResolvedValue(canalConsumo) };
   await setup(modelo);
-  return { conexion, canal, modelo };
+  return { conexion, canal, canalConsumo, modelo };
 }
 
 beforeEach(() => {
@@ -51,6 +56,30 @@ describe('Conexión con RabbitMQ', () => {
     expect(modelo.createConfirmChannel).toHaveBeenCalled();
     expect(canal.checkExchange).toHaveBeenCalledWith('padelcloud.events');
     expect(broker.canalDePublicacion()).toBe(canal);
+  });
+
+  test('con un consumidor, abre otro canal y consume partidos.events sin declararla, de 10 en 10', async () => {
+    const onMessage = jest.fn();
+    const { canalConsumo } = await conectarYPreparar({ onMessage });
+
+    expect(canalConsumo.prefetch).toHaveBeenCalledWith(10);
+    expect(canalConsumo.checkQueue).toHaveBeenCalledWith('partidos.events');
+    expect(canalConsumo.consume).toHaveBeenCalledWith('partidos.events', expect.any(Function));
+    const msg = { content: Buffer.from('{}') };
+    await canalConsumo.consume.mock.calls[0][1](msg);
+    expect(onMessage).toHaveBeenCalledWith(canalConsumo, msg);
+  });
+
+  test('sin consumidor solo publica: no abre el canal de consumo', async () => {
+    const { modelo } = await conectarYPreparar();
+
+    expect(modelo.createChannel).not.toHaveBeenCalled();
+  });
+
+  test('los errores del canal de consumo tampoco tiran el proceso', async () => {
+    const { canalConsumo } = await conectarYPreparar({ onMessage: jest.fn() });
+
+    expect(() => canalConsumo.emit('error', new Error('PRECONDITION_FAILED'))).not.toThrow();
   });
 
   test('sin conexión no hay canal: el publicador lo trata como broker caído', async () => {
