@@ -34,5 +34,6 @@ module.exports = {
   ranking: {
     url: url('RANKING_URL'),
     apiKey: requireEnv('RANKING_API_KEY'),
+    reintentoMs: Number(process.env.ELO_REINTENTO_MS) || 5 * 60 * 1000,
   },
 };
