@@ -87,3 +87,23 @@ describe('Configuración · RabbitMQ', () => {
     expect(cargarConfig().rabbitmqUrl).toBeNull();
   });
 });
+
+describe('Configuración · SPACE', () => {
+  const original = { url: process.env.SPACE_URL, apiKey: process.env.SPACE_API_KEY };
+  afterEach(() => {
+    process.env.SPACE_URL = original.url;
+    process.env.SPACE_API_KEY = original.apiKey;
+  });
+
+  test('lee la URL sin la barra final y la API key', () => {
+    process.env.SPACE_URL = 'https://space.score.us.es/';
+
+    expect(cargarConfig().space).toEqual({ url: 'https://space.score.us.es', apiKey: 'test-space-key' });
+  });
+
+  test.each(['SPACE_URL', 'SPACE_API_KEY'])('no arranca sin %s', (variable) => {
+    delete process.env[variable];
+
+    expect(cargarConfig).toThrow(`Falta la variable de entorno ${variable}`);
+  });
+});

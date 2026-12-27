@@ -5,44 +5,12 @@ const AppError = require('../../src/errors/AppError');
 const reservas = require('../../src/clients/reservas');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
 const { tokenJugador, tokenAdmin, newId } = require('../helpers/tokens');
+const { reservaDe, guardarPartido, reservasCaido } = require('../helpers/partidos');
 
 // Reservas se mockea entero: aquí se prueba la lógica de Partidos, no el cliente HTTP (eso va en tests/unit).
 jest.mock('../../src/clients/reservas');
 
 const API = '/api/v1/partidos';
-const EN_DOS_DIAS = new Date(Date.now() + 2 * 24 * 3600 * 1000);
-
-const reservasCaido = () => new AppError(503, 'SERVICE_UNAVAILABLE', 'El servicio de reservas no está disponible');
-
-/** Reserva como la devuelve Reservas: del organizador, confirmada y sin empezar. */
-function reservaDe(organizadorId, cambios = {}) {
-  return {
-    id: newId(),
-    clubId: newId(),
-    pistaId: newId(),
-    jugadorId: organizadorId,
-    jugadores: [organizadorId],
-    inicio: EN_DOS_DIAS.toISOString(),
-    fin: new Date(EN_DOS_DIAS.getTime() + 3600 * 1000).toISOString(),
-    estado: 'confirmada',
-    abierta: false,
-    precio: 24,
-    ...cambios,
-  };
-}
-
-/** Partido ya guardado, sin pasar por Reservas. */
-function guardarPartido(cambios = {}) {
-  const organizadorId = cambios.organizadorId ?? newId();
-  return Partido.create({
-    reservaId: newId(),
-    clubId: newId(),
-    organizadorId,
-    jugadores: [organizadorId],
-    jugadoresReserva: [organizadorId],
-    ...cambios,
-  });
-}
 
 const abrir = (token, body) => request(app).post(API).set('Authorization', `Bearer ${token}`).send(body);
 const borrar = (token, id) => request(app).delete(`${API}/${id}`).set('Authorization', `Bearer ${token}`);

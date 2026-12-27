@@ -1,4 +1,5 @@
 const partidos = require('../services/partidos');
+const { reemplazar: reemplazarPartido } = require('../services/partidoReemplazo');
 const { contextFrom } = require('../clients/http');
 const { paginacion, enviarPagina } = require('./paginacion');
 
@@ -18,9 +19,13 @@ async function obtener(req, res) {
   res.json(await partidos.obtener(req.params.id));
 }
 
+async function reemplazar(req, res) {
+  res.json(await reemplazarPartido(req.params.id, req.body, req.user, contextFrom(req)));
+}
+
 async function borrar(req, res) {
   await partidos.borrar(req.params.id, req.user, contextFrom(req));
   res.status(204).end();
 }
 
-module.exports = { abrir, listar, obtener, borrar };
+module.exports = { abrir, listar, obtener, reemplazar, borrar };

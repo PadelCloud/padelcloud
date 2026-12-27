@@ -21,6 +21,10 @@ const translators = [
     }
     return validationError([{ field: err.path, message: 'No tiene un formato válido' }]);
   },
+  (err) =>
+    err instanceof MongooseError.VersionError
+      ? new AppError(409, 'CONFLICT', 'Otra petición ha cambiado el recurso a la vez, vuelve a intentarlo')
+      : undefined,
   (err) => (err.code === 11000 ? new AppError(409, 'CONFLICT', 'El recurso ya existe') : undefined),
   (err) => (err.type === 'entity.parse.failed' ? validationError([{ field: 'body', message: 'No es JSON válido' }]) : undefined),
 ];

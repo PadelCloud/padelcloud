@@ -1,11 +1,13 @@
 const torneos = require('../services/torneos');
+const torneoSaga = require('../services/torneoSaga');
 const { contextFrom } = require('../clients/http');
 const { paginacion, enviarPagina } = require('./paginacion');
 
 const BASE = '/api/v1/torneos';
 
+/** Responde con el estado final de la saga: `confirmado` o `rechazado` (comunicacion.md §10). */
 async function crear(req, res) {
-  const torneo = await torneos.crear(req.body, req.user);
+  const torneo = await torneoSaga.crear(req.body, req.user, contextFrom(req));
   res.status(201).location(`${BASE}/${torneo.id}`).json(torneo);
 }
 

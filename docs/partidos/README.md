@@ -26,6 +26,10 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p4--partidostorneos--ranking). Res
 | 2026-12-27 | **Las parejas inscritas las pone el `admin_club`** con `PUT /torneos/{id}` (`inscritos: [{ jugador1, jugador2 }]`, como mucho `plazas`) | Subrecurso `/torneos/{id}/parejas` para que se inscriban los jugadores | Menos trabajo para llegar a la entrega. La inscripción desde la app queda fuera |
 | 2026-12-27 | **Los jugadores de cada partido de torneo los pone el `admin_club`** con `PUT /partidos/{id}` (T12). La saga crea un `Partido` por cada reserva, con `torneoId` y sin jugadores | Sacarlos del cuadro de inscritos automáticamente | Reutiliza el `PUT` de partidos. Como `PUT /reservas` ignora `jugadores`, en T12 Partidos los mete también en la reserva con `POST /reservas/{id}/jugadores` y el JWT del admin, que es el creador de las reservas de la saga (sin `x-internal-key`): así les llegan los emails de lluvia y de cancelación. Propuesto por Juan el 27 dic (revisión de la [#151](https://github.com/PadelCloud/padelcloud/pull/151)) |
 | 2026-12-27 | **Borrar un torneo** (`DELETE /torneos/{id}`) libera sus reservas con `DELETE /reservas/{id}` (404 cuenta como hecho) y borra sus partidos. Si Reservas falla → 503 y el torneo no se borra. Con algún partido `jugado` → 409 `INVALID_STATE`. El cupo de `torneosMes` **no** se devuelve (`infra/pricing`) | No dejar borrar un torneo confirmado | El club puede deshacer un torneo y la pista no se queda ocupada. Un partido jugado ya cuenta en el ELO, igual que al borrar un partido |
+| 2026-12-27 | **Si Reservas rechaza una reserva de la saga** (400, 403, 404, 409: pista ocupada, límite o antelación del plan, pista que no existe), `POST /torneos` responde **201 con el torneo `rechazado`** y `motivoRechazo` («No se ha podido reservar el partido 3: … (PISTA_OCUPADA)») | Devolver el error de Reservas y borrar el torneo | Es el contrato (201 con el estado final, comunicacion.md §10) y el mockup enseña los torneos rechazados con su motivo |
+| 2026-12-27 | **Si Reservas no responde a mitad de la saga** (5xx, timeout, breaker abierto) se compensa lo creado, el torneo se **guarda `rechazado`** con su motivo y se responde **503**. Una reserva que no se puede liberar se queda apuntada en el torneo y en el log, y `DELETE /torneos/{id}` la libera después | Borrar el torneo y responder 503 | Si falla también algún `DELETE` de compensación, esas reservas no se pierden: siguen en el torneo hasta que se libere. Es la «revisión manual» de comunicacion.md §7.1 hecha con la API |
+| 2026-12-27 | **Un partido `aplazado` se reprograma con `PUT /partidos/{id}` y otra reserva** (`reservaId` nuevo y `estado` `abierto` o `completo`; ver [Reprogramar](#reprogramar-un-partido-aplazado)). Decidido por Juan | No reprogramarlo: cancelarlo y abrir otro partido desde una reserva nueva | Se conservan el partido y sus jugadores. Como solo un `jugador` abre partidos, un partido de torneo aplazado por lluvia no se podría jugar de otra forma |
+| 2026-12-27 | **`partido.jugado` se publica al guardar el resultado**, aunque Ranking falle; `elo.actualizado`, cuando Ranking responde (en el `PUT` o en el job) | Publicar los dos después de Ranking (diagrama de comunicacion.md §10) | El partido se ha jugado aunque el ELO tarde, y así `partido.jugado` sale una sola vez. Ningún servicio depende del orden entre los dos |
 
 ### Abrir un partido
 
@@ -67,8 +71,8 @@ Errores de Reservas al unirse: 403 si la reserva no está abierta · 409 `INVALI
 
 | Estado | Qué significa | Se llega desde | Quién lo pone |
 |---|---|---|---|
-| `abierto` | Faltan jugadores | Al crearlo · `completo`, si alguien se sale (`DELETE /partidos/{id}/jugadores/{jugadorId}`) | Partidos |
-| `completo` | Ya hay 4 jugadores | `abierto` | Partidos, al unirse el cuarto |
+| `abierto` | Faltan jugadores | Al crearlo · `completo`, si alguien se sale (`DELETE /partidos/{id}/jugadores/{jugadorId}`) · `aplazado`, al reprogramarlo | Partidos; al reprogramar, organizador o admin con `PUT` |
+| `completo` | Ya hay 4 jugadores | `abierto` · `aplazado`, al reprogramarlo | Partidos, al unirse el cuarto; en un partido de torneo o al reprogramar, con `PUT` |
 | `jugado` | Ya tiene resultado. **Final** | Solo `completo` | Organizador o admin del club, con `PUT` |
 | `aplazado` | Se cayó la reserva por algo externo (lluvia, pista eliminada) | `abierto`, `completo` | El evento `reserva.cancelada` |
 | `cancelado` | El organizador decide no jugarlo. **Final** | `abierto`, `completo`, `aplazado` | Organizador o admin del club, con `PUT` y `estado: cancelado` |
@@ -76,6 +80,18 @@ Errores de Reservas al unirse: 403 si la reserva no está abierta · 409 `INVALI
 **Reglas del `PUT`:**
 - **Idempotente:** repetir el mismo `PUT` (otra vez `cancelado`, o el mismo resultado en un partido `jugado`) devuelve **200 sin efectos**: no se vuelve a cancelar la reserva ni se recalcula el ELO.
 - **409 `INVALID_STATE`** solo si el `PUT` intenta **cambiar** algo de un partido `jugado` o `cancelado`, o pide una transición que no está en la tabla (por ejemplo, resultado en un partido `abierto`).
+
+- **Reemplazo completo:** se manda la representación que devuelve el `GET`, con los cambios. Se reemplazan `reservaId`, `nivelObjetivo`, `jugadores`, `estado` y `resultado`; si falta alguno → 400 (menos `nivelObjetivo`, que es opcional: si no viene, el partido se queda sin nivel). `clubId`, `organizadorId`, `torneoId`, `eloPendiente` y las fechas los pone el servidor y se ignoran.
+- **`estado` tiene que cuadrar con los jugadores** (`completo` con 4, `abierto` con menos); si no, 400.
+- **`jugadores` en un partido normal:** solo se pueden **reordenar**, para decir quién jugó con quién (el orden define las [parejas](#modelo-partido)). Añadir o quitar → 409 `CONFLICT`, porque eso se hace con `/partidos/{id}/jugadores`. En uno de torneo los pone el `admin_club` ([abajo](#jugadores-de-un-partido-de-torneo)).
+- **`reservaId`** solo cambia al reprogramar; en otro caso → 409 `INVALID_STATE`. **`aplazado`** no se puede pedir con `PUT` (409): lo pone el evento.
+- **Dos `PUT` a la vez** no se pisan: el segundo se repite con los datos nuevos. Si son iguales, los dos dan 200 y los efectos ocurren una vez.
+
+**Al registrar el resultado** (`completo` → `jugado`):
+1. Se consulta la reserva: tiene que estar `confirmada` y **haber empezado**; si no → 409 `INVALID_STATE`. Si Reservas falla → 503 y el partido no cambia. Como Reservas no deja cancelar una reserva empezada, no puede quedar un partido `jugado` con la reserva cancelada (revisión de Jesús en la [#154](https://github.com/PadelCloud/padelcloud/pull/154)).
+2. Se guarda el partido `jugado` con `eloPendiente: true` y se publica `partido.jugado`.
+3. Se llama a `POST /elo` con los datos de los jugadores de `JugadorMV` y se publica `elo.actualizado` con `occurredAt = calculadoEn`. `eloPendiente` pasa a `false`.
+4. Si Ranking falla, o falta algún jugador en `JugadorMV`, se responde **200 igualmente** con `eloPendiente: true`. Un job lo reintenta cada 5 min (`ELO_REINTENTO_MS`), del más antiguo al más nuevo. No se suma dos veces: la Lambda es idempotente por `partidoId`.
 
 **Al cancelar:**
 1. **Primero se cancela la reserva** en Reservas, con circuit breaker: `PUT /reservas/{id}` con la reserva, `estado: cancelada` y `abierta`.
@@ -93,7 +109,21 @@ Errores de Reservas al unirse: 403 si la reserva no está abierta · 409 `INVALI
   - Si el `PUT` da 409 `INVALID_STATE` (la reserva está cancelada o ya ha empezado), no hay nada que cerrar y se borra el partido.
   - Si Reservas falla → 503 y el partido **no** se borra.
   - `DELETE /reservas/{id}` solo se usa con reservas que ha creado la propia saga de torneos: en su compensación y al borrar un torneo.
-- **Pendiente (T12):** cómo se reprograma un partido `aplazado`.
+
+#### Reprogramar un partido aplazado
+
+1. El organizador o el `admin_club` del club hace una **reserva nueva** y manda `PUT /partidos/{id}` con su `reservaId` y `estado` `completo` (o `abierto` si faltan jugadores).
+2. Partidos comprueba la reserva: es **de quien hace el `PUT`** (Reservas solo deja añadir a otros al creador; si no, 403), es del **mismo club** (400), está confirmada y no ha empezado (409 `INVALID_STATE`), no tiene otro partido y no trae a nadie de fuera del partido (409 `CONFLICT`).
+3. Mete a los jugadores que falten con `POST /reservas/{id}/jugadores` y el JWT del creador, sin `x-internal-key`, y la abre (`abierta: true`; la de un torneo no se abre).
+4. Guarda el partido con la reserva nueva. Si algo falla antes, se quita a los añadidos y el partido sigue `aplazado`. Por ejemplo, si un jugador tiene otra reserva a esa hora, se devuelve el 409 de Reservas.
+
+- Si la reserva nueva la hace el club en un partido normal, desde entonces es el club quien lo cancela o lo borra: Reservas responde 403 al organizador, porque la reserva ya no es suya.
+
+#### Jugadores de un partido de torneo
+
+- El `admin_club` los pone con `PUT /partidos/{id}`. Partidos compara la lista con la de la **reserva** y primero quita a los que salen y después añade a los que faltan, con el JWT del admin (el creador de la reserva), para que les lleguen los emails.
+- Si Reservas falla a medias, se deshace lo hecho y el partido no cambia (503, o el 403/404/409 de Reservas).
+- Si la reserva **ya ha empezado**, Reservas no admite cambios: solo cambia el partido. Así el club puede apuntar a los que han jugado y registrar el resultado.
 
 ### Torneos
 
@@ -104,8 +134,14 @@ Errores de Reservas al unirse: 403 si la reserva no está abierta · 409 `INVALI
 
 #### Crear torneo (saga)
 
-- Comprueba `torneos` en SPACE consumiendo 1 de `torneosMes`. Si la saga acaba `rechazado`, se hace **`revert`** de ese consumo (`infra/pricing`).
-- **Las reservas de la saga pasan por los límites de Reservas** del club: antelación máxima (7 días en Pro y 14 en Premium; Básico no tiene torneos) y una de `reservasMes` por partido. Un torneo más lejano que la antelación del plan acaba `rechazado`. Hay que tenerlo en cuenta en la demo.
+1. **SPACE:** evalúa `torneos` consumiendo 1 de `torneosMes` en la misma operación. Sin `torneos` en el plan → 403 `FEATURE_NOT_IN_PLAN`; sin cupo → 403 `PLAN_LIMIT_EXCEEDED`; SPACE caído → 503. En los tres casos no se guarda nada. Los datos se validan **antes**, para no gastar una consulta.
+2. Se guarda el torneo **`pendiente`**.
+3. **Una reserva por partido, 4 a la vez**: `POST /reservas { clubId, pistaId, inicio, fin }` con el JWT del admin. Cada `reservaId` se apunta en el torneo en cuanto llega, así que si la saga se corta, las reservas se pueden liberar con `DELETE /torneos/{id}`. En paralelo para que un cuadro de 8–16 partidos quepa en el timeout del gateway (revisión de Juan en la [#153](https://github.com/PadelCloud/padelcloud/pull/153)); como mucho 4 para no cargar de golpe a Reservas ni a SPACE. Tras el primer fallo no se pide ninguna más, pero se espera a las que ya estaban en marcha para poder liberarlas. Si fallan varias, el motivo es el del primer partido del cuadro que ha fallado.
+   - **Las reservas pasan por los límites de Reservas** del club: antelación máxima (7 días en Pro y 14 en Premium; Básico no tiene torneos) y una de `reservasMes` por partido. Un torneo más lejano que la antelación del plan acaba `rechazado`. Hay que tenerlo en cuenta en la demo.
+4. **Si van todas:** un `Partido` por reserva (`torneoId`, el admin como `organizadorId`, sin jugadores, `abierto`) y el torneo pasa a **`confirmado`** → 201.
+5. **Si falla una:** se borran los partidos creados y las reservas ya hechas (`DELETE /reservas/{id}`, 404 cuenta como hecho), el torneo pasa a **`rechazado`** con `motivoRechazo` y se hace **`revert`** del consumo en SPACE (si falla, solo se registra). Responde 201 si Reservas rechazó la reserva y el error (503, 500) si no respondió (decisiones del 27 dic en §2).
+6. **Borrado a mitad:** si alguien hace `DELETE` del torneo mientras se reservan sus pistas o mientras se compensa, la saga lo ve al apuntar la siguiente reserva, al confirmar o al guardar el rechazo (el torneo ya no está `pendiente`), libera lo que haya creado, devuelve el consumo y responde **409 `CONFLICT`**.
+7. **Con un 503 la respuesta no lleva el torneo** (formato de error de comunicacion.md §4), pero se queda guardado `rechazado` con su motivo: el panel del club lo ve en `GET /torneos`. Reintentar crea un torneo nuevo, que es lo esperado; el rechazado se puede borrar con `DELETE`.
 
 ## 3. Desarrollo final
 
@@ -116,7 +152,7 @@ Qué se ha implementado al final (endpoints, modelos, eventos, características 
 - [`src/models/partido.js`](../../services/partidos/src/models/partido.js): `reservaId` (único: una reserva, un partido), `clubId`, `organizadorId`, `torneoId?`, `jugadores` (máx. 4, sin repetidos), `jugadoresReserva` (interno, no sale en el JSON: los que venían en la reserva al abrir el partido), `nivelObjetivo?` (1–7), `estado` y `resultado` (sets `{ pareja1, pareja2 }`, máx. 3). Reglas entre campos: `abierto` tiene menos de 4 jugadores, `completo` y `jugado` tienen 4, y solo un partido `jugado` tiene `resultado` (y lo necesita), con una [pareja ganadora](#resultado-y-pareja-ganadora). Fechas `creadoEn`/`actualizadoEn` y `id` en el JSON (comunicacion.md §3).
 - **Parejas:** las define el orden de `jugadores`: `jugadores[0]` y `[1]` son la `pareja1`, y `jugadores[2]` y `[3]` la `pareja2`. Es el mismo orden que `parejas` en `POST /elo` (comunicacion.md §7.4), así que quien guarde un partido (también la saga de torneos) tiene que respetarlo.
 - [`src/models/partidoEstados.js`](../../services/partidos/src/models/partidoEstados.js): transiciones de [Estados de un partido](#estados-de-un-partido). Las comprueba el servicio antes de guardar (409 `INVALID_STATE`).
-- [`src/models/partidoResultado.js`](../../services/partidos/src/models/partidoResultado.js): reglas de [Resultado y pareja ganadora](#resultado-y-pareja-ganadora). `ganadora(sets)` devuelve `0`, `1` o `null`, con los valores de `ganadora` de `POST /elo` (comunicacion.md §7.4). La usa la validación y la usará T12 al llamar a la Lambda.
+- [`src/models/partidoResultado.js`](../../services/partidos/src/models/partidoResultado.js): reglas de [Resultado y pareja ganadora](#resultado-y-pareja-ganadora). `ganadora(sets)` devuelve `0`, `1` o `null`, con los valores de `ganadora` de `POST /elo` (comunicacion.md §7.4). La usan la validación y la llamada a la Lambda.
 
 ### Modelo `Torneo` (T20)
 
@@ -131,17 +167,28 @@ Qué se ha implementado al final (endpoints, modelos, eventos, características 
 - La comprobación de `matchmaking` en SPACE al abrir con `nivelObjetivo` llega en T14.
 - Tests: [`tests/component/partidos.test.js`](../../services/partidos/tests/component/partidos.test.js) (36, con Reservas mockeado).
 
-### API de torneos (T20)
+### `PUT /partidos/{id}` (T12)
+
+- [`src/services/partidoReemplazo.js`](../../services/partidos/src/services/partidoReemplazo.js): el `PUT` de [Reglas del `PUT`](#estados-de-un-partido): transición, validación, qué se puede cambiar, Reservas, guardar y ELO, en ese orden.
+- [`src/services/partidoReserva.js`](../../services/partidos/src/services/partidoReserva.js): todo lo que un partido hace con su reserva (abrir, cerrar, cancelar, cambiar jugadores, mover a otra reserva), con lo que se deshace si algo falla.
+- [`src/services/partidoElo.js`](../../services/partidos/src/services/partidoElo.js) y [`src/jobs/eloPendiente.js`](../../services/partidos/src/jobs/eloPendiente.js): resultado, eventos y reintento de los ELO pendientes.
+- [`src/models/jugadorMV.js`](../../services/partidos/src/models/jugadorMV.js): solo el modelo de la vista materializada. **Hasta que T41 la rellene, todos los ELO quedan pendientes.**
+- Los eventos salen por el [publicador](#eventos-publicador-t40), sin `await`: nunca rechaza y, con el broker caído, sus reintentos no retrasan la respuesta.
+- El modelo usa `optimisticConcurrency`: un `save()` sobre datos antiguos lanza `VersionError` (409 `CONFLICT` si vuelve a pasar al repetirlo).
+- Tests: [`tests/component/partidosPut.test.js`](../../services/partidos/tests/component/partidosPut.test.js), con Reservas, Ranking y el publicador mockeados.
+
+### API de torneos (T20 y T21)
 
 - [`src/routes/v1/torneos.js`](../../services/partidos/src/routes/v1/torneos.js): todas las rutas piden JWT; `GET` para cualquiera y `POST`, `PUT` y `DELETE` solo para el rol `admin_club`.
 - [`src/controllers/torneos.js`](../../services/partidos/src/controllers/torneos.js) (solo HTTP: 201 + `Location`, `X-Total-Count`, 204) con la misma [paginación](../../services/partidos/src/controllers/paginacion.js) que partidos.
 - [`src/services/torneos.js`](../../services/partidos/src/services/torneos.js):
-  - `POST`: el `clubId` sale del JWT (admin sin club → 403). Se guarda `pendiente`; `estado`, `clubId` y los `reservaId` del cuerpo se ignoran. La saga se engancha aquí en T21.
+  - `POST`: el `clubId` sale del JWT (admin sin club → 403); `estado`, `clubId` y los `reservaId` del cuerpo se ignoran. Lo guarda y lo lleva a su estado final la saga (abajo).
   - `PUT` reemplaza `nombre`, `categoria`, `plazas` e `inscritos` (si falta alguno, 400). Un torneo `rechazado` → 409 `INVALID_STATE`. `fechaInicio`, `fechaFin`, `partidos` y `estado` se ignoran, como hace Reservas con `jugadores`: ya hay reservas hechas y el estado lo pone la saga.
   - `DELETE`: 409 `INVALID_STATE` si algún partido del torneo está `jugado`; si no, `DELETE /reservas/{id}` de cada reserva de la saga con el JWT del admin (404 cuenta como hecho, 503 si Reservas falla y no se borra nada) y después borra sus partidos y el torneo. Si se corta a medias, repetir el `DELETE` termina el trabajo.
+- [`src/services/torneoSaga.js`](../../services/partidos/src/services/torneoSaga.js): la [saga](#crear-torneo-saga) del `POST`, paso a paso. [`src/clients/space.js`](../../services/partidos/src/clients/space.js): `consumir` y `revertir` contra SPACE (infra/pricing/README.md §3.3), con el mismo timeout y circuit breaker que el resto de clientes; ningún 4xx de SPACE es culpa del usuario (→ 500) y un `revert` que SPACE ya no conoce (404) cuenta como hecho.
 - [`src/services/permisos.js`](../../services/partidos/src/services/permisos.js): un `admin_club` solo gestiona lo de su club; lo usan partidos y torneos.
 - Los errores de validación dentro de una lista dan la ruta completa del campo (`partidos.0.fin`).
-- Tests: [`tests/component/torneos.test.js`](../../services/partidos/tests/component/torneos.test.js) (29, con Reservas mockeado) y [`tests/unit/torneo.model.test.js`](../../services/partidos/tests/unit/torneo.model.test.js) (36).
+- Tests: [`tests/component/torneos.test.js`](../../services/partidos/tests/component/torneos.test.js) (29) y [`tests/component/torneoSaga.test.js`](../../services/partidos/tests/component/torneoSaga.test.js) (14), con Reservas y SPACE mockeados; [`tests/unit/space.test.js`](../../services/partidos/tests/unit/space.test.js) (el cliente) y [`tests/unit/torneo.model.test.js`](../../services/partidos/tests/unit/torneo.model.test.js) (36).
 
 ### Resultado y pareja ganadora
 
