@@ -4,7 +4,14 @@ const { ESTADOS, puedePasar, esFinal } = require('../models/partidoEstados');
 const { obtener, puedeGestionar } = require('./partidos');
 const { registrarResultado } = require('./partidoElo');
 const { prohibido } = require('./permisos');
-const { conflicto, sinEfectos, cancelarReserva, sincronizarJugadores, moverAReservaNueva } = require('./partidoReserva');
+const {
+  conflicto,
+  sinEfectos,
+  cancelarReserva,
+  comprobarEmpezada,
+  sincronizarJugadores,
+  moverAReservaNueva,
+} = require('./partidoReserva');
 
 // Lo que reemplaza el PUT. El resto (club, organizador, torneo, eloPendiente, fechas) lo pone el servidor y se ignora.
 const CAMPOS = ['reservaId', 'nivelObjetivo', 'jugadores', 'estado', 'resultado'];
@@ -58,6 +65,7 @@ async function aplicarEnReservas(partido, antes, usuario, ctx) {
     if (antes.estado !== 'aplazado') await cancelarReserva(partido.reservaId, ctx);
     return sinEfectos;
   }
+  if (partido.estado === 'jugado') await comprobarEmpezada(partido.reservaId, ctx);
   if (cambiaReserva(partido, antes)) return moverAReservaNueva(partido, usuario, ctx);
   if (!mismosJugadores(partido, antes)) return sincronizarJugadores(partido, antes.jugadores, ctx);
   return sinEfectos;

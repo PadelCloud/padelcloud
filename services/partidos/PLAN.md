@@ -2,7 +2,7 @@
 
 > Estado vivo del trabajo de P4 (Jesús Villalba @jesvii · Juan Ramírez @Juanramire). Las **reglas** están en `CLAUDE.md`; aquí solo **qué falta, quién lo hace y para qué cuenta**.
 > Fuente de requisitos: `Proyecto-2027.pdf`. Contratos: `docs/entregas/01-diseno/` (reparto.md, comunicacion.md, pricing.md).
-> Última actualización: 27 dic 2026 · Estado: saga de torneos (T21) en `dev` y `PUT` de partidos (T12) en revisión (PR #154); siguiente de Juan, T13.
+> Última actualización: 27 dic 2026 · Estado: saga de torneos (T21) en `dev` y `PUT` de partidos (T12) en `dev`; siguiente de Juan, T13.
 
 ## Cómo se usa este fichero (para Claude y para nosotros)
 
@@ -39,7 +39,7 @@ Leyenda de lo que cubre cada tarea:
 
 | Otros requisitos de nivel | Nivel | Estado |
 |---|---|---|
-| ≥ 30 pruebas de componente, positivas y negativas | N9 | 169/30 (98 de `/partidos`, 29 de `/torneos`, 18 de la saga, 24 de `/health`, errores y JWT) |
+| ≥ 30 pruebas de componente, positivas y negativas | N9 | 172/30 (101 de `/partidos`, 29 de `/torneos`, 18 de la saga, 24 de `/health`, errores y JWT) |
 | OpenAPI (Swagger) de `/partidos`, `/torneos`, `/ranking` | N7 | ☐ |
 | Análisis de la suscripción óptima de AWS Lambda | N9 | ☐ |
 
@@ -142,3 +142,4 @@ Cada uno tiene **código propio en backend, frontend y tests** para que quede ev
 | 27 dic | Saga de torneos (T21): un rechazo de Reservas (400/403/404/409) → 201 `rechazado` con `motivoRechazo`; Reservas caído → 503 con el torneo guardado `rechazado`. Cada `reservaId` se apunta en el torneo al crearse, y la que no se puede compensar se queda ahí para liberarla con `DELETE`. `DELETE` a mitad → 409. Cliente propio de SPACE (`consumir`/`revertir`) con `SPACE_URL` y `SPACE_API_KEY` obligatorias. **Pendiente:** añadir Partidos al compose global (con el mock de SPACE) y las dos variables en Kubero (T58) | `docs/partidos/README.md` §2 y «Crear torneo (saga)» |
 | 27 dic | Revisión de Juan en la #153: la saga reserva **4 partidos a la vez** para caber en el timeout de 3 s del gateway; un `DELETE` del torneo mientras se compensa da 409 y devuelve igualmente el consumo de SPACE (antes, 500 sin `revert`). **Pendiente:** P3 tiene que aceptar reservas sin jugadores creadas por un `admin_club` (lo habla Juan) y pedir a P1 más timeout para `/api/v1/torneos` | `docs/partidos/README.md` «Crear torneo (saga)» · [PR #153](https://github.com/PadelCloud/padelcloud/pull/153) |
 | 27 dic | `PUT` de partidos (T12): reemplazo completo e idempotente. Un `aplazado` se reprograma con `PUT` y otra reserva del mismo club; los jugadores de un partido de torneo entran también en la reserva. `partido.jugado` se publica al guardar y `elo.actualizado` cuando responde Ranking; si falla, `eloPendiente` y un job lo reintenta (`ELO_REINTENTO_MS`). El modelo `JugadorMV` ya existe (lo rellena T41) y `src/events/publisher.js` es un stub (T40) | `docs/partidos/README.md` §2 y §3 · [PR #154](https://github.com/PadelCloud/padelcloud/pull/154) |
+| 27 dic | Revisión de Jesús en la #154: el resultado solo se registra con la reserva confirmada y ya empezada (409 si no), para que no quede un partido `jugado` con la reserva cancelada. `publicar` se llama sin `await`. **Pendiente:** el gateway corta a los 3 s y `POST /elo` puede tardar 5 s (Lambda en frío): tratarlo en T52 o pedir a P1 más timeout para `/partidos` | `docs/partidos/README.md` «Al registrar el resultado» · [PR #154](https://github.com/PadelCloud/padelcloud/pull/154) |

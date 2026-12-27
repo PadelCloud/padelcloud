@@ -88,9 +88,10 @@ Errores de Reservas al unirse: 403 si la reserva no está abierta · 409 `INVALI
 - **Dos `PUT` a la vez** no se pisan: el segundo se repite con los datos nuevos. Si son iguales, los dos dan 200 y los efectos ocurren una vez.
 
 **Al registrar el resultado** (`completo` → `jugado`):
-1. Se guarda el partido `jugado` con `eloPendiente: true` y se publica `partido.jugado`.
-2. Se llama a `POST /elo` con los datos de los jugadores de `JugadorMV` y se publica `elo.actualizado` con `occurredAt = calculadoEn`. `eloPendiente` pasa a `false`.
-3. Si Ranking falla, o falta algún jugador en `JugadorMV`, se responde **200 igualmente** con `eloPendiente: true`. Un job lo reintenta cada 5 min (`ELO_REINTENTO_MS`), del más antiguo al más nuevo. No se suma dos veces: la Lambda es idempotente por `partidoId`.
+1. Se consulta la reserva: tiene que estar `confirmada` y **haber empezado**; si no → 409 `INVALID_STATE`. Si Reservas falla → 503 y el partido no cambia. Como Reservas no deja cancelar una reserva empezada, no puede quedar un partido `jugado` con la reserva cancelada (revisión de Jesús en la [#154](https://github.com/PadelCloud/padelcloud/pull/154)).
+2. Se guarda el partido `jugado` con `eloPendiente: true` y se publica `partido.jugado`.
+3. Se llama a `POST /elo` con los datos de los jugadores de `JugadorMV` y se publica `elo.actualizado` con `occurredAt = calculadoEn`. `eloPendiente` pasa a `false`.
+4. Si Ranking falla, o falta algún jugador en `JugadorMV`, se responde **200 igualmente** con `eloPendiente: true`. Un job lo reintenta cada 5 min (`ELO_REINTENTO_MS`), del más antiguo al más nuevo. No se suma dos veces: la Lambda es idempotente por `partidoId`.
 
 **Al cancelar:**
 1. **Primero se cancela la reserva** en Reservas, con circuit breaker: `PUT /reservas/{id}` con la reserva, `estado: cancelada` y `abierta`.

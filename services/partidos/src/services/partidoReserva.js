@@ -75,6 +75,17 @@ async function cancelarReserva(reservaId, ctx) {
 }
 
 /**
+ * Solo se registra el resultado de una reserva confirmada que ya ha empezado. Desde ese momento Reservas no deja
+ * cancelarla, así que un partido `jugado` nunca se queda con la reserva cancelada por una petición simultánea.
+ */
+async function comprobarEmpezada(reservaId, ctx) {
+  const reserva = await reservas.obtener(reservaId, ctx);
+  if (estaCancelada(reserva) || !yaEmpezada(reserva)) {
+    throw new AppError(409, 'INVALID_STATE', 'No se puede registrar el resultado: la reserva está cancelada o aún no ha empezado');
+  }
+}
+
+/**
  * Quita y añade jugadores en la reserva con el JWT de su creador. Devuelve la función que lo deshace;
  * si falla a medias, lo deshace aquí mismo y propaga el error.
  */
@@ -174,6 +185,7 @@ module.exports = {
   cerrarTrasFallo,
   liberarReserva,
   cancelarReserva,
+  comprobarEmpezada,
   sincronizarJugadores,
   moverAReservaNueva,
 };

@@ -42,6 +42,11 @@ const reservaDel = (partido, cambios = {}) =>
     ...cambios,
   });
 
+const HACE_UN_MINUTO = () => new Date(Date.now() - 60_000).toISOString();
+/** Reservas devuelve la reserva pedida, confirmada y ya empezada: se puede registrar el resultado. */
+const reservaEmpezada = () =>
+  reservas.obtener.mockImplementation(async (id) => reservaDe(organizadorId, { id: String(id), inicio: HACE_UN_MINUTO() }));
+
 /** Los cuatro jugadores en la vista materializada, como los dejarán los eventos `jugador.*` (T41). */
 const guardarFichas = (ids = cuatro) =>
   JugadorMV.create(ids.map((jugadorId, i) => ({ jugadorId, nombre: `Jugador ${i}`, nivel: 3 + i / 2, elo: 1500 + i, ciudad: 'Sevilla' })));
@@ -172,6 +177,34 @@ describe('PUT /partidos/{id} · reemplazo', () => {
 });
 
 describe('PUT /partidos/{id} · registrar el resultado', () => {
+  beforeEach(reservaEmpezada);
+
+  test.each([
+    ['aún no ha empezado', {}],
+    ['está cancelada', { estado: 'cancelada_lluvia', inicio: HACE_UN_MINUTO() }],
+  ])('409 INVALID_STATE si la reserva %s, y no se publica nada', async (_caso, cambios) => {
+    const partido = await completo();
+    reservas.obtener.mockResolvedValue(reservaDel(partido, cambios));
+
+    const res = await put(token, partido.id, cuerpo(partido, { estado: 'jugado', resultado: RESULTADO }));
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('INVALID_STATE');
+    expect((await enBd(partido.id)).estado).toBe('completo');
+    expect(publicar).not.toHaveBeenCalled();
+    expect(ranking.calcularElo).not.toHaveBeenCalled();
+  });
+
+  test('503 si Reservas no responde, y el partido no cambia', async () => {
+    const partido = await completo();
+    reservas.obtener.mockRejectedValue(reservasCaido());
+
+    const res = await put(token, partido.id, cuerpo(partido, { estado: 'jugado', resultado: RESULTADO }));
+
+    expect(res.status).toBe(503);
+    expect((await enBd(partido.id)).estado).toBe('completo');
+  });
+
   test('200: queda jugado, pide el ELO a Ranking y publica los dos eventos', async () => {
     const partido = await completo();
     await guardarFichas();
@@ -284,6 +317,8 @@ describe('PUT /partidos/{id} · registrar el resultado', () => {
 });
 
 describe('ELO pendiente', () => {
+  beforeEach(reservaEmpezada);
+
   const jugar = (partido) => put(token, partido.id, cuerpo(partido, { estado: 'jugado', resultado: RESULTADO }));
 
   test('si Ranking no responde: 200, jugado con el ELO pendiente y sin elo.actualizado; el job lo completa', async () => {
@@ -388,7 +423,7 @@ describe('PUT /partidos/{id} · cancelar', () => {
 
   test('409 INVALID_STATE si la reserva ya ha empezado, y el partido no cambia', async () => {
     const partido = await completo();
-    reservas.obtener.mockResolvedValue(reservaDel(partido, { inicio: new Date(Date.now() - 60_000).toISOString() }));
+    reservas.obtener.mockResolvedValue(reservaDel(partido, { inicio: HACE_UN_MINUTO() }));
     reservas.actualizar.mockRejectedValue(estadoInvalido());
 
     const res = await cancelar(partido);
@@ -618,7 +653,7 @@ describe('PUT /partidos/{id} · jugadores de un partido de torneo', () => {
 
   test('200 si la reserva ya ha empezado: cambia el partido sin tocar la reserva', async () => {
     const partido = await deTorneo();
-    reservas.obtener.mockResolvedValue(reservaDel(partido, { inicio: new Date(Date.now() - 60_000).toISOString() }));
+    reservas.obtener.mockResolvedValue(reservaDel(partido, { inicio: HACE_UN_MINUTO() }));
 
     const res = await put(admin, partido.id, cuerpo(partido, { jugadores: cuatro, estado: 'completo' }));
 
