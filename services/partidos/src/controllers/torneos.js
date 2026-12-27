@@ -1,0 +1,29 @@
+const torneos = require('../services/torneos');
+const { contextFrom } = require('../clients/http');
+const { paginacion, enviarPagina } = require('./paginacion');
+
+const BASE = '/api/v1/torneos';
+
+async function crear(req, res) {
+  const torneo = await torneos.crear(req.body, req.user);
+  res.status(201).location(`${BASE}/${torneo.id}`).json(torneo);
+}
+
+async function listar(req, res) {
+  enviarPagina(res, await torneos.listar(paginacion(req.query)));
+}
+
+async function obtener(req, res) {
+  res.json(await torneos.obtener(req.params.id));
+}
+
+async function reemplazar(req, res) {
+  res.json(await torneos.reemplazar(req.params.id, req.body, req.user));
+}
+
+async function borrar(req, res) {
+  await torneos.borrar(req.params.id, req.user, contextFrom(req));
+  res.status(204).end();
+}
+
+module.exports = { crear, listar, obtener, reemplazar, borrar };

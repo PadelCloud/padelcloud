@@ -1,6 +1,7 @@
 const { Schema, model } = require('mongoose');
 const { ESTADOS } = require('./partidoEstados');
 const { estaTerminado, esPosible, ganadora } = require('./partidoResultado');
+const { sinRepetidos, opcionesEsquema } = require('./comun');
 
 const { ObjectId } = Schema.Types;
 
@@ -23,8 +24,6 @@ const todosPosibles = (sets) => sets.every((set) => set !== null && esPosible(se
 const soloUltimoAMedias = (sets) => sets.slice(0, -1).every(estaTerminado);
 // Sin sets no se comprueba: que falte el resultado depende del estado (validarResultadoSegunEstado).
 const hayGanadora = (sets) => sets.length === 0 || ganadora(sets) !== null;
-
-const sinRepetidos = (ids) => new Set(ids.map(String)).size === ids.length;
 
 const partidoSchema = new Schema(
   {
@@ -65,18 +64,8 @@ const partidoSchema = new Schema(
       ],
     },
   },
-  {
-    timestamps: { createdAt: 'creadoEn', updatedAt: 'actualizadoEn' },
-    toJSON: {
-      virtuals: true,
-      versionKey: false,
-      transform: (doc, ret) => {
-        delete ret._id;
-        delete ret.jugadoresReserva;
-        return ret;
-      },
-    },
-  },
+  // jugadoresReserva es interno: no sale en el JSON.
+  opcionesEsquema(['jugadoresReserva']),
 );
 
 // Reglas entre campos. Van en un hook para que se comprueben siempre, cambie el campo que cambie.
