@@ -9,7 +9,7 @@ const torneos = require('./torneos');
  * Saga «crear torneo» (comunicacion.md §10, docs/partidos/README.md «Crear torneo (saga)»):
  * 1. SPACE: cabe un torneo más en el plan del club → se consume 1 de `torneosMes`.
  * 2. Se guarda el torneo `pendiente`.
- * 3. Una reserva por partido (`POST /reservas` con el JWT del admin), apuntando cada una en el torneo.
+ * 3. Una reserva por partido (`POST /reservas` con el JWT del admin), 4 a la vez, apuntando cada una en el torneo.
  * 4. Si van todas: un `Partido` por reserva y el torneo pasa a `confirmado`.
  *    Si falla una: `DELETE` de las creadas, torneo `rechazado` con su motivo y `revert` del consumo en SPACE.
  */
@@ -19,6 +19,8 @@ const LIMITE = 'torneosMes';
 // Errores de Reservas con sentido para el usuario: rechazan el torneo y se responde 201 con el estado final.
 // El resto (Reservas caído, fallo de integración) también lo rechaza, pero se devuelve el error (503, 500).
 const RECHAZOS_DE_RESERVAS = new Set([400, 403, 404, 409]);
+// Reservas a la vez: un cuadro grande cabe en el timeout del gateway sin cargar de golpe a Reservas.
+const RESERVAS_A_LA_VEZ = 4;
 
 /** El torneo se ha borrado (`DELETE /torneos/{id}`) mientras la saga reservaba sus pistas. */
 class TorneoBorrado extends Error {}
@@ -70,17 +72,35 @@ const datosReserva = (torneo, { pistaId, inicio, fin }) => ({
   fin: fin.toISOString(),
 });
 
-/** Paso 3: una reserva por partido, en orden. Para en la primera que falla y apunta qué partido era. */
-async function reservarPartidos(torneo, ctx) {
-  for (const [indice, partido] of torneo.partidos.entries()) {
-    let reserva;
-    try {
-      reserva = await reservas.crear(datosReserva(torneo, partido), ctx);
-    } catch (err) {
-      throw Object.assign(err, { partido: indice + 1 });
-    }
-    await apuntarReserva(torneo, indice, reserva.id);
+async function reservarPartido(torneo, indice, ctx) {
+  let reserva;
+  try {
+    reserva = await reservas.crear(datosReserva(torneo, torneo.partidos[indice]), ctx);
+  } catch (err) {
+    throw Object.assign(err, { partido: indice + 1 });
   }
+  await apuntarReserva(torneo, indice, reserva.id);
+}
+
+/** El fallo que se cuenta: el torneo borrado y, si no, el del primer partido del cuadro que ha fallado. */
+const fallosPorPartido = (a, b) => (a.partido ?? Infinity) - (b.partido ?? Infinity);
+const primerFallo = (fallos) => fallos.find((err) => err instanceof TorneoBorrado) ?? fallos.sort(fallosPorPartido)[0];
+
+/**
+ * Paso 3: una reserva por partido, como mucho `RESERVAS_A_LA_VEZ` a la vez. Tras el primer fallo no se pide
+ * ninguna más, pero se espera a las que ya estaban en marcha para que queden apuntadas y se puedan liberar.
+ */
+async function reservarPartidos(torneo, ctx) {
+  const fallos = [];
+  let siguiente = 0;
+  const reservarHastaQueFalle = async () => {
+    while (fallos.length === 0 && siguiente < torneo.partidos.length) {
+      const indice = siguiente++;
+      await reservarPartido(torneo, indice, ctx).catch((err) => fallos.push(err));
+    }
+  };
+  await Promise.all(Array.from({ length: RESERVAS_A_LA_VEZ }, reservarHastaQueFalle));
+  if (fallos.length > 0) throw primerFallo(fallos);
 }
 
 /** Paso 4 (todo bien): los partidos del torneo, sin jugadores (los pone el admin con PUT, T12), y `confirmado`. */
@@ -122,23 +142,30 @@ function motivo(err) {
   return `No se ha podido reservar el partido ${err.partido}: ${message} (${err.code ?? 'INTERNAL_ERROR'})`;
 }
 
-async function rechazar(torneo, err, consumptionId, ctx) {
-  await compensar(torneo, ctx);
-  torneo.set({ estado: 'rechazado', motivoRechazo: motivo(err) });
-  await torneo.save();
-  await devolverCupo(torneo, consumptionId, ctx);
+/**
+ * Guarda el torneo `rechazado` con su motivo y las reservas que no se han podido liberar, si sigue `pendiente`.
+ * Devuelve null si se ha borrado mientras tanto, como `confirmar`.
+ */
+function guardarRechazo(torneo, err) {
+  const reservasQueQuedan = Object.fromEntries(torneo.partidos.map((p, i) => [`partidos.${i}.reservaId`, p.reservaId]));
+  return Torneo.findOneAndUpdate(
+    { _id: torneo._id, estado: 'pendiente' },
+    { $set: { estado: 'rechazado', motivoRechazo: motivo(err), ...reservasQueQuedan } },
+    { returnDocument: 'after' },
+  );
 }
 
-/** Deshace la saga. Un rechazo de Reservas acaba en 201 `rechazado`; cualquier otro fallo se propaga. */
+/**
+ * Deshace la saga: compensa, devuelve el consumo y deja el torneo `rechazado`. Un rechazo de Reservas acaba en
+ * 201 `rechazado`; si el torneo se ha borrado mientras tanto, 409; cualquier otro fallo se propaga.
+ */
 async function deshacer(torneo, err, consumptionId, ctx) {
-  if (err instanceof TorneoBorrado) {
-    await compensar(torneo, ctx);
-    await devolverCupo(torneo, consumptionId, ctx);
-    throw new AppError(409, 'CONFLICT', 'El torneo se ha borrado mientras se reservaban sus pistas');
-  }
-  await rechazar(torneo, err, consumptionId, ctx);
+  await compensar(torneo, ctx);
+  await devolverCupo(torneo, consumptionId, ctx);
+  const rechazado = err instanceof TorneoBorrado ? null : await guardarRechazo(torneo, err);
+  if (!rechazado) throw new AppError(409, 'CONFLICT', 'El torneo se ha borrado mientras se reservaban sus pistas');
   if (!(err.partido && RECHAZOS_DE_RESERVAS.has(err.status))) throw err;
-  return torneo;
+  return rechazado;
 }
 
 /** POST /torneos: crea el torneo y responde con su estado final (`confirmado` o `rechazado`). */
