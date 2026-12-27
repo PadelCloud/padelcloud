@@ -24,7 +24,7 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p4--partidostorneos--ranking). Res
 | 2026-12-16 | **Solo el creador de la reserva abre un partido** (`POST /partidos`): rol `jugador` y `reserva.jugadorId` igual al `sub` del JWT; si no, 403 `FORBIDDEN`. El partido guarda aparte los jugadores que **ya venían en la reserva** (`jugadoresReserva`, no sale en el JSON) y al borrarlo solo se quita de la reserva a los demás | Que también lo abra el `admin_club` del club · quitar a todos menos al organizador al borrar | «Elige una de tus reservas»: el organizador es quien la creó, y un `admin_club` tampoco puede unirse. Los amigos que el organizador añadió a su reserva no se unieron por el partido, así que no se les echa de ella |
 | 2026-12-27 | **Los partidos de un torneo los manda el `admin_club`** en `POST /torneos`: `partidos: [{ pistaId, inicio, fin }]`, por horas completas, dentro de las fechas del torneo y sin solaparse en la misma pista (ver [Torneos](#torneos)) | Que Partidos genere el cuadro y reparta las horas | No hace falta pedir las pistas a Clubes (no está en el contrato) y la saga solo reserva lo que le llega. El frontend ayuda a elegir pista y hora |
 | 2026-12-27 | **Las parejas inscritas las pone el `admin_club`** con `PUT /torneos/{id}` (`inscritos: [{ jugador1, jugador2 }]`, como mucho `plazas`) | Subrecurso `/torneos/{id}/parejas` para que se inscriban los jugadores | Menos trabajo para llegar a la entrega. La inscripción desde la app queda fuera |
-| 2026-12-27 | **Los jugadores de cada partido de torneo los pone el `admin_club`** con `PUT /partidos/{id}` (T12). La saga crea un `Partido` por cada reserva, con `torneoId` y sin jugadores | Sacarlos del cuadro de inscritos automáticamente | Reutiliza el `PUT` de partidos. **Limitación:** `PUT /reservas` ignora `jugadores`, así que esos jugadores no entran en la reserva y **no les llegan los emails** de lluvia o de cancelación. Propuesto por Juan el 27 dic |
+| 2026-12-27 | **Los jugadores de cada partido de torneo los pone el `admin_club`** con `PUT /partidos/{id}` (T12). La saga crea un `Partido` por cada reserva, con `torneoId` y sin jugadores | Sacarlos del cuadro de inscritos automáticamente | Reutiliza el `PUT` de partidos. Como `PUT /reservas` ignora `jugadores`, en T12 Partidos los mete también en la reserva con `POST /reservas/{id}/jugadores` y el JWT del admin, que es el creador de las reservas de la saga (sin `x-internal-key`): así les llegan los emails de lluvia y de cancelación. Propuesto por Juan el 27 dic (revisión de la [#151](https://github.com/PadelCloud/padelcloud/pull/151)) |
 | 2026-12-27 | **Borrar un torneo** (`DELETE /torneos/{id}`) libera sus reservas con `DELETE /reservas/{id}` (404 cuenta como hecho) y borra sus partidos. Si Reservas falla → 503 y el torneo no se borra. Con algún partido `jugado` → 409 `INVALID_STATE`. El cupo de `torneosMes` **no** se devuelve (`infra/pricing`) | No dejar borrar un torneo confirmado | El club puede deshacer un torneo y la pista no se queda ocupada. Un partido jugado ya cuenta en el ELO, igual que al borrar un partido |
 
 ### Abrir un partido
@@ -98,7 +98,8 @@ Errores de Reservas al unirse: 403 si la reserva no está abierta · 409 `INVALI
 ### Torneos
 
 1. `POST /torneos` (solo `admin_club`, su club) con `nombre`, `categoria`, `fechaInicio`, `fechaFin`, `plazas` y `partidos`. Se guarda `pendiente` y arranca la [saga](#crear-torneo-saga) (T21).
-2. `PUT /torneos/{id}` reemplaza los datos del torneo, también `inscritos`. `GET` lista y consulta (cualquier usuario con JWT).
+2. `PUT /torneos/{id}` reemplaza los datos del torneo, también `inscritos`; uno `rechazado` ya no se modifica (409 `INVALID_STATE`). `GET` lista y consulta (cualquier usuario con JWT).
+- **`fechaInicio` y `fechaFin` son días** (como los da un `<input type="date">`), venga o no la hora: los partidos tienen que caer entre las 00:00 UTC del primero y el final del último. Un torneo de un solo día tiene `fechaInicio` = `fechaFin`.
 3. `DELETE /torneos/{id}`: ver la decisión del 27 dic en §2.
 
 #### Crear torneo (saga)
@@ -119,7 +120,7 @@ Qué se ha implementado al final (endpoints, modelos, eventos, características 
 
 ### Modelo `Torneo` (T20)
 
-- [`src/models/torneo.js`](../../services/partidos/src/models/torneo.js): `clubId`, `nombre`, `categoria` (`1a`–`5a`, los tramos de §2), `fechaInicio`/`fechaFin`, `plazas` (2–64 parejas), `inscritos` (`{ jugador1, jugador2 }`, como mucho `plazas`, nadie dos veces), `partidos` (1–63, `{ pistaId, inicio, fin, reservaId }`) y `estado` (`pendiente` al crearlo, `confirmado` o `rechazado`). Cada partido se reserva por horas completas (1 o 2 h), dentro de las fechas del torneo y sin solaparse con otro en la misma pista: así la saga no gasta reservas en un torneo que no puede salir. `reservaId` lo rellena la saga.
+- [`src/models/torneo.js`](../../services/partidos/src/models/torneo.js): `clubId`, `nombre`, `categoria` (`1a`–`5a`, los tramos de §2), `fechaInicio`/`fechaFin` (días), `plazas` (2–64 parejas), `inscritos` (`{ jugador1, jugador2 }`, como mucho `plazas`, nadie dos veces), `partidos` (1–63, `{ pistaId, inicio, fin, reservaId }`) y `estado` (`pendiente` al crearlo, `confirmado` o `rechazado`). Cada partido se reserva por horas completas (1 o 2 h), dentro de las fechas del torneo y sin solaparse con otro en la misma pista: así la saga no gasta reservas en un torneo que no puede salir. `reservaId` lo rellena la saga.
 - [`src/models/comun.js`](../../services/partidos/src/models/comun.js): lo que comparten `Torneo` y `Partido` (JSON con `id` y fechas `creadoEn`/`actualizadoEn`, ids sin repetir).
 
 ### API de partidos (T11, [PR #95](https://github.com/PadelCloud/padelcloud/pull/95))
@@ -136,11 +137,11 @@ Qué se ha implementado al final (endpoints, modelos, eventos, características 
 - [`src/controllers/torneos.js`](../../services/partidos/src/controllers/torneos.js) (solo HTTP: 201 + `Location`, `X-Total-Count`, 204) con la misma [paginación](../../services/partidos/src/controllers/paginacion.js) que partidos.
 - [`src/services/torneos.js`](../../services/partidos/src/services/torneos.js):
   - `POST`: el `clubId` sale del JWT (admin sin club → 403). Se guarda `pendiente`; `estado`, `clubId` y los `reservaId` del cuerpo se ignoran. La saga se engancha aquí en T21.
-  - `PUT` reemplaza `nombre`, `categoria`, `plazas` e `inscritos` (si falta alguno, 400). `fechaInicio`, `fechaFin`, `partidos` y `estado` se ignoran, como hace Reservas con `jugadores`: ya hay reservas hechas y el estado lo pone la saga.
+  - `PUT` reemplaza `nombre`, `categoria`, `plazas` e `inscritos` (si falta alguno, 400). Un torneo `rechazado` → 409 `INVALID_STATE`. `fechaInicio`, `fechaFin`, `partidos` y `estado` se ignoran, como hace Reservas con `jugadores`: ya hay reservas hechas y el estado lo pone la saga.
   - `DELETE`: 409 `INVALID_STATE` si algún partido del torneo está `jugado`; si no, `DELETE /reservas/{id}` de cada reserva de la saga con el JWT del admin (404 cuenta como hecho, 503 si Reservas falla y no se borra nada) y después borra sus partidos y el torneo. Si se corta a medias, repetir el `DELETE` termina el trabajo.
 - [`src/services/permisos.js`](../../services/partidos/src/services/permisos.js): un `admin_club` solo gestiona lo de su club; lo usan partidos y torneos.
 - Los errores de validación dentro de una lista dan la ruta completa del campo (`partidos.0.fin`).
-- Tests: [`tests/component/torneos.test.js`](../../services/partidos/tests/component/torneos.test.js) (28, con Reservas mockeado) y [`tests/unit/torneo.model.test.js`](../../services/partidos/tests/unit/torneo.model.test.js) (31).
+- Tests: [`tests/component/torneos.test.js`](../../services/partidos/tests/component/torneos.test.js) (29, con Reservas mockeado) y [`tests/unit/torneo.model.test.js`](../../services/partidos/tests/unit/torneo.model.test.js) (36).
 
 ### Resultado y pareja ganadora
 
