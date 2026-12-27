@@ -67,3 +67,23 @@ describe('Configuración · URLs de otros servicios', () => {
     expect(config.ranking.url).toBe('https://abc.lambda-url.eu-west-1.on.aws');
   });
 });
+
+describe('Configuración · RabbitMQ', () => {
+  const original = process.env.RABBITMQ_URL;
+  afterEach(() => {
+    if (original === undefined) delete process.env.RABBITMQ_URL;
+    else process.env.RABBITMQ_URL = original;
+  });
+
+  test('lee RABBITMQ_URL', () => {
+    process.env.RABBITMQ_URL = 'amqp://guest:guest@rabbitmq:5672';
+
+    expect(cargarConfig().rabbitmqUrl).toBe('amqp://guest:guest@rabbitmq:5672');
+  });
+
+  test('es opcional: sin ella no se publican eventos (tests y desarrollo sin broker)', () => {
+    delete process.env.RABBITMQ_URL;
+
+    expect(cargarConfig().rabbitmqUrl).toBeNull();
+  });
+});
