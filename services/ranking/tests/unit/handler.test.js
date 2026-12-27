@@ -282,6 +282,19 @@ describe('Rutas y errores', () => {
     expect(res.body).toEqual({ error: 'INTERNAL_ERROR', message: 'Error interno del servidor', requestId: 'req-1' });
   });
 
+  test('GET /health → 200 con Mongo ok, sin x-api-key', async () => {
+    const res = await llamar({ method: 'GET', path: '/health', body: '', headers: {} });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ status: 'ok', service: 'ranking', checks: { mongo: 'ok' } });
+  });
+
+  test('GET /health con Mongo caído → 503 degraded', async () => {
+    jest.spyOn(db, 'conectar').mockRejectedValue(new Error('connect ECONNREFUSED'));
+    const res = await llamar({ method: 'GET', path: '/health', body: '', headers: {} });
+    expect(res.status).toBe(503);
+    expect(res.body).toMatchObject({ status: 'degraded', checks: { mongo: 'down' } });
+  });
+
   test('sin X-Request-Id usa el requestId de AWS', async () => {
     const res = await handler({ ...evento({ headers: {} }), headers: {} });
     expect(JSON.parse(res.body).requestId).toBe('aws-req');

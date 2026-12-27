@@ -1,10 +1,12 @@
 const { parseRequest, errorResponse } = require('./http');
 const { AppError } = require('./errors');
 const { postElo } = require('./controllers/elo');
+const { getHealth } = require('./controllers/health');
 
 /** Rutas de la Lambda por `MÉTODO /ruta`. T31 añade `GET /ranking`. */
 const ROUTES = {
   'POST /elo': postElo,
+  'GET /health': getHealth,
 };
 
 /**
