@@ -53,7 +53,7 @@ Los contratos completos están en `docs/entregas/01-diseno/comunicacion.md` y `p
 | Tests | Jest + supertest + `mongodb-memory-server` | Mocha, Vitest (en el servicio) |
 | Resiliencia | `opossum` (circuit breaker), `bottleneck` (rate limit saliente), `ioredis` o memoria (caché) | — |
 | Mensajería | `amqplib` contra RabbitMQ | Kafka, colas propias |
-| Externos | `@aws-sdk/client-s3`, Google Maps Geocoding con `axios` | Subir ficheros a través del backend |
+| Externos | `@aws-sdk/client-s3`, Nominatim (OpenStreetMap) con `fetch` | Subir ficheros a través del backend |
 | Observabilidad | `prom-client` | — |
 | Docs de API | `openapi.yaml` + `swagger-ui-express` | — |
 | Frontend | React + Vite + React Router, siguiendo la guía de estilo común | Otra librería de UI o de estado sin acuerdo |
@@ -72,7 +72,7 @@ src/
   services/           # lógica de negocio, sin Express
   models/             # esquemas Mongoose con validación
   middlewares/        # auth JWT, plan, errores, métricas
-  clients/            # SPACE, Google Maps, S3 (timeout, circuit breaker, rate limit, caché)
+  clients/            # SPACE, geocoding (Nominatim), S3 (timeout, circuit breaker, rate limit, caché)
   events/             # publicador
 openapi.yaml
 tests/component/      # in-process, con los clientes mockeados

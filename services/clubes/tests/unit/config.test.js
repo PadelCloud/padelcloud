@@ -12,11 +12,13 @@ const validEnv = () => ({
   JWT_PUBLIC_KEY: ONE_LINE_KEY,
   SPACE_URL: 'http://localhost:5403/api/v1',
   SPACE_API_KEY: 'space-key',
-  GOOGLE_MAPS_API_KEY: 'maps-key',
-  AWS_REGION: 'eu-west-1',
-  AWS_ACCESS_KEY_ID: 'aws-id',
-  AWS_SECRET_ACCESS_KEY: 'aws-secret',
+  GEOCODING_URL: 'https://nominatim.openstreetmap.org',
+  GEOCODING_MIN_INTERVAL_MS: '1500',
+  S3_ENDPOINT: 'https://cuenta.r2.cloudflarestorage.com',
+  S3_PUBLIC_URL: 'https://pub-fotos.r2.dev',
   S3_BUCKET: 'padelcloud-clubes',
+  S3_ACCESS_KEY_ID: 's3-id',
+  S3_SECRET_ACCESS_KEY: 's3-secret',
 });
 
 const without = (...names) => {
@@ -35,13 +37,53 @@ describe('loadConfig', () => {
       rabbitmq: { url: 'amqp://guest:guest@localhost:5672' },
       jwt: { publicKey },
       space: { url: 'http://localhost:5403/api/v1', apiKey: 'space-key' },
-      googleMaps: { apiKey: 'maps-key' },
-      aws: { region: 'eu-west-1', accessKeyId: 'aws-id', secretAccessKey: 'aws-secret', s3Bucket: 'padelcloud-clubes' },
+      geocoding: { url: 'https://nominatim.openstreetmap.org', minIntervalMs: 1500 },
+      pricing: { file: expect.stringMatching(/infra[\\/]pricing[\\/]PadelCloud\.yml$/) },
+      storage: {
+        endpoint: 'https://cuenta.r2.cloudflarestorage.com',
+        publicUrl: 'https://pub-fotos.r2.dev',
+        bucket: 'padelcloud-clubes',
+        region: 'auto',
+        accessKeyId: 's3-id',
+        secretAccessKey: 's3-secret',
+      },
     });
+  });
+
+  test('quita la barra final de S3_ENDPOINT y S3_PUBLIC_URL', () => {
+    const { storage } = loadConfig({ ...validEnv(), S3_ENDPOINT: 'https://cuenta.r2.cloudflarestorage.com/', S3_PUBLIC_URL: 'https://pub-x.r2.dev/' });
+
+    expect(storage).toMatchObject({ endpoint: 'https://cuenta.r2.cloudflarestorage.com', publicUrl: 'https://pub-x.r2.dev' });
+  });
+
+  test('S3_REGION es opcional: R2 usa «auto», MinIO o AWS pueden pedir otra', () => {
+    expect(loadConfig({ ...validEnv(), S3_REGION: 'us-east-1' }).storage.region).toBe('us-east-1');
+  });
+
+  test.each(['S3_ENDPOINT', 'S3_PUBLIC_URL'])('rechaza %s si no es una URL http o https', (name) => {
+    expect(() => loadConfig({ ...validEnv(), [name]: 'cuenta.r2.cloudflarestorage.com' })).toThrow(new RegExp(`${name} debe empezar por http:// o https://`));
+  });
+
+  test('sin PRICING_FILE usa el PadelCloud.yml del repo, y con ella el que se indique', () => {
+    const { existsSync } = require('node:fs');
+    expect(existsSync(loadConfig(validEnv()).pricing.file)).toBe(true);
+    expect(loadConfig({ ...validEnv(), PRICING_FILE: '/app/PadelCloud.yml' }).pricing.file).toBe('/app/PadelCloud.yml');
   });
 
   test('usa el puerto 3000 si no se indica PORT', () => {
     expect(loadConfig(without('PORT')).port).toBe(3000);
+  });
+
+  test('espera 1 s entre búsquedas de direcciones si no se indica GEOCODING_MIN_INTERVAL_MS (máximo de Nominatim)', () => {
+    expect(loadConfig(without('GEOCODING_MIN_INTERVAL_MS')).geocoding.minIntervalMs).toBe(1000);
+  });
+
+  test.each(['abc', '0', '-5', '1.5'])('rechaza GEOCODING_MIN_INTERVAL_MS=%s', (interval) => {
+    expect(() => loadConfig({ ...validEnv(), GEOCODING_MIN_INTERVAL_MS: interval })).toThrow(/GEOCODING_MIN_INTERVAL_MS/);
+  });
+
+  test('exige GEOCODING_URL', () => {
+    expect(() => loadConfig(without('GEOCODING_URL'))).toThrow(/Faltan variables de entorno: GEOCODING_URL/);
   });
 
   test('nombra en un solo error todas las variables que faltan', () => {
@@ -63,6 +105,7 @@ describe('loadConfig', () => {
     ['RABBITMQ_URL', 'mongodb://localhost'],
     ['SPACE_URL', 'ftp://space'],
     ['SPACE_URL', 'no es una url'],
+    ['GEOCODING_URL', 'nominatim.openstreetmap.org'],
   ])('rechaza %s=%s por su esquema', (name, value) => {
     expect(() => loadConfig({ ...validEnv(), [name]: value })).toThrow(new RegExp(name));
   });

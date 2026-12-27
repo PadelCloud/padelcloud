@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const AppError = require('../errors/AppError');
 const { getConfig } = require('../config');
 const clubesService = require('../services/clubes');
@@ -28,7 +29,7 @@ function verifyToken(token) {
 }
 
 function toUser({ sub, rol, clubId, nombre }) {
-  if (!sub || !ROLES.includes(rol)) throw unauthorized('El token no es válido');
+  if (!mongoose.isObjectIdOrHexString(sub) || !ROLES.includes(rol)) throw unauthorized('El token no es válido');
   return { id: sub, rol, clubId, nombre };
 }
 

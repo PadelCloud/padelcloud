@@ -444,6 +444,8 @@ Si SPACE no responde, la operación se rechaza con `503 SERVICE_UNAVAILABLE` (`d
 { "pistaId": "6751…5f7", "clubId": "6751…5f6" }
 ```
 
+Puede llegar **repetido para la misma pista con `id` distintos**: Clubes lo guarda antes de borrar la pista, para no perderlo si falla el borrado, así que dos borrados a la vez o un reintento lo publican otra vez. La idempotencia por `id` no lo filtra: un `pista.eliminada` de una pista que ya no está en la `PistaMV` no hace nada.
+
 **`reserva.creada`** — Reservas → (opcional) Partidos
 
 ```json
@@ -614,7 +616,7 @@ sequenceDiagram
 sequenceDiagram
   participant FE as Frontend
   participant CLU as Clubes
-  participant GM as Google Maps
+  participant GM as Nominatim
   participant SP as SPACE
   participant MQ as RabbitMQ
   participant JUG as Jugadores

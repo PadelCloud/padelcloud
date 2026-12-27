@@ -3,6 +3,7 @@
 const broker = require('./broker');
 const OutboxEvent = require('../models/OutboxEvent');
 const { EXCHANGE } = require('./topology');
+const { metrics, initSeries } = require('../metrics');
 
 const DEFAULT_INTERVAL_MS = 5000;
 const BATCH_SIZE = 100;
@@ -25,16 +26,24 @@ async function markFailed(doc, err) {
   console.error(`[outbox] No se pudo publicar ${doc.type} ${doc.eventId} (intento ${doc.attempts + 1}): ${err.message}`);
 }
 
+const countSent = (doc, resultado) => metrics.eventsPublished.inc({ type: doc.type, resultado });
+// Los eventos que publica clubes (comunicacion.md §8), para crear sus series a 0.
+const EVENT_TYPES = ['club.creado', 'club.eliminado', 'pista.creada', 'pista.actualizada', 'pista.eliminada'];
+EVENT_TYPES.forEach((type) => initSeries(metrics.eventsPublished, 'resultado', ['ok', 'error'], { type }));
+
 async function sendOne(channel, doc) {
   try {
     await send(channel, doc.toEvent());
   } catch (err) {
+    countSent(doc, 'error');
     await markFailed(doc, err);
     return false;
   }
+  countSent(doc, 'ok');
   await OutboxEvent.updateOne({ _id: doc._id }, { publishedAt: new Date() });
   return true;
 }
+
 
 // En orden de creación y parando en el primer fallo: pista.eliminada nunca sale después de club.eliminado.
 async function drain() {
@@ -46,10 +55,21 @@ async function drain() {
   }
 }
 
+// Se cuentan tras cada pasada, y no al leer /metrics, para que Prometheus no dependa de Mongo. Si no se
+// pueden contar, la métrica se queda con el último valor.
+async function countPending() {
+  try {
+    metrics.outboxPending.set(await OutboxEvent.countDocuments({ publishedAt: null }));
+  } catch (err) {
+    console.error(`[outbox] No se pudieron contar los pendientes: ${err.message}`);
+  }
+}
+
 async function run() {
   do {
     rerun = false;
     await drain().catch((err) => console.error(`[outbox] Error al enviar los pendientes: ${err.message}`));
+    await countPending();
   } while (rerun);
   inFlight = null;
 }

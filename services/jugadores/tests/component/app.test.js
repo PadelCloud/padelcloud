@@ -29,6 +29,12 @@ describe('Endpoints técnicos', () => {
     expect(res.text).toMatch(/http_requests_total\{method="GET",route="\/health",status="503"\}/);
     expect(res.text).toContain('http_request_duration_seconds');
   });
+
+  test('una respuesta de error se etiqueta con la ruta completa', async () => {
+    await request(app).get('/api/v1/jugadores').expect(401);
+    const res = await request(app).get('/metrics');
+    expect(res.text).toMatch(/http_requests_total\{method="GET",route="\/api\/v1\/jugadores\/",status="401"\}/);
+  });
 });
 
 describe('X-Request-Id', () => {

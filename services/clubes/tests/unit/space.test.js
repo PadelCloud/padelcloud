@@ -35,8 +35,10 @@ const pricingToken = (payload) => {
 const tokenWith = (usageLimits, subscriptionContext = {}) =>
   json(200, { pricingToken: pricingToken({ pricingContext: { features: {}, usageLimits }, subscriptionContext }) });
 
+const RESET = '2027-01-16T19:08:01.315Z';
 const contractWith = (plan, addOns) => ({
   userContact: { userId: CLUB, username: CLUB },
+  usageLevels: { padelcloud: { reservasMes: { resetTimeStamp: RESET, consumed: 0 }, torneosMes: { resetTimeStamp: RESET, consumed: 0 } } },
   subscriptionPlans: { padelcloud: plan },
   subscriptionAddOns: addOns ? { padelcloud: addOns } : {},
 });
@@ -124,8 +126,14 @@ describe('contratos', () => {
   test('getContract devuelve el plan y los add-ons, con 0 en los que no tiene', async () => {
     respond(json(200, contractWith('pro', { packReservas: 1 })));
 
-    await expect(space.getContract(CLUB)).resolves.toEqual({ plan: 'pro', addOns: { packPistas: 0, packReservas: 1 } });
+    await expect(space.getContract(CLUB)).resolves.toEqual({ plan: 'pro', addOns: { packPistas: 0, packReservas: 1 }, renovacion: RESET });
     expect(lastCall()).toMatchObject({ url: `${SPACE}/contracts/${CLUB}`, method: 'GET' });
+  });
+
+  test('getContract sin resetTimeStamp en el contrato devuelve el plan con renovacion: null', async () => {
+    respond(json(200, { ...contractWith('pro'), usageLevels: {} }));
+
+    await expect(space.getContract(CLUB)).resolves.toEqual({ plan: 'pro', addOns: { packPistas: 0, packReservas: 0 }, renovacion: null });
   });
 
   test('createContract da de alta el contrato del club en Básico, sin add-ons', async () => {

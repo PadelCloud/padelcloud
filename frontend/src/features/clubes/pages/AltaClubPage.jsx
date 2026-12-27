@@ -10,6 +10,7 @@ import CourtArt from '../../../components/CourtArt.jsx';
 import { useAuth } from '../../../auth/AuthProvider.jsx';
 import { clubesApi } from '../api.js';
 import { horarioSimple } from '../horario.js';
+import { clubYaDadoDeAlta } from '../alta.js';
 
 /**
  * Alta del club de un admin_club que aún no tiene clubId (POST /clubes).
@@ -33,7 +34,9 @@ export default function AltaClubPage() {
     try {
       setCreated(await clubesApi.create({ nombre: form.nombre.trim(), direccion: form.direccion.trim(), horario: horarioSimple(form.apertura, form.cierre) }));
     } catch (err) {
-      setError(err);
+      // El club ya existe (p. ej. el primer intento se cortó por tiempo pero se creó): no es un error.
+      if (clubYaDadoDeAlta(err)) setCreated({ yaExistia: true });
+      else setError(err);
     } finally {
       setSaving(false);
     }
@@ -48,7 +51,7 @@ export default function AltaClubPage() {
     return (
       <section className="card pad" style={{ maxWidth: 620 }}>
         <div style={{ borderRadius: 12, overflow: 'hidden', maxWidth: 320, marginBottom: 18 }}><CourtArt turf="green" /></div>
-        <h1 className="display h1">{created.nombre} ya está en PadelCloud</h1>
+        <h1 className="display h1">{created.yaExistia ? 'Tu club ya está en PadelCloud' : `${created.nombre} ya está en PadelCloud`}</h1>
         <p className="muted" style={{ margin: '10px 0 18px' }}>
           Empiezas con el plan Básico: 2 pistas y 3 fotos. Vuelve a entrar para gestionar tu club; tu cuenta tardará unos segundos en quedar asociada a él.
         </p>

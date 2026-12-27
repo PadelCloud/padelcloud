@@ -17,10 +17,16 @@ const httpDuration = new client.Histogram({
   registers: [register],
 });
 
+// Express deshace req.baseUrl cuando la petición sale del router con un error (401, 404…): se guarda al entrar.
+function routeBase(req, _res, next) {
+  req.routeBase = req.baseUrl;
+  next();
+}
+
 function metricsMiddleware(req, res, next) {
   const stopTimer = httpDuration.startTimer();
   res.on('finish', () => {
-    const route = req.route ? req.baseUrl + req.route.path : 'unmatched';
+    const route = req.route ? (req.routeBase ?? req.baseUrl) + req.route.path : 'unmatched';
     const labels = { method: req.method, route, status: res.statusCode };
     httpRequests.inc(labels);
     stopTimer(labels);
@@ -33,4 +39,4 @@ async function metricsHandler(req, res) {
   res.end(await register.metrics());
 }
 
-module.exports = { register, metricsMiddleware, metricsHandler };
+module.exports = { register, metricsMiddleware, metricsHandler, routeBase };

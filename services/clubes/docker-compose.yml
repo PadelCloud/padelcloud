@@ -1,0 +1,41 @@
+# Clubes aislado con sus dependencias: Mongo, RabbitMQ (P3) y el mock de SPACE.
+#   docker compose up --build --wait     (desde services/clubes)
+# Variables: las de .env.example y, si existe, .env encima. En `environment` solo van las que
+# cambian dentro de Docker (puerto y URLs de las dependencias), que mandan sobre las de .env.
+# CLUBES_PORT cambia el puerto publicado si el 3001 está ocupado.
+
+include:
+  - ../../infra/rabbitmq/docker-compose.yml       # broker ya configurado (infra/rabbitmq/README.md)
+  - ../../infra/pricing/mock/docker-compose.yml   # mock de SPACE (infra/pricing/README.md)
+
+services:
+  clubes:
+    build:
+      context: ../..
+      dockerfile: services/clubes/Dockerfile
+    ports:
+      - "${CLUBES_PORT:-3001}:3000"   # 3001 es el CLUBES_URL local del gateway
+    env_file:
+      - path: .env.example
+      - path: .env
+        required: false
+    environment:
+      PORT: 3000
+      MONGO_URL: mongodb://mongo:27017/clubes
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672
+      SPACE_URL: http://space-mock:5403
+    depends_on:
+      mongo:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+      space-mock:
+        condition: service_started
+
+  mongo:
+    image: mongo:7
+    volumes:
+      - clubes-mongo:/data/db
+
+volumes:
+  clubes-mongo:
