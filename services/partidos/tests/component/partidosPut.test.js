@@ -199,6 +199,18 @@ describe('PUT /partidos/{id} · registrar el resultado', () => {
     expect((await enBd(partido.id)).eloPendiente).toBe(false);
   });
 
+  test('200 aunque el broker no conteste: no espera a que se publiquen los eventos', async () => {
+    const partido = await completo();
+    await guardarFichas();
+    publicar.mockReturnValue(new Promise(() => {}));
+
+    const res = await put(token, partido.id, cuerpo(partido, { estado: 'jugado', resultado: RESULTADO }));
+
+    expect(res.status).toBe(200);
+    expect(res.body.eloPendiente).toBe(false);
+    expect(publicar).toHaveBeenCalledTimes(2);
+  });
+
   test('200 también si lo registra el admin del club; gana la pareja 2', async () => {
     const partido = await completo();
     await guardarFichas();

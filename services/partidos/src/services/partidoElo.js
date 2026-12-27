@@ -25,7 +25,7 @@ async function calcularYPublicar(partido, ctx) {
     ganadora: ganadora(partido.resultado),
   };
   const { calculadoEn, elos } = await ranking.calcularElo(datos, ctx);
-  await publicar('elo.actualizado', { partidoId: partido.id, elos }, { occurredAt: calculadoEn });
+  void publicar('elo.actualizado', { partidoId: partido.id, elos }, { occurredAt: calculadoEn });
 }
 
 /**
@@ -43,9 +43,12 @@ async function actualizarElo(partido, ctx) {
   }
 }
 
-/** Efectos de pasar a `jugado`, con el partido ya guardado. `partido.jugado` no depende de Ranking. */
+/**
+ * Efectos de pasar a `jugado`, con el partido ya guardado. `partido.jugado` no depende de Ranking.
+ * `publicar` nunca rechaza y no se espera: con el broker caído, sus reintentos retrasarían la respuesta al usuario.
+ */
 async function registrarResultado(partido, ctx) {
-  await publicar('partido.jugado', {
+  void publicar('partido.jugado', {
     partidoId: partido.id,
     clubId: String(partido.clubId),
     jugadores: partido.jugadores.map(String),
