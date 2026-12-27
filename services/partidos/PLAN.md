@@ -2,7 +2,7 @@
 
 > Estado vivo del trabajo de P4 (Jesús Villalba @jesvii · Juan Ramírez @Juanramire). Las **reglas** están en `CLAUDE.md`; aquí solo **qué falta, quién lo hace y para qué cuenta**.
 > Fuente de requisitos: `Proyecto-2027.pdf`. Contratos: `docs/entregas/01-diseno/` (reparto.md, comunicacion.md, pricing.md).
-> Última actualización: 27 dic 2026 · Estado: CRUD de torneos (T20) listo para PR; siguiente, la saga (T21).
+> Última actualización: 27 dic 2026 · Estado: saga de torneos (T21) lista para PR.
 
 ## Cómo se usa este fichero (para Claude y para nosotros)
 
@@ -39,7 +39,7 @@ Leyenda de lo que cubre cada tarea:
 
 | Otros requisitos de nivel | Nivel | Estado |
 |---|---|---|
-| ≥ 30 pruebas de componente, positivas y negativas | N9 | 89/30 (36 de `/partidos`, 29 de `/torneos`, 24 de `/health`, errores y JWT) |
+| ≥ 30 pruebas de componente, positivas y negativas | N9 | 103/30 (36 de `/partidos`, 29 de `/torneos`, 14 de la saga, 24 de `/health`, errores y JWT) |
 | OpenAPI (Swagger) de `/partidos`, `/torneos`, `/ranking` | N7 | ☐ |
 | Análisis de la suscripción óptima de AWS Lambda | N9 | ☐ |
 
@@ -68,7 +68,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 
 ### Torneos + saga (Jesús)
 - [x] **T20** Modelo `Torneo` (estados `pendiente`, `confirmado`, `rechazado`) y CRUD `/torneos` para `admin_club`: el `POST` guarda `pendiente` (la saga llega en T21), `PUT` con `inscritos`, `DELETE` libera las reservas (409 si hay un partido `jugado`). Decisiones en `docs/partidos/README.md` §2 (27 dic). · **B** · [PR #151](https://github.com/PadelCloud/padelcloud/pull/151)
-- [ ] **T21** `services/torneoSaga.js`: comprueba `torneos`/`torneosMes` en SPACE → reserva cada partido → si falla una, `DELETE` de las creadas (404 cuenta como compensada) → `rechazado` + `revert` de `torneosMes`; si todo va bien, `confirmado`. Crea un `Partido` por reserva con `torneoId` y sin jugadores (los pone el admin con `PUT`, T12). Las reservas pasan por la antelación y `reservasMes` del club (`docs/partidos/README.md` «Crear torneo (saga)»). Antes de marcarlo `confirmado`, comprobar que el torneo sigue existiendo (un `DELETE` a mitad de la saga); si no, compensar (revisión de Juan en la #151). · **App (deshacer transacciones) + App (límites de uso)**
+- [x] **T21** `services/torneoSaga.js`: comprueba `torneos`/`torneosMes` en SPACE → reserva cada partido → si falla una, `DELETE` de las creadas (404 cuenta como compensada) → `rechazado` + `revert` de `torneosMes`; si todo va bien, `confirmado`. Crea un `Partido` por reserva con `torneoId` y sin jugadores (los pone el admin con `PUT`, T12). Las reservas pasan por la antelación y `reservasMes` del club (`docs/partidos/README.md` «Crear torneo (saga)»). Antes de marcarlo `confirmado`, comprobar que el torneo sigue existiendo (un `DELETE` a mitad de la saga); si no, compensar (revisión de Juan en la #151). · **App (deshacer transacciones) + App (límites de uso)**
 - [x] **T22** Clientes `src/clients/reservas.js` y `ranking.js` con `opossum` + timeout; Reservas caído → 503. · **A(g)**
 - [ ] **T23** Tests de la saga: todo OK → `confirmado`; falla una → compensación + `rechazado`; Reservas caído → 503; límite `torneosMes` agotado → 403. + CRUD torneos. ≥ 15. · **N9 (30 tests)**
 
@@ -139,3 +139,4 @@ Cada uno tiene **código propio en backend, frontend y tests** para que quede ev
 | 16 dic | Un partido `jugado` no se borra: `DELETE` → 409 `INVALID_STATE` sin llamar a Reservas, porque su resultado ya cuenta en el ELO y en el ranking del club. Uno `cancelado` sí | `docs/partidos/README.md` §2 · [PR #95](https://github.com/PadelCloud/padelcloud/pull/95) |
 | 16 dic | Lambda de Ranking (T30): `POST /elo` responde `{ partidoId, calculadoEn, elos }`; `elo.actualizado` lo publica Partidos con `occurredAt = calculadoEn` (hora del primer cálculo, igual en cada repetición); idempotencia y concurrencia en una transacción de Mongo; `x-api-key` mal → 401; plan B con el adaptador `src/local.js`. La `JugadorMV` consume nuestro propio `elo.actualizado` (T41). Pendiente: comunicacion.md §7.4 y §8 en un PR aparte y avisar a P1 | `docs/ranking/README.md` §2–§4 |
 | 27 dic | Torneos: el admin manda los partidos (`pistaId`, `inicio`, `fin`) en `POST /torneos` y las parejas con `PUT`; los jugadores de cada partido de torneo, con `PUT /partidos/{id}` (T12), sin entrar en la reserva (no les llegan los emails). `DELETE /torneos/{id}` libera las reservas (409 si hay algún partido `jugado`). La saga hace `revert` de `torneosMes` si acaba `rechazado` y sus reservas pasan por la antelación y `reservasMes` del club. Firma del publicador para T12: `publicar(type, data, { occurredAt })`. Modelo `Torneo` hecho (validación de horas completas, fechas, solapes y plazas) y `src/models/comun.js` | `docs/partidos/README.md` §2 y §3 · Acordado Juan + Jesús · [PR #151](https://github.com/PadelCloud/padelcloud/pull/151) |
+| 27 dic | Saga de torneos (T21): un rechazo de Reservas (400/403/404/409) → 201 `rechazado` con `motivoRechazo`; Reservas caído → 503 con el torneo guardado `rechazado`. Cada `reservaId` se apunta en el torneo al crearse, y la que no se puede compensar se queda ahí para liberarla con `DELETE`. `DELETE` a mitad → 409. Cliente propio de SPACE (`consumir`/`revertir`) con `SPACE_URL` y `SPACE_API_KEY` obligatorias. **Pendiente:** añadir Partidos al compose global (con el mock de SPACE) y las dos variables en Kubero (T58) | `docs/partidos/README.md` §2 y «Crear torneo (saga)» |
