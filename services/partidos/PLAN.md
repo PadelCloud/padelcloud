@@ -89,9 +89,13 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 
 ### Integración
 - [ ] **T45** Escenarios de integración de nuestros flujos (crear partido → reserva; resultado → ELO; torneo con compensación) para `integration.yml` de P1. · **App (tests de integración)** · Ambos
-- [ ] **T46** Añadir Partidos y Ranking a `infra/docker-compose.yml`, con el mock de SPACE (`http://space-mock:5403`), RabbitMQ y un Mongo en replica set para Ranking. PR aparte, porque es de P1. Lo necesita T45. · **App (tests de integración)** · **Jesús** (propuesto)
-- [ ] **T47** Pedir a P1 más `timeout` para el servicio `partidos` en `gateway/src/config/index.js` (3 s por defecto; Ranking ya tiene 5 s). Vale para `/torneos` (la saga hace muchas reservas) y `/partidos` (el `PUT` del resultado espera a la Lambda hasta 5 s). · **B** · **Juan** (propuesto)
-- [ ] **T48** Pedir a P3, sin lo cual nuestros flujos no funcionan de verdad: (1) `abierta` y `/reservas/{id}/jugadores`; (2) reservas **sin jugadores** si las crea un `admin_club` (hoy `crud-reservas` exige entre 1 y 4 y la saga rechazaría todos los torneos); (3) enlazar `elo.actualizado` a `partidos.events` (T41). · **B + App (saga, cola de mensajes)** · **Juan** (propuesto)
+- [ ] **T46** Añadir Partidos y Ranking a `infra/docker-compose.yml`, con el mock de SPACE (`http://space-mock:5403`), RabbitMQ y un Mongo en replica set para Ranking. PR aparte, porque es de P1. Lo necesita T45. · **App (tests de integración)** · **Jesús** (propuesto) · [#158](https://github.com/PadelCloud/padelcloud/issues/158)
+- [ ] **T47** Más `timeout` en el gateway para el servicio `partidos` (`gateway/src/config/index.js`, 3 s por defecto; Ranking ya tiene 5 s). Vale para `/torneos` (la saga hace muchas reservas) y `/partidos` (el `PUT` del resultado espera a la Lambda hasta 5 s). · **B** · **Juan** (propuesto) · [#159](https://github.com/PadelCloud/padelcloud/issues/159)
+  - Pedido a P1 por el grupo el 27 dic (Jesús): `timeout: 10000` en la entrada de `partidos`. ⏳ Falta que lo hagan.
+- [ ] **T48** Lo que falta de P3 para que nuestros flujos funcionen de verdad. Al hacerse cada punto, se marca con el enlace a su PR. · **B + App (saga, cola de mensajes)** · **Juan** (propuesto) · [#160](https://github.com/PadelCloud/padelcloud/issues/160)
+  - (1) `abierta` y `/reservas/{id}/jugadores`. Acordado el 11 dic ([#16](https://github.com/PadelCloud/padelcloud/pull/16)). ⏳ Falta que lo hagan.
+  - (2) Reservas **sin jugadores** si las crea un `admin_club`: hoy `crud-reservas` exige entre 1 y 4 y la saga rechazaría todos los torneos. Lo habla Juan con P3 (revisión de la [#153](https://github.com/PadelCloud/padelcloud/pull/153)). ⏳ Pendiente.
+  - (3) Enlazar `elo.actualizado` a `partidos.events` (T41). Pedido a P3 por el grupo el 27 dic (Jesús), con el enlace exacto para `definitions.template.json`. ⏳ Falta que lo hagan.
 
 ## Hito 2 · Avanzadas, frontend y despliegue · 17 dic → 8 ene
 
