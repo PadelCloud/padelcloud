@@ -1,4 +1,5 @@
 const { MongoMemoryReplSet } = require('mongodb-memory-server');
+const mongoose = require('mongoose');
 
 jest.setTimeout(30000);
 
@@ -288,11 +289,25 @@ describe('Rutas y errores', () => {
     expect(res.body).toMatchObject({ status: 'ok', service: 'ranking', checks: { mongo: 'ok' } });
   });
 
-  test('GET /health con Mongo caído → 503 degraded', async () => {
+  test('GET /health sin poder conectar a Mongo → 503 degraded', async () => {
     jest.spyOn(db, 'conectar').mockRejectedValue(new Error('connect ECONNREFUSED'));
     const res = await llamar({ method: 'GET', path: '/health', body: '', headers: {} });
     expect(res.status).toBe(503);
     expect(res.body).toMatchObject({ status: 'degraded', checks: { mongo: 'down' } });
+  });
+
+  test('GET /health ve una caída de Mongo después de haber conectado → 503', async () => {
+    // Se cierra la conexión por debajo de db.js: conectar() sigue devolviendo la promesa ya resuelta de la primera vez,
+    // así que /health tiene que mirar el estado real.
+    await mongoose.disconnect();
+    try {
+      const res = await llamar({ method: 'GET', path: '/health', body: '', headers: {} });
+      expect(res.status).toBe(503);
+      expect(res.body).toMatchObject({ status: 'degraded', checks: { mongo: 'down' } });
+    } finally {
+      await db.desconectar();
+      await db.conectar();
+    }
   });
 
   test('sin X-Request-Id usa el requestId de AWS', async () => {
