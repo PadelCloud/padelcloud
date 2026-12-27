@@ -6,40 +6,15 @@ const AppError = require('../../src/errors/AppError');
 const reservas = require('../../src/clients/reservas');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
 const { firmar, tokenJugador, tokenAdmin, newId } = require('../helpers/tokens');
+const { enPunto, partidoDelCuadro, nuevoTorneo, pareja } = require('../helpers/torneos');
+const space = require('../../src/clients/space');
 
-// Reservas se mockea entero: aquí se prueba la lógica de Torneos, no el cliente HTTP (eso va en tests/unit).
+// Reservas y SPACE se mockean enteros: aquí se prueba la lógica de Torneos, no los clientes HTTP (van en tests/unit).
+// Los casos de la saga del POST están en torneoSaga.test.js; aquí, el CRUD con una saga que va bien.
 jest.mock('../../src/clients/reservas');
+jest.mock('../../src/clients/space');
 
 const API = '/api/v1/torneos';
-const HORA = 3_600_000;
-const DIA = 24 * HORA;
-
-/** Una hora en punto dentro de `dias` días, en UTC. */
-const enPunto = (dias, hora = 10) => {
-  const fecha = new Date(Date.now() + dias * DIA);
-  fecha.setUTCHours(hora, 0, 0, 0);
-  return fecha;
-};
-
-const partidoDelCuadro = (hora, cambios = {}) => ({
-  pistaId: newId(),
-  inicio: enPunto(3, hora).toISOString(),
-  fin: enPunto(3, hora + 1).toISOString(),
-  ...cambios,
-});
-
-/** Cuerpo de `POST /torneos` como lo manda el panel del club. */
-const nuevoTorneo = (cambios = {}) => ({
-  nombre: 'Torneo de Reyes',
-  categoria: '3a',
-  fechaInicio: enPunto(3, 0).toISOString(),
-  fechaFin: enPunto(4, 0).toISOString(),
-  plazas: 4,
-  partidos: [partidoDelCuadro(10), partidoDelCuadro(11), partidoDelCuadro(12)],
-  ...cambios,
-});
-
-const pareja = () => ({ jugador1: newId(), jugador2: newId() });
 
 /** Torneo ya guardado, como lo dejaría la saga, sin pasar por la API. */
 function guardarTorneo(clubId, cambios = {}) {
@@ -78,6 +53,8 @@ afterAll(disconnectDb);
 
 beforeEach(() => {
   reservas.borrar.mockResolvedValue(undefined);
+  reservas.crear.mockImplementation(async (reserva) => ({ id: newId(), ...reserva }));
+  space.consumir.mockResolvedValue({ cabe: true, limite: 2, consumptionId: 'c-1' });
 });
 afterEach(async () => {
   jest.resetAllMocks();
@@ -88,25 +65,26 @@ describe('POST /torneos · crear un torneo', () => {
   const clubId = newId();
   const token = tokenAdmin(clubId);
 
-  test('201 + Location: lo guarda pendiente en el club del admin', async () => {
+  test('201 + Location: lo crea en el club del admin con el estado final de la saga', async () => {
     const res = await crear(token, nuevoTorneo());
 
     expect(res.status).toBe(201);
     expect(res.headers.location).toBe(`${API}/${res.body.id}`);
-    expect(res.body).toMatchObject({ clubId, nombre: 'Torneo de Reyes', categoria: '3a', plazas: 4, estado: 'pendiente', inscritos: [] });
+    expect(res.body).toMatchObject({ clubId, nombre: 'Torneo de Reyes', categoria: '3a', plazas: 4, estado: 'confirmado', inscritos: [] });
     expect(res.body.partidos).toHaveLength(3);
     expect(await Torneo.countDocuments()).toBe(1);
   });
 
   test('el estado, el club y las reservas no los decide el cliente', async () => {
     const otroClub = newId();
-    const partidos = [partidoDelCuadro(10, { reservaId: newId() })];
+    const reservaInventada = newId();
+    const partidos = [partidoDelCuadro(10, { reservaId: reservaInventada })];
 
-    const res = await crear(token, nuevoTorneo({ estado: 'confirmado', clubId: otroClub, partidos }));
+    const res = await crear(token, nuevoTorneo({ estado: 'rechazado', clubId: otroClub, partidos }));
 
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ clubId, estado: 'pendiente' });
-    expect(res.body.partidos[0].reservaId).toBeNull();
+    expect(res.body).toMatchObject({ clubId, estado: 'confirmado' });
+    expect(res.body.partidos[0].reservaId).not.toBe(reservaInventada);
   });
 
   test('admite ya las parejas inscritas', async () => {
