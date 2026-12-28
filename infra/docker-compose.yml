@@ -69,6 +69,26 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  # P3. Sin puerto publicado, como Clubes: se llega por el gateway (/api/v1/reservas).
+  # Consume pista.* de Clubes y publica reserva.* en RabbitMQ. El job de lluvia solo arranca
+  # con OPENWEATHER_API_KEY: ponla en infra/.env (nunca en el repo) para probarlo.
+  reservas:
+    build:
+      context: ..
+      dockerfile: services/reservas/Dockerfile
+    env_file: ../services/reservas/.env.example
+    environment:
+      MONGO_URL: mongodb://mongo:27017/reservas
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672
+      CLUBES_URL: http://clubes:3000
+      SPACE_URL: http://space-mock:5403
+      OPENWEATHER_API_KEY: ${OPENWEATHER_API_KEY:-}
+    depends_on:
+      mongo:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+
   mongo:
     image: mongo:7
     volumes:

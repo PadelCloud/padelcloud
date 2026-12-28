@@ -10,6 +10,8 @@ describe('Transiciones de estado del partido', () => {
     ['completo', 'aplazado'],
     ['completo', 'cancelado'],
     ['aplazado', 'cancelado'],
+    ['aplazado', 'abierto'],
+    ['aplazado', 'completo'],
   ])('permite %s → %s', (de, a) => {
     expect(puedePasar(de, a)).toBe(true);
   });
@@ -17,7 +19,6 @@ describe('Transiciones de estado del partido', () => {
   test.each([
     ['abierto', 'jugado'],
     ['aplazado', 'jugado'],
-    ['aplazado', 'abierto'],
     ['abierto', 'abierto'],
     ['abierto', 'suspendido'],
     ['suspendido', 'abierto'],

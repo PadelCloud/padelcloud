@@ -8,7 +8,10 @@ services:
       dockerfile: services/jugadores/Dockerfile
     ports:
       - "3000:3000"
-    env_file: .env
+    env_file:
+      - path: .env.example
+      - path: .env
+        required: false
     environment:
       MONGO_URL: mongodb://mongo:27017/jugadores
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672

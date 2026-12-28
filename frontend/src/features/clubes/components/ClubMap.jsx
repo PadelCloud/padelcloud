@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 
-/** Coloca los clubes en un plano estilizado a partir de sus coordenadas (geocoding de Google Maps en el backend) */
+/** Coloca los clubes en un plano estilizado a partir de sus coordenadas (geocoding de Nominatim, OpenStreetMap, en el backend) */
 function project(points) {
   const lats = points.map((p) => p.lat);
   const lngs = points.map((p) => p.lng);
