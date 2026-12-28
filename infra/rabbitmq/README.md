@@ -52,7 +52,7 @@ services:
 | Exchange | `padelcloud.events` | `topic`, durable. Aquí se publican **todos** los eventos |
 | Cola | `jugadores.events` | Recibe `club.creado`, `club.eliminado`, `reserva.cancelada` y `elo.actualizado` |
 | Cola | `reservas.events` | Recibe `pista.*` |
-| Cola | `partidos.events` | Recibe `jugador.*` y `reserva.cancelada` |
+| Cola | `partidos.events` | Recibe `jugador.*`, `reserva.cancelada` y `elo.actualizado` |
 | Exchange de fallidos | `padelcloud.dlx` | `fanout`. Las tres colas le mandan los mensajes rechazados |
 | Cola de fallidos | `padelcloud.dlq` | Donde acaban los mensajes que un consumidor no ha podido procesar |
 
