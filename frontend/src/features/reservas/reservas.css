@@ -85,7 +85,10 @@
   min-height: 52px;
   text-align: left;
 }
-.player-slot.empty { border-style: dashed; color: var(--ink-3); font-weight: 520; }
+.player-slot.empty { border-style: dashed; color: var(--ink-3); font-weight: 520; cursor: pointer; font: inherit; font-size: 13.5px; }
+.player-slot.empty:hover, .player-slot.empty.on { border-color: var(--court); color: var(--court); background: var(--court-soft); }
+.player-slot .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-slot .icon-btn.sm { width: 28px; height: 28px; margin-left: auto; }
 .player-slot .ic { width: 16px; height: 16px; }
 
 /* ---------- Mis reservas ---------- */
@@ -112,7 +115,8 @@
 
 /* ---------- Añadir jugadores ---------- */
 .add-players { display: flex; flex-direction: column; gap: 14px; }
-.add-players .filters { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 10px; }
+.player-search { display: flex; flex-direction: column; gap: 12px; }
+.player-search .filters { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 10px; }
 .player-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .player-result {
   display: flex; align-items: center; gap: 10px;

@@ -42,6 +42,7 @@ export default function NuevaReservaPage() {
   const [diaElegido, setDia] = useState(null);
   const [duracion, setDuracion] = useState(DURACION_POR_DEFECTO);
   const [seleccion, setSeleccion] = useState(null);
+  const [companeros, setCompaneros] = useState([]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
 
@@ -86,7 +87,8 @@ export default function NuevaReservaPage() {
     setSaveError(null);
     try {
       const { pista, inicio, fin } = seleccion;
-      await reservasApi.create({ clubId, pistaId: pista.id, inicio: inicio.toISOString(), fin: fin.toISOString() });
+      const jugadores = companeros.map((j) => j.id);
+      await reservasApi.create({ clubId, pistaId: pista.id, inicio: inicio.toISOString(), fin: fin.toISOString(), jugadores });
       toast('Reserva confirmada', `${pista.nombre} · ${diaLargo(inicio)} · ${formatTime(inicio)}`);
       navigate('/reservas');
     } catch (err) {
@@ -100,6 +102,7 @@ export default function NuevaReservaPage() {
   const elegir = (s) => {
     setSaveError(null);
     setSeleccion(s);
+    setCompaneros([]);
   };
 
   return (
@@ -130,6 +133,8 @@ export default function NuevaReservaPage() {
         turf={turf}
         seleccion={seleccion}
         me={user}
+        companeros={companeros}
+        onCompaneros={setCompaneros}
         error={saveError}
         saving={saving}
         onConfirm={confirmar}

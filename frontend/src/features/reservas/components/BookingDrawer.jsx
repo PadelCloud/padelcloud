@@ -1,4 +1,5 @@
-import { CloudSun, TriangleAlert, Umbrella, UserPlus } from 'lucide-react';
+import { useState } from 'react';
+import { CloudSun, TriangleAlert, Umbrella, UserPlus, X } from 'lucide-react';
 import Avatar from '../../../components/Avatar.jsx';
 import Button from '../../../components/Button.jsx';
 import CourtArt from '../../../components/CourtArt.jsx';
@@ -8,6 +9,7 @@ import Notice from '../../../components/Notice.jsx';
 import { hasFeature } from '../../../plan/plans.js';
 import { formatEur, formatTime } from '../../../utils/format.js';
 import { diaLargo, duracionTexto, precioDe } from '../horario.js';
+import BuscadorJugadores from './BuscadorJugadores.jsx';
 
 const MAX_JUGADORES = 4;
 
@@ -19,26 +21,54 @@ function AvisoTiempo({ pista, plan }) {
   return <Notice kind="warn" icon={TriangleAlert}>Pista exterior. Este club no cancela automáticamente por lluvia: si llueve, tendrás que cancelar tú.</Notice>;
 }
 
-function Jugadores({ me }) {
+/** Tú y los compañeros elegidos; los huecos libres abren el buscador. Se mandan al crear. */
+function Jugadores({ me, companeros, onChange }) {
+  const [buscando, setBuscando] = useState(false);
+  const huecos = MAX_JUGADORES - 1 - companeros.length;
+  const quitar = (id) => onChange(companeros.filter((j) => j.id !== id));
+  function elegir(jugador) {
+    onChange([...companeros, jugador]);
+    if (huecos <= 1) setBuscando(false);
+  }
+
   return (
     <div>
       <div className="section-head" style={{ marginBottom: 10 }}>
         <h3 className="h3">Jugadores</h3>
-        <span className="small muted">1 de {MAX_JUGADORES}</span>
+        <span className="small muted">{companeros.length + 1} de {MAX_JUGADORES}</span>
       </div>
       <div className="players">
         <div className="player-slot"><Avatar name={me.nombre} me size="sm" /><span>Tú</span></div>
-        {Array.from({ length: MAX_JUGADORES - 1 }, (_, i) => (
-          <div className="player-slot empty" key={i}><UserPlus className="ic" aria-hidden="true" />Hueco libre</div>
+        {companeros.map((j) => (
+          <div className="player-slot" key={j.id}>
+            <Avatar name={j.nombre} seed={j.id} size="sm" />
+            <span className="name">{j.nombre}</span>
+            <button type="button" className="icon-btn sm" onClick={() => quitar(j.id)} aria-label={`Quitar a ${j.nombre}`}>
+              <X className="ic" aria-hidden="true" />
+            </button>
+          </div>
+        ))}
+        {Array.from({ length: huecos }, (_, i) => (
+          <button type="button" className={`player-slot empty ${buscando ? 'on' : ''}`} key={i} onClick={() => setBuscando(true)}>
+            <UserPlus className="ic" aria-hidden="true" />Añadir compañero
+          </button>
         ))}
       </div>
-      <p className="tiny muted" style={{ marginTop: 8 }}>Pronto podrás añadir a tus compañeros desde aquí.</p>
+      {buscando && huecos > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <BuscadorJugadores excluir={[me.sub, ...companeros.map((j) => j.id)]} onElegir={elegir} />
+        </div>
+      )}
+      <p className="tiny muted" style={{ marginTop: 8 }}>También puedes añadirlos después desde Mis reservas.</p>
     </div>
   );
 }
 
-/** Confirmar reserva (como bookingDrawer del mockup). `seleccion` = { pista, inicio, fin } */
-export default function BookingDrawer({ club, turf, seleccion, me, error, saving, onConfirm, onClose }) {
+/**
+ * Confirmar reserva (como bookingDrawer del mockup). `seleccion` = { pista, inicio, fin };
+ * `companeros` = [{ id, nombre }] elegidos para jugar, sin contar al que reserva.
+ */
+export default function BookingDrawer({ club, turf, seleccion, me, companeros, onCompaneros, error, saving, onConfirm, onClose }) {
   const s = seleccion;
   const precio = s && precioDe(s.pista, s.inicio, s.fin);
   return (
@@ -72,7 +102,7 @@ export default function BookingDrawer({ club, turf, seleccion, me, error, saving
             </dd>
           </dl>
           <AvisoTiempo pista={s.pista} plan={club.plan} />
-          <Jugadores me={me} />
+          <Jugadores me={me} companeros={companeros} onChange={onCompaneros} />
           <ErrorNotice error={error} />
         </>
       )}
