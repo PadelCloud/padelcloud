@@ -1,4 +1,4 @@
-import { Check, CloudRain, UserPlus, X } from 'lucide-react';
+import { Check, CloudRain, LogOut, Users, UserPlus, X } from 'lucide-react';
 import Avatar from '../../../components/Avatar.jsx';
 import Button from '../../../components/Button.jsx';
 import HoldButton from '../../../components/HoldButton.jsx';
@@ -16,7 +16,7 @@ function StateChip({ reserva, pasada }) {
 
 const MAX_JUGADORES = 4;
 
-function Jugadores({ jugadores, me, nombres, onAnadir }) {
+function Jugadores({ jugadores, me, nombres, onGestionar }) {
   const otros = jugadores.filter((id) => id !== me.sub);
   return (
     <div className="extra">
@@ -25,20 +25,30 @@ function Jugadores({ jugadores, me, nombres, onAnadir }) {
         {otros.map((id) => <Avatar key={id} name={nombres[id] ?? 'Jugador'} seed={id} size="sm" />)}
       </div>
       <span className="small muted">{quienJuega(otros, nombres)}</span>
-      {onAnadir && jugadores.length < MAX_JUGADORES && (
-        <Button size="sm" variant="quiet" icon={UserPlus} onClick={onAnadir}>Añadir jugador</Button>
+      {onGestionar && (
+        <Button size="sm" variant="quiet" icon={jugadores.length < MAX_JUGADORES ? UserPlus : Users} onClick={onGestionar}>
+          {jugadores.length < MAX_JUGADORES ? 'Añadir jugador' : 'Jugadores'}
+        </Button>
       )}
     </div>
   );
 }
 
-function Side({ reserva, precio, pasada, esMia, onCancel }) {
+function Side({ reserva, precio, pasada, esMia, onCancel, onSalir }) {
   if (reserva.estado === 'cancelada_lluvia') return <span className="small muted">Sin coste</span>;
   if (reserva.estado === 'cancelada') return <span className="small muted">Cancelada</span>;
   const total = precio == null ? null : formatEur(precio);
   if (pasada) return total && <span className="small muted num">{total}</span>;
   // Solo el creador cancela; a quien le han añadido no le sale el botón.
-  if (!esMia) return <span className="small muted">Te añadió otro jugador{total && ` · ${total} en el club`}</span>;
+  // A quien le han añadido no le sale cancelar: si no puede ir, se sale.
+  if (!esMia) {
+    return (
+      <>
+        <HoldButton icon={LogOut} onConfirm={onSalir} holdingLabel="Saliendo…">Mantén para salirte</HoldButton>
+        <span className="tiny muted">Te añadió otro jugador{total && ` · ${total} en el club`}</span>
+      </>
+    );
+  }
   return (
     <>
       <HoldButton icon={X} onConfirm={onCancel} holdingLabel="Cancelando…">Mantén para cancelar</HoldButton>
@@ -48,14 +58,14 @@ function Side({ reserva, precio, pasada, esMia, onCancel }) {
 }
 
 /** Una reserva en Mis reservas (como bookingRow del mockup). `lugar` = { club, pistas } o null */
-export default function BookingRow({ reserva, lugar, me, nombres = {}, index, onCancel, onAnadir }) {
+export default function BookingRow({ reserva, lugar, me, nombres = {}, index, onCancel, onGestionar, onSalir }) {
   const pista = lugar?.pistas.find((p) => p.id === reserva.pistaId);
   const pasada = new Date(reserva.fin) <= new Date();
   const cancelada = reserva.estado !== 'confirmada';
   const precio = reserva.precio ?? (pista ? precioDe(pista, reserva.inicio, reserva.fin) : null);
   const inicio = new Date(reserva.inicio);
-  // Solo el creador añade jugadores, y solo a una reserva confirmada que aún no ha empezado.
-  const puedeAnadir = !cancelada && inicio > new Date() && reserva.jugadorId === me.sub;
+  // Solo el creador gestiona los jugadores, y solo de una reserva confirmada que aún no ha empezado.
+  const puedeGestionar = !cancelada && inicio > new Date() && reserva.jugadorId === me.sub;
 
   return (
     <article className={`card booking ${cancelada ? 'cancelled' : ''}`} style={{ '--i': index }}>
@@ -68,14 +78,14 @@ export default function BookingRow({ reserva, lugar, me, nombres = {}, index, on
         <div className="sub num">
           {franjaTexto(reserva.inicio, reserva.fin)} · {pista?.nombre ?? 'Pista'}{pista && ` · ${pista.exterior ? 'Exterior' : 'Cubierta'}`}
         </div>
-        <Jugadores jugadores={reserva.jugadores} me={me} nombres={nombres} onAnadir={puedeAnadir ? onAnadir : undefined} />
+        <Jugadores jugadores={reserva.jugadores} me={me} nombres={nombres} onGestionar={puedeGestionar ? onGestionar : undefined} />
         {reserva.estado === 'cancelada_lluvia' && (
           <Notice kind="rain" icon={CloudRain}>
             Cancelada automáticamente por la previsión de lluvia. Os avisamos a los {reserva.jugadores.length} por email.
           </Notice>
         )}
       </div>
-      <div className="side"><Side reserva={reserva} precio={precio} pasada={pasada} esMia={reserva.jugadorId === me.sub} onCancel={onCancel} /></div>
+      <div className="side"><Side reserva={reserva} precio={precio} pasada={pasada} esMia={reserva.jugadorId === me.sub} onCancel={onCancel} onSalir={onSalir} /></div>
     </article>
   );
 }

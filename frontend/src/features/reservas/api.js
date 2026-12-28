@@ -18,6 +18,9 @@ export const reservasApi = {
   /** Añade un jugador a la reserva (solo el creador): devuelve la reserva actualizada */
   anadirJugador: (reservaId, jugadorId) => api.post(`/reservas/${reservaId}/jugadores`, { jugadorId }),
 
+  /** Quita a un jugador (el creador a otros, o uno mismo para salirse): 204 */
+  quitarJugador: (reservaId, jugadorId) => api.delete(`/reservas/${reservaId}/jugadores/${jugadorId}`),
+
   /** Cancelar = PUT con el recurso completo y estado "cancelada" (no es borrar) */
   cancel: (reserva) =>
     api.put(`/reservas/${reserva.id}`, {

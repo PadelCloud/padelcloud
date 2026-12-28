@@ -219,6 +219,28 @@ export default [
     },
   },
   {
+    // Como el backend: cada uno se sale; el creador y el admin del club quitan a otros.
+    method: 'DELETE',
+    path: '/reservas/:id/jugadores/:jugadorId',
+    handler: ({ params, user }) => {
+      requireUser(user);
+      const db = load();
+      const r = buscar(db, params.id);
+      const { jugadorId } = params;
+      if (jugadorId !== user.sub && !puedeModificar(user, r)) {
+        throw new MockError(403, 'FORBIDDEN', 'No puedes quitar a este jugador de la reserva');
+      }
+      if (!r.jugadores.includes(jugadorId)) throw new MockError(404, 'NOT_FOUND', 'El jugador no está en la reserva');
+      if (jugadorId === r.jugadorId) {
+        throw new MockError(409, 'CONFLICT', 'Quien creó la reserva no puede salirse: si no va a jugar, que la cancele');
+      }
+      r.jugadores = r.jugadores.filter((id) => id !== jugadorId);
+      r.actualizadoEn = new Date().toISOString();
+      save(db);
+      return { status: 204 };
+    },
+  },
+  {
     method: 'DELETE',
     path: '/reservas/:id',
     handler: ({ params, user }) => {

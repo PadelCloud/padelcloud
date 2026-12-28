@@ -16,6 +16,7 @@ const ANA = '6751a0c2e4b0a1b2c3d4e6a3';
 const enHoras = (h) => new Date(Date.now() + h * 3_600_000).toISOString();
 const ruta = (method, path) => rutas.find((r) => r.method === method && r.path === path).handler;
 const anadir = (id, jugadorId, user = YO) => ruta('POST', '/reservas/:id/jugadores')({ params: { id }, body: { jugadorId }, user });
+const quitar = (id, jugadorId, user = YO) => ruta('DELETE', '/reservas/:id/jugadores/:jugadorId')({ params: { id, jugadorId }, user });
 
 function guardar(...reservas) {
   store.set(KEY, JSON.stringify({ items: reservas, seededFor: [YO.sub] }));
@@ -92,5 +93,34 @@ describe('mock · POST /reservas/:id/jugadores', () => {
     guardar(reserva(), reserva({ id: 'r2', pistaId: 'p2', jugadorId: PABLO, jugadores: [PABLO] }));
 
     expect(error(() => anadir('r1', PABLO))).toMatchObject({ status: 409, message: 'El jugador ya tiene otra reserva a esa hora' });
+  });
+});
+
+describe('mock · DELETE /reservas/:id/jugadores/:jugadorId', () => {
+  beforeEach(() => store.clear());
+  const conTres = () => reserva({ jugadores: [YO.sub, PABLO, ANA] });
+  const jugadores = () => JSON.parse(store.get(KEY)).items[0].jugadores;
+
+  it('el creador quita a otro: 204', () => {
+    guardar(conTres());
+
+    expect(quitar('r1', PABLO).status).toBe(204);
+    expect(jugadores()).toEqual([YO.sub, ANA]);
+  });
+
+  it('un jugador se sale: 204', () => {
+    guardar(conTres());
+
+    expect(quitar('r1', ANA, { ...YO, sub: ANA }).status).toBe(204);
+  });
+
+  it.each([
+    ['403 si un jugador quita a otro', PABLO, { ...YO, sub: ANA }, 403, 'FORBIDDEN'],
+    ['409 si el creador intenta salirse', YO.sub, YO, 409, 'CONFLICT'],
+    ['404 si no está en la reserva', 'd'.repeat(24), YO, 404, 'NOT_FOUND'],
+  ])('%s', (_caso, jugadorId, user, status, codigo) => {
+    guardar(conTres());
+
+    expect(error(() => quitar('r1', jugadorId, user))).toMatchObject({ status, error: codigo });
   });
 });

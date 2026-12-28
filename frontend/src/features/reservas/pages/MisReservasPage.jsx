@@ -10,7 +10,7 @@ import { useToast } from '../../../components/Toaster.jsx';
 import { useAuth } from '../../../auth/AuthProvider.jsx';
 import useAsync from '../../../hooks/useAsync.js';
 import { clubesLectura, jugadoresLectura, reservasApi } from '../api.js';
-import AnadirJugadorDrawer from '../components/AnadirJugadorDrawer.jsx';
+import JugadoresDrawer from '../components/JugadoresDrawer.jsx';
 import BookingRow from '../components/BookingRow.jsx';
 
 const byInicio = (a, b) => new Date(a.inicio) - new Date(b.inicio);
@@ -25,7 +25,7 @@ function agrupar(reservas, now = new Date()) {
   };
 }
 
-/** Mis reservas: GET /reservas (las mías), cancelar con PUT estado=cancelada y añadir jugadores */
+/** Mis reservas: GET /reservas (las mías), cancelar con PUT estado=cancelada y gestionar los jugadores */
 export default function MisReservasPage() {
   const { user } = useAuth();
   const toast = useToast();
@@ -40,17 +40,38 @@ export default function MisReservasPage() {
     ]);
     return { reservas: items, lugares, nombres };
   }, [user.sub]);
-  const [anadiendoA, setAnadiendoA] = useState(null); // id de la reserva con el panel abierto
+  const [gestionando, setGestionando] = useState(null); // id de la reserva con el panel de jugadores abierto
 
   const reemplazar = (actualizada) =>
     setData((d) => ({ ...d, reservas: d.reservas.map((r) => (r.id === actualizada.id ? actualizada : r)) }));
 
-  // Lo llama el panel; si falla, el error se queda en el panel.
+  // Las dos las llama el panel de jugadores; si fallan, el error se queda en el panel.
   async function anadirJugador(jugador) {
-    const actualizada = await reservasApi.anadirJugador(anadiendoA, jugador.id);
+    const actualizada = await reservasApi.anadirJugador(gestionando, jugador.id);
     reemplazar(actualizada);
     setData((d) => ({ ...d, nombres: { ...d.nombres, [jugador.id]: jugador.nombre } }));
     toast('Jugador añadido', `${jugador.nombre} ya está en la reserva`, 'ok');
+  }
+
+  async function quitarJugador(jugadorId, nombre) {
+    await reservasApi.quitarJugador(gestionando, jugadorId);
+    setData((d) => ({
+      ...d,
+      reservas: d.reservas.map((r) => (r.id === gestionando ? { ...r, jugadores: r.jugadores.filter((id) => id !== jugadorId) } : r)),
+    }));
+    toast('Jugador quitado', `${nombre} ya no está en la reserva`, 'ok');
+  }
+
+  // Me salgo de una reserva a la que me añadieron: deja de ser mía y desaparece de la lista.
+  async function salir(reserva) {
+    setCancelError(null);
+    try {
+      await reservasApi.quitarJugador(reserva.id, user.sub);
+      setData((d) => ({ ...d, reservas: d.reservas.filter((r) => r.id !== reserva.id) }));
+      toast('Te has salido de la reserva', 'Ya no aparece en Mis reservas', 'ok');
+    } catch (err) {
+      setCancelError(err);
+    }
   }
 
   async function cancelar(reserva) {
@@ -76,6 +97,7 @@ export default function MisReservasPage() {
   if (error) return (<>{header}<ErrorNotice error={error} onRetry={reload} /></>);
 
   const grupos = agrupar(data.reservas);
+  const enPanel = data.reservas.find((r) => r.id === gestionando);
   const lista = grupos[tab];
   return (
     <>
@@ -106,16 +128,20 @@ export default function MisReservasPage() {
               nombres={data.nombres}
               index={i}
               onCancel={() => cancelar(r)}
-              onAnadir={() => setAnadiendoA(r.id)}
+              onGestionar={() => setGestionando(r.id)}
+              onSalir={() => salir(r)}
             />
           ))
         )}
       </div>
-      <AnadirJugadorDrawer
-        reserva={data.reservas.find((r) => r.id === anadiendoA)}
-        lugar={data.lugares[data.reservas.find((r) => r.id === anadiendoA)?.clubId]}
-        onClose={() => setAnadiendoA(null)}
-        onAnadido={anadirJugador}
+      <JugadoresDrawer
+        reserva={enPanel}
+        lugar={data.lugares[enPanel?.clubId]}
+        me={user}
+        nombres={data.nombres}
+        onClose={() => setGestionando(null)}
+        onAnadir={anadirJugador}
+        onQuitar={quitarJugador}
       />
     </>
   );
