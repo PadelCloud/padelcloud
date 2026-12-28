@@ -1,6 +1,6 @@
 const http = require('node:http');
 
-function startMockBackend({ hang = false } = {}) {
+function startMockBackend({ hang = false, delayMs = 0 } = {}) {
   const requests = [];
   const server = http.createServer((req, res) => {
     const chunks = [];
@@ -16,8 +16,10 @@ function startMockBackend({ hang = false } = {}) {
       };
       requests.push(record);
       if (hang) return;
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(record));
+      setTimeout(() => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(record));
+      }, delayMs);
     });
   });
 
