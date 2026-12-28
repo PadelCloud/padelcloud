@@ -21,6 +21,11 @@ function loadConfig(env) {
     // Clave que manda Partidos (x-internal-key) cuando un jugador se une a una reserva
     // abierta. Opcional: sin ella nadie puede unirse por su cuenta.
     internalKey: env.INTERNAL_KEY || '',
+    // Opcional: sin clave no hay previsión y no se cancela nada por lluvia.
+    openWeather: Object.freeze({
+      apiKey: env.OPENWEATHER_API_KEY || '',
+      url: env.OPENWEATHER_URL || 'https://api.openweathermap.org',
+    }),
   });
 }
 
