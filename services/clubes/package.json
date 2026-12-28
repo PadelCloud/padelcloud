@@ -5,7 +5,7 @@
   "private": true,
   "main": "src/server.js",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.9"
   },
   "scripts": {
     "dev": "node --watch --env-file-if-exists=.env src/server.js",
@@ -14,13 +14,15 @@
     "test": "jest",
     "test:unit": "jest tests/unit",
     "test:component": "jest tests/component",
-    "test:outofprocess": "jest tests/outofprocess --testPathIgnorePatterns=/node_modules/"
+    "test:outofprocess": "jest tests/outofprocess --testPathIgnorePatterns=/node_modules/",
+    "test:space-real": "node --env-file-if-exists=../../infra/pricing/.env node_modules/jest/bin/jest.js --config tests/space-real/jest.config.js"
   },
   "jest": {
     "testEnvironment": "node",
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "/tests/outofprocess/"
+      "/tests/outofprocess/",
+      "/tests/space-real/"
     ],
     "setupFiles": [
       "<rootDir>/tests/env.js"
@@ -38,6 +40,7 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.13.5",
     "opossum": "^9.0.0",
+    "prom-client": "^15.1.3",
     "swagger-ui-express": "^5.0.1",
     "yaml": "^2.9.1"
   },

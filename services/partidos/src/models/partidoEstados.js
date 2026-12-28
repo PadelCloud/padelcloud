@@ -7,7 +7,8 @@ const ESTADOS = ['abierto', 'completo', 'jugado', 'aplazado', 'cancelado'];
 const TRANSICIONES = {
   abierto: ['completo', 'aplazado', 'cancelado'],
   completo: ['abierto', 'jugado', 'aplazado', 'cancelado'],
-  aplazado: ['cancelado'],
+  // De aplazado solo se vuelve a jugar con otra reserva: lo comprueba el servicio.
+  aplazado: ['abierto', 'completo', 'cancelado'],
   jugado: [],
   cancelado: [],
 };

@@ -277,7 +277,7 @@ Exchange `padelcloud.events` (tipo `topic`). La routing key es el `type` del eve
 | `reserva.creada` | Reservas | (opcional) Partidos | `reservaId, pistaId, clubId, jugadores, inicio, fin` |
 | `reserva.cancelada` | Reservas | Partidos → partido `aplazado` · Jugadores → email | `reservaId, pistaId, clubId, jugadores, inicio, motivo` |
 | `partido.jugado` | Partidos | (registro) | `partidoId, clubId, jugadores, resultado` |
-| `elo.actualizado` | Partidos | Jugadores → ELO del perfil | `partidoId, elos: [{ jugadorId, elo }]` |
+| `elo.actualizado` | Partidos | Jugadores → ELO del perfil · Partidos → `JugadorMV` | `partidoId, elos: [{ jugadorId, elo }]` |
 
 - `motivo` de `reserva.cancelada`: `lluvia | usuario | eliminada | pista_eliminada`.
 - Al **borrar un club**, Clubes publica `pista.eliminada` por cada pista y después `club.eliminado`, así la cascada llega a Reservas.
@@ -302,8 +302,9 @@ Reglas de mensajería:
 - **Persistencia propia** (DynamoDB o Atlas; lo decide P4): `jugadores` (`jugadorId, nombre, ciudad, nivel, categoria, elo, partidosJugados, victorias`), `participaciones` (`clubId + jugadorId, partidosJugados, victorias`) y `partidosProcesados` (idempotencia).
 - `POST /elo` (lo llama Partidos):
   - Entrada: `{ partidoId, clubId, parejas: [[{ jugadorId, nombre, nivel, elo, ciudad }, …], […]], ganadora: 0|1 }`.
-  - Calcula los nuevos ELO, actualiza jugadores y participaciones y devuelve `[{ jugadorId, elo }]`.
-  - Es idempotente por `partidoId`.
+  - Calcula los nuevos ELO, actualiza jugadores y participaciones y devuelve `{ partidoId, calculadoEn, elos: [{ jugadorId, elo }] }`.
+  - Es idempotente por `partidoId`: si se repite, devuelve lo mismo, también el `calculadoEn`.
+  - `calculadoEn` (la hora del primer cálculo) es el `occurredAt` con el que Partidos publica `elo.actualizado`.
 - **Un único ELO por jugador.** Rutas públicas que el gateway enruta a la Function URL:
   - `GET /api/v1/ranking?ciudad=&categoria=` → **ranking general**, gratis para todos.
   - `GET /api/v1/ranking?club=` → **ranking del club**: jugadores con partidos en ese club, con sus partidos y victorias allí. Solo clubes Premium (`rankingClub`); si no, `403`.

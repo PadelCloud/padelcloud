@@ -1,0 +1,16 @@
+name: ranking
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ranking:
+    uses: ./.github/workflows/service.yml
+    with:
+      working-directory: services/ranking
+      image: ranking

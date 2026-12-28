@@ -20,7 +20,8 @@ const SERVICES = [
   { name: 'jugadores', url: process.env.JUGADORES_URL, prefixes: ['/api/v1/jugadores', '/api/v1/auth'] },
   { name: 'clubes', url: process.env.CLUBES_URL, prefixes: ['/api/v1/clubes'] },
   { name: 'reservas', url: process.env.RESERVAS_URL, prefixes: ['/api/v1/reservas'] },
-  { name: 'partidos', url: process.env.PARTIDOS_URL, prefixes: ['/api/v1/partidos', '/api/v1/torneos'] },
+  // 10 s: la saga de torneos hace varias reservas y el PUT del resultado espera a la Lambda (hasta 5 s)
+  { name: 'partidos', url: process.env.PARTIDOS_URL, prefixes: ['/api/v1/partidos', '/api/v1/torneos'], timeout: 10_000 },
   { name: 'ranking', url: process.env.RANKING_URL, prefixes: ['/api/v1/ranking'], timeout: 5000 },
 ];
 

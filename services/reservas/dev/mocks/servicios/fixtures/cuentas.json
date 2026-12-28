@@ -4,6 +4,10 @@
     "claims": { "sub": "6751a0c2e4b0a1b2c3d4e600", "rol": "jugador", "nombre": "Lucía Marín" }
   },
   {
+    "email": "ana@padelcloud.test",
+    "claims": { "sub": "6751a0c2e4b0a1b2c3d4e603", "rol": "jugador", "nombre": "Ana Romero" }
+  },
+  {
     "email": "carmen@padelcloud.test",
     "claims": { "sub": "6751a0c2e4b0a1b2c3d4e601", "rol": "admin_club", "clubId": "6751a0c2e4b0a1b2c3d4e5f6", "nombre": "Carmen Vidal" }
   },

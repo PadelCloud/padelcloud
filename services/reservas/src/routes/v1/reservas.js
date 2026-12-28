@@ -1,11 +1,39 @@
-// Rutas de /api/v1/reservas: solo el mapa URL + verbo → controlador, sin lógica.
+// Rutas de /api/v1/reservas: URL + verbo → validación, permisos y controlador, sin lógica.
+// Todas exigen token: el middleware de autenticación se aplica en app.js.
 const { Router } = require('express');
 const controller = require('../../controllers/reservas');
+const { validar, cargarReserva, autorizar } = require('../../middlewares/autorizacion');
+const { puede } = require('../../policies/reservas');
+const { comprobarClaveInterna } = require('../../middlewares/claveInterna');
+const { reglas } = require('../../validators/reservas');
 
 const router = Router();
+const BUSQUEDA = { message: 'Parámetros de búsqueda no válidos' };
+const RESERVA = { message: 'La reserva no es válida' };
+const JUGADOR = { message: 'El jugador no es válido' };
+const ID_JUGADOR = { code: 'INVALID_ID', message: 'El id del jugador no es válido' };
 
-// EJEMPLO del patrón, borrar al implementar la primera ruta real.
-// GET /api/v1/reservas/ejemplo?nombre=Ana → 200 { "mensaje": "Hola, Ana" }
-router.get('/ejemplo', controller.ejemplo);
+router.get('/', validar(reglas.listado, BUSQUEDA), controller.listar);
+router.post('/', validar(reglas.crear, RESERVA), autorizar(puede.crear), controller.crear);
+// Antes que /:id, para que "ocupacion" no se tome por un id.
+router.get('/ocupacion', validar(reglas.ocupacion, BUSQUEDA), controller.ocupacion);
+router.get('/:id', cargarReserva, autorizar(puede.ver), controller.obtener);
+router.put('/:id', cargarReserva, validar(reglas.actualizar, RESERVA), autorizar(puede.modificar), controller.actualizar);
+router.delete('/:id', cargarReserva, autorizar(puede.eliminar), controller.eliminar);
+router.post(
+  '/:id/jugadores',
+  cargarReserva,
+  validar(reglas.jugador, JUGADOR),
+  comprobarClaveInterna,
+  autorizar(puede.anadirJugador),
+  controller.anadirJugador,
+);
+router.delete(
+  '/:id/jugadores/:jugadorId',
+  cargarReserva,
+  validar(reglas.jugadorDeLaRuta, ID_JUGADOR),
+  autorizar(puede.quitarJugador),
+  controller.quitarJugador,
+);
 
 module.exports = router;

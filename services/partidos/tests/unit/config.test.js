@@ -67,3 +67,43 @@ describe('Configuración · URLs de otros servicios', () => {
     expect(config.ranking.url).toBe('https://abc.lambda-url.eu-west-1.on.aws');
   });
 });
+
+describe('Configuración · RabbitMQ', () => {
+  const original = process.env.RABBITMQ_URL;
+  afterEach(() => {
+    if (original === undefined) delete process.env.RABBITMQ_URL;
+    else process.env.RABBITMQ_URL = original;
+  });
+
+  test('lee RABBITMQ_URL', () => {
+    process.env.RABBITMQ_URL = 'amqp://guest:guest@rabbitmq:5672';
+
+    expect(cargarConfig().rabbitmqUrl).toBe('amqp://guest:guest@rabbitmq:5672');
+  });
+
+  test('es opcional: sin ella no se publican eventos (tests y desarrollo sin broker)', () => {
+    delete process.env.RABBITMQ_URL;
+
+    expect(cargarConfig().rabbitmqUrl).toBeNull();
+  });
+});
+
+describe('Configuración · SPACE', () => {
+  const original = { url: process.env.SPACE_URL, apiKey: process.env.SPACE_API_KEY };
+  afterEach(() => {
+    process.env.SPACE_URL = original.url;
+    process.env.SPACE_API_KEY = original.apiKey;
+  });
+
+  test('lee la URL sin la barra final y la API key', () => {
+    process.env.SPACE_URL = 'https://space.score.us.es/';
+
+    expect(cargarConfig().space).toEqual({ url: 'https://space.score.us.es', apiKey: 'test-space-key' });
+  });
+
+  test.each(['SPACE_URL', 'SPACE_API_KEY'])('no arranca sin %s', (variable) => {
+    delete process.env[variable];
+
+    expect(cargarConfig).toThrow(`Falta la variable de entorno ${variable}`);
+  });
+});

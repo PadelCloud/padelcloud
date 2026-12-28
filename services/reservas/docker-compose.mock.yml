@@ -12,8 +12,8 @@
 #   27017 MongoDB                         15672 panel de RabbitMQ (guest / guest)
 #
 # Frontend con recarga en caliente: en frontend/ ejecuta `npm run dev`, que ya apunta al
-# gateway en http://localhost:8080. Cuentas de prueba: lucia@, carmen@ y pablo@padelcloud.test
-# con la contraseña padel1234.
+# gateway en http://localhost:8080. Cuentas de prueba (contraseña padel1234): las jugadoras
+# lucia@ y ana@padelcloud.test, y los admins carmen@ y pablo@padelcloud.test.
 
 services:
   reservas:
@@ -30,6 +30,7 @@ services:
       MONGO_URL: mongodb://mongo:27017/reservas
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
       CLUBES_URL: http://mock-servicios:4000
+      SPACE_URL: http://mock-servicios:4000
       PORT: 3000
     ports:
       - "3000:3000"

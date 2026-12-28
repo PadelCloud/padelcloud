@@ -6,7 +6,7 @@ name: deploy
 on:
   workflow_run:
     # Todos los workflows de CI que se ejecutan en push (cada pareja añade aquí el suyo)
-    workflows: [jugadores, gateway, frontend, partidos, pricing-mock, clubes, reservas]
+    workflows: [jugadores, gateway, frontend, partidos, pricing-mock, clubes, reservas, ranking]
     types: [completed]
     branches: [dev, main]
 

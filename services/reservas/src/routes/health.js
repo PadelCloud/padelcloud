@@ -10,7 +10,7 @@ function checkMongo() {
 const router = Router();
 
 router.get('/', (req, res) => {
-  const checks = { mongo: checkMongo() }; // RabbitMQ se añade al integrar el broker.
+  const checks = { mongo: checkMongo() }; // Sin RabbitMQ la API sigue funcionando: no cuenta.
   const healthy = Object.values(checks).every((check) => check === 'ok');
 
   res.status(healthy ? 200 : 503).json({
