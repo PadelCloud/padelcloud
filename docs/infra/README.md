@@ -32,6 +32,7 @@ Desde la raíz: `docker compose -f infra/docker-compose.yml up --build`
 | Frontend (nginx: SPA + `/api` → gateway) | http://localhost:8081 |
 | Gateway | http://localhost:8080 |
 | Jugadores | http://localhost:3000 |
+| Partidos (solo para leer su `/metrics`: el resto, por el gateway) | http://localhost:3004 |
 | Prometheus (Status → Targets) | http://localhost:9090 |
 | Grafana (admin / admin) | http://localhost:3001 |
 
