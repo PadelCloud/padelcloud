@@ -11,6 +11,7 @@ const router = Router();
 const BUSQUEDA = { message: 'Parámetros de búsqueda no válidos' };
 const RESERVA = { message: 'La reserva no es válida' };
 const JUGADOR = { message: 'El jugador no es válido' };
+const ID_JUGADOR = { code: 'INVALID_ID', message: 'El id del jugador no es válido' };
 
 router.get('/', validar(reglas.listado, BUSQUEDA), controller.listar);
 router.post('/', validar(reglas.crear, RESERVA), autorizar(puede.crear), controller.crear);
@@ -26,6 +27,13 @@ router.post(
   comprobarClaveInterna,
   autorizar(puede.anadirJugador),
   controller.anadirJugador,
+);
+router.delete(
+  '/:id/jugadores/:jugadorId',
+  cargarReserva,
+  validar(reglas.jugadorDeLaRuta, ID_JUGADOR),
+  autorizar(puede.quitarJugador),
+  controller.quitarJugador,
 );
 
 module.exports = router;

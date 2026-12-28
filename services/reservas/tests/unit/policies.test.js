@@ -44,6 +44,14 @@ describe('Políticas de reservas', () => {
     });
   });
 
+  it('quitarJugador: cada uno a sí mismo; el creador y el admin del club, a otros', () => {
+    const a = (jugadorId) => ({ reserva, datos: { jugadorId } });
+
+    [AÑADIDO, CREADOR, ADMIN].forEach((user) => expect(permite(puede.quitarJugador, user, a('añadido'))).toBe(true));
+    expect(permite(puede.quitarJugador, OTRO, a('otro'))).toBe(true);
+    [OTRO, ADMIN_OTRO_CLUB].forEach((user) => expect(permite(puede.quitarJugador, user, a('añadido'))).toBe(false));
+  });
+
   it('crear: un jugador en cualquier club; un admin solo en el suyo', () => {
     const en = (clubId) => ({ datos: { clubId } });
 

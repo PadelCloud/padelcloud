@@ -55,6 +55,9 @@ const reglas = {
   // POST /reservas/:id/jugadores
   jugador: [id('jugadorId')],
 
+  // DELETE /reservas/:id/jugadores/:jugadorId (mal formado → 400 INVALID_ID)
+  jugadorDeLaRuta: [id('jugadorId', param)],
+
   // GET /reservas?jugador=&pistaId=&fecha=AAAA-MM-DD&limit=&offset=
   listado: [
     id('jugador', query).optional(),

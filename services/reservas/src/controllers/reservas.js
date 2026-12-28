@@ -36,10 +36,16 @@ async function anadirJugador(req, res) {
   res.status(201).location(`${req.baseUrl}/${reserva.id}/jugadores/${jugadorId}`).json(reserva);
 }
 
+// DELETE /api/v1/reservas/:id/jugadores/:jugadorId → 204
+async function quitarJugador(req, res) {
+  await reservasService.quitarJugador(req.reserva, req.datos.jugadorId);
+  res.status(204).end();
+}
+
 // DELETE /api/v1/reservas/:id → 204
 async function eliminar(req, res) {
   await reservasService.eliminar(req.reserva);
   res.status(204).end();
 }
 
-module.exports = { listar, ocupacion, obtener, crear, actualizar, anadirJugador, eliminar };
+module.exports = { listar, ocupacion, obtener, crear, actualizar, anadirJugador, quitarJugador, eliminar };

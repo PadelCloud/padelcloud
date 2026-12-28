@@ -29,6 +29,11 @@ const puede = Object.freeze({
   // si está abierta y la petición llega desde Partidos (clave interna), que mira el nivel.
   anadirJugador: regla('No puedes añadir jugadores a esta reserva', (user, { reserva, datos, claveInterna }) =>
     esCreador(user, reserva) || (datos.jugadorId === user.id && reserva.abierta === true && claveInterna === true)),
+
+  // Cada uno se quita a sí mismo (si no puede ir, se sale); el creador y el admin del club
+  // quitan a otros. Que el creador no pueda salirse lo comprueba el servicio (409).
+  quitarJugador: regla('No puedes quitar a este jugador de la reserva', (user, { reserva, datos }) =>
+    datos.jugadorId === user.id || esCreador(user, reserva) || esAdminDelClub(user, reserva.clubId)),
 });
 
 module.exports = { puede, juegaEn, ROL_ADMIN };

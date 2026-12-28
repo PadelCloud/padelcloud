@@ -162,10 +162,25 @@ async function anadirJugador(reserva, jugadorId) {
   throw new AppError(409, 'CONFLICT', 'La reserva ha cambiado mientras se añadía el jugador; vuelve a intentarlo');
 }
 
+// DELETE /reservas/:id/jugadores/:jugadorId. El creador no puede salirse de su reserva: si
+// no va a jugar, la cancela. Se quita con $pull, que no pisa altas o bajas simultáneas.
+async function quitarJugador(reserva, jugadorId) {
+  if (!reserva.jugadores.some((id) => String(id) === jugadorId)) {
+    throw new AppError(404, 'NOT_FOUND', 'El jugador no está en la reserva');
+  }
+  if (String(reserva.jugadorId) === jugadorId) {
+    throw new AppError(409, 'CONFLICT', 'Quien creó la reserva no puede salirse: si no va a jugar, que la cancele');
+  }
+  // La condición va en el filtro: modifiedCount no sirve, porque los timestamps actualizan
+  // siempre actualizadoEn. Si otra baja se ha adelantado, ya no coincide → 404.
+  const { matchedCount } = await Reserva.updateOne({ _id: reserva._id, jugadores: jugadorId }, { $pull: { jugadores: jugadorId } });
+  if (matchedCount === 0) throw new AppError(404, 'NOT_FOUND', 'El jugador no está en la reserva');
+}
+
 // Borra de verdad (un GET posterior da 404). Lo usa, p. ej., la saga de torneos de P4.
 async function eliminar(reserva) {
   await reserva.deleteOne();
   // TODO: publicar reserva.cancelada con motivo "eliminada".
 }
 
-module.exports = { crear, listar, ocupacion, actualizar, anadirJugador, eliminar };
+module.exports = { crear, listar, ocupacion, actualizar, anadirJugador, quitarJugador, eliminar };

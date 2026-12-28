@@ -50,6 +50,7 @@ function cliente(app) {
     // headers: p. ej. { 'x-internal-key': … }, la que manda Partidos al unir a un jugador.
     anadirJugador: (id, body, token, headers = {}) =>
       auth(request(app).post(`${url(id)}/jugadores`).set(headers).send(body), token),
+    quitarJugador: (id, jugadorId, token) => auth(request(app).delete(`${url(id)}/jugadores/${jugadorId}`), token),
   };
 }
 
