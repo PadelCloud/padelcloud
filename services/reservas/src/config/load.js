@@ -18,6 +18,9 @@ function loadConfig(env) {
     port: Number(env.PORT) || 3000,
     mongoUrl: env.MONGO_URL,
     jwtPublicKey: toPem(env.JWT_PUBLIC_KEY),
+    // Clave que manda Partidos (x-internal-key) cuando un jugador se une a una reserva
+    // abierta. Opcional: sin ella nadie puede unirse por su cuenta.
+    internalKey: env.INTERNAL_KEY || '',
   });
 }
 
