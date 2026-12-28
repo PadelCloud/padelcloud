@@ -49,13 +49,16 @@ const reservaSchema = new Schema(
     precio: { type: Number, min: 0 },
     // Interno (no sale en la API): motivo de una cancelación cuyo evento aún no se ha publicado.
     avisoPendiente: String,
+    // Interno: quién la canceló con PUT (motivo "usuario"); va en reserva.cancelada para que
+    // Jugadores no le mande el email a él mismo.
+    canceladaPor: Schema.Types.ObjectId,
   },
   {
     timestamps: { createdAt: 'creadoEn', updatedAt: 'actualizadoEn' },
     // Respuesta según comunicacion.md §3: "id" en vez de "_id" y sin "__v".
     toJSON: {
       versionKey: false,
-      transform: (doc, { _id, avisoPendiente: _aviso, ...rest }) => ({ id: String(_id), ...rest }),
+      transform: (doc, { _id, avisoPendiente: _aviso, canceladaPor: _por, ...rest }) => ({ id: String(_id), ...rest }),
     },
   },
 );

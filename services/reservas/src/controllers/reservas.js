@@ -26,7 +26,7 @@ async function crear(req, res) {
 
 // PUT /api/v1/reservas/:id → 200 (cancelar = estado "cancelada")
 async function actualizar(req, res) {
-  res.json(await reservasService.actualizar(req.reserva, req.datos));
+  res.json(await reservasService.actualizar(req.reserva, req.datos, req.user));
 }
 
 // POST /api/v1/reservas/:id/jugadores → 201 + Location del jugador en la reserva
