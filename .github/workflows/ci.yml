@@ -1,0 +1,35 @@
+name: ci
+
+# Único check obligatorio en la protección de main y dev («CI completa»): espera a que terminen
+# todos los workflows de CI del PR y falla si alguno falla. Así cada pareja puede añadir su
+# workflow sin tocar la protección de ramas. Guía: docs/infra/README.md#protección-de-ramas
+#
+# Solo en pull_request, nunca en push: deploy.yml espera a que terminen todas las CI del commit
+# del push, y este workflow no está en su lista, así que si corriera en push podría bloquear el CD.
+on:
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ci-completa:
+    name: CI completa
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Esperar a las CI del commit
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { waitForCi } = require('./.github/scripts/ci-completa.js');
+            await waitForCi({ github, context, core });
