@@ -47,11 +47,12 @@ describe('Modelo Reserva', () => {
     expect(errores(reserva).fin).toMatch(/180 minutos/);
   });
 
-  it.each([
-    ['sin jugadores', () => []],
-    ['más de 4 jugadores', () => [id(), id(), id(), id(), id()]],
-  ])('rechaza una reserva %s', (_caso, jugadores) => {
-    expect(errores(valida({ jugadores: jugadores() })).jugadores).toBe('Entre 1 y 4 jugadores');
+  it('acepta una reserva sin jugadores (la crea un admin_club y los añade después)', () => {
+    expect(errores(valida({ jugadores: [] })).jugadores).toBeUndefined();
+  });
+
+  it('rechaza una reserva de más de 4 jugadores', () => {
+    expect(errores(valida({ jugadores: [id(), id(), id(), id(), id()] })).jugadores).toBe('Como mucho 4 jugadores');
   });
 
   it('rechaza jugadores repetidos', () => {

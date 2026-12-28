@@ -1,5 +1,5 @@
 // Reglas de validación de la ENTRADA HTTP de reservas, con express-validator. Las aplica el
-// middleware validar() de las rutas. Las reglas de la entidad (fin > inicio, 1–4 jugadores…)
+// middleware validar() de las rutas. Las reglas de la entidad (fin > inicio, 0–4 jugadores…)
 // están en el modelo y las de negocio (solapes, inicio futuro…) en el servicio.
 const { body, param, query } = require('express-validator');
 

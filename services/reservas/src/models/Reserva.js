@@ -20,10 +20,12 @@ const reservaSchema = new Schema(
     pistaId: { type: Schema.Types.ObjectId, required: true },
     // Quien la crea (sub del JWT). También está en jugadores.
     jugadorId: { type: Schema.Types.ObjectId, required: true },
+    // Puede estar vacía: un admin_club reserva sin jugadores (p. ej. la saga de torneos de
+    // P4) y los añade después. Si la crea un jugador, siempre está él (services/reservas.js).
     jugadores: {
       type: [Schema.Types.ObjectId],
       validate: [
-        { validator: (ids) => ids.length >= 1 && ids.length <= MAX_JUGADORES, message: `Entre 1 y ${MAX_JUGADORES} jugadores` },
+        { validator: (ids) => ids.length <= MAX_JUGADORES, message: `Como mucho ${MAX_JUGADORES} jugadores` },
         { validator: sinRepetidos, message: 'Hay jugadores repetidos' },
       ],
     },

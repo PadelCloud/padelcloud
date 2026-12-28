@@ -49,6 +49,22 @@ describe('POST /api/v1/reservas', () => {
     expect(res.body).toMatchObject({ jugadorId: USERS.admin_club.sub, jugadores: [LUCIA, PABLO] });
   });
 
+  it('deja que un admin_club cree una reserva sin jugadores (saga de torneos)', async () => {
+    const sinJugadores = cuerpo({ jugadores: undefined });
+    const res = await crear(sinJugadores, tokenFor('admin_club'));
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ jugadorId: USERS.admin_club.sub, jugadores: [] });
+  });
+
+  it('a un jugador que no manda jugadores lo añade a él solo', async () => {
+    const sinJugadores = cuerpo({ jugadores: undefined });
+    const res = await crear(sinJugadores);
+
+    expect(res.status).toBe(201);
+    expect(res.body.jugadores).toEqual([LUCIA]);
+  });
+
   it('devuelve 403 si un admin_club reserva en otro club', async () => {
     const res = await crear(cuerpo({ clubId: OTRO_CLUB }), tokenFor('admin_club'));
 
