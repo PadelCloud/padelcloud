@@ -52,10 +52,20 @@ function comprobarHueco(reserva, jugadorId) {
   }
 }
 
-// Un jugador no puede estar en dos reservas confirmadas que se solapen.
-async function comprobarJugadorLibre(jugadorId, { _id, inicio, fin }) {
-  const ocupado = await Reserva.exists({ jugadores: jugadorId, ...solapadas(inicio, fin), _id: { $ne: _id } });
-  if (ocupado) throw new AppError(409, 'CONFLICT', 'El jugador ya tiene otra reserva a esa hora');
+// Un jugador no puede estar en dos reservas confirmadas que se solapen. Se comprueba al
+// crear, al cambiar la hora y al añadir a alguien. `excluir`: la propia reserva.
+async function comprobarJugadoresLibres(jugadores, { inicio, fin }, excluir) {
+  if (jugadores.length === 0) return;
+  const ocupado = await Reserva.exists({
+    jugadores: { $in: jugadores },
+    ...solapadas(inicio, fin),
+    ...(excluir && { _id: { $ne: excluir } }),
+  });
+  if (!ocupado) return;
+  const message = jugadores.length === 1
+    ? 'El jugador ya tiene otra reserva a esa hora'
+    : 'Alguno de los jugadores ya tiene otra reserva a esa hora';
+  throw new AppError(409, 'CONFLICT', message);
 }
 
 function comprobarQuePuedeEntrar(reserva, jugadorId) {
@@ -84,12 +94,10 @@ async function crear(datos, user) {
   // TODO: datos de la pista (PistaMV / Clubes) para validar clubId y calcular el precio.
   // TODO: límites del plan del club en SPACE (reservas al mes y antelación).
   await comprobarPistaLibre(datos);
+  const jugadores = jugadoresDe(user, datos.jugadores);
+  await comprobarJugadoresLibres(jugadores, datos);
 
-  const reserva = await Reserva.create({
-    ...datos,
-    jugadorId: user.id,
-    jugadores: jugadoresDe(user, datos.jugadores),
-  });
+  const reserva = await Reserva.create({ ...datos, jugadorId: user.id, jugadores });
   // TODO: publicar reserva.creada.
   return reserva;
 }
@@ -121,6 +129,7 @@ async function actualizar(reserva, { inicio, fin, estado, abierta }) {
   if (estado === ESTADOS.CONFIRMADA) {
     comprobarInicioFuturo(inicio);
     await comprobarPistaLibre({ pistaId: reserva.pistaId, inicio, fin }, reserva._id);
+    await comprobarJugadoresLibres(reserva.jugadores.map(String), { inicio, fin }, reserva._id);
   }
   reserva.set({ inicio, fin, estado, abierta });
   await reserva.save();
@@ -133,7 +142,7 @@ async function actualizar(reserva, { inicio, fin, estado, abierta }) {
 // dos altas a la vez. Si la condición falla, se vuelve a leer para dar el error concreto.
 async function anadirJugador(reserva, jugadorId) {
   comprobarQuePuedeEntrar(reserva, jugadorId);
-  await comprobarJugadorLibre(jugadorId, reserva);
+  await comprobarJugadoresLibres([jugadorId], reserva, reserva._id);
 
   const actualizada = await Reserva.findOneAndUpdate(
     {

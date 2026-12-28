@@ -164,6 +164,10 @@ export default [
         || db.items.some((r) => r.pistaId === body.pistaId && r.estado === 'confirmada' && overlaps(r, body));
       if (ocupada) throw new MockError(409, 'PISTA_OCUPADA', 'La pista ya está reservada en ese horario');
       const jugadores = [...new Set([user.sub, ...(body.jugadores || [])])];
+      if (db.items.some((o) => o.estado === 'confirmada' && overlaps(o, body) && o.jugadores.some((id) => jugadores.includes(id)))) {
+        const message = jugadores.length === 1 ? 'El jugador ya tiene otra reserva a esa hora' : 'Alguno de los jugadores ya tiene otra reserva a esa hora';
+        throw new MockError(409, 'CONFLICT', message);
+      }
       const r = nueva({ ...body, jugadorId: user.sub, jugadores });
       db.items.push(r);
       save(db);

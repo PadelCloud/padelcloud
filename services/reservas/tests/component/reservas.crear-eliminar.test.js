@@ -1,7 +1,7 @@
 const { createApp } = require('../../src/app');
 const { Reserva } = require('../../src/models/Reserva');
 const { tokenFor, USERS } = require('../helpers/auth');
-const { IDS, enDias, cuerpo, cliente, fieldsOf } = require('../helpers/reservas');
+const { IDS, enDias, cuerpo, insertar, cliente, fieldsOf } = require('../helpers/reservas');
 const db = require('../helpers/db');
 
 const { crear, eliminar } = cliente(createApp());
@@ -124,6 +124,32 @@ describe('POST /api/v1/reservas', () => {
     expect(fieldsOf(res)).toEqual(['jugadores']);
   });
 
+  it('devuelve 409 CONFLICT si un compañero tiene otra reserva confirmada a esa hora', async () => {
+    await insertar({ pistaId: OTRA_PISTA, jugadorId: PABLO, jugadores: [PABLO], inicio: enDias(2, '19:00'), fin: enDias(2, '20:00') });
+
+    const res = await crear(cuerpo());
+
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ error: 'CONFLICT', message: 'Alguno de los jugadores ya tiene otra reserva a esa hora' });
+    expect(await Reserva.countDocuments()).toBe(1);
+  });
+
+  it('devuelve 409 CONFLICT si quien reserva ya juega en otra pista a esa hora', async () => {
+    await insertar({ pistaId: OTRA_PISTA });
+
+    const sinCompaneros = cuerpo({ jugadores: undefined });
+    const res = await crear(sinCompaneros);
+
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe('El jugador ya tiene otra reserva a esa hora');
+  });
+
+  it('no cuenta las reservas canceladas de los jugadores', async () => {
+    await insertar({ pistaId: OTRA_PISTA, estado: 'cancelada' });
+
+    expect((await crear(cuerpo())).status).toBe(201);
+  });
+
   it('devuelve 409 PISTA_OCUPADA si se solapa con otra reserva confirmada', async () => {
     await crear(cuerpo());
 
@@ -133,13 +159,15 @@ describe('POST /api/v1/reservas', () => {
     expect(res.body.error).toBe('PISTA_OCUPADA');
   });
 
+  // La segunda la hace Ana, sola: Lucía y Pablo no pueden jugar dos reservas a la misma hora.
   it.each([
     ['justo a continuación de otra', { inicio: enDias(2, '19:30'), fin: enDias(2, '21:00') }],
     ['a la misma hora en otra pista', { pistaId: OTRA_PISTA }],
   ])('permite reservar %s', async (_caso, cambios) => {
     await crear(cuerpo());
 
-    expect((await crear(cuerpo(cambios))).status).toBe(201);
+    const deAna = cuerpo({ jugadores: [], ...cambios });
+    expect((await crear(deAna, tokenFor('jugador', { sub: IDS.ANA }))).status).toBe(201);
   });
 
   it('permite reservar encima de una reserva cancelada', async () => {

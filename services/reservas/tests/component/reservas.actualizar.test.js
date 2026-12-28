@@ -56,6 +56,15 @@ describe('PUT /api/v1/reservas/:id', () => {
     expect(res.body.error).toBe('PISTA_OCUPADA');
   });
 
+  it('devuelve 409 CONFLICT si a la nueva hora un jugador tiene otra reserva', async () => {
+    await insertar({ pistaId: OTRA_PISTA, jugadorId: ANA, jugadores: [ANA, PABLO], inicio: enDias(2, '20:00'), fin: enDias(2, '21:00') });
+
+    const res = await actualizar(reserva.id, put(reserva, { inicio: enDias(2, '20:00'), fin: enDias(2, '21:30') }));
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('CONFLICT');
+  });
+
   it('abre la reserva a otros jugadores y la vuelve a cerrar', async () => {
     const abierta = await actualizar(reserva.id, put(reserva, { abierta: true }));
 
