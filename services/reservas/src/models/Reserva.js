@@ -42,6 +42,9 @@ const reservaSchema = new Schema(
       ],
     },
     estado: { type: String, enum: Object.values(ESTADOS), default: ESTADOS.CONFIRMADA },
+    // Si es true, un jugador puede unirse por su cuenta (partidos abiertos de P4). Se cambia
+    // con PUT; cerrarla no echa a los que ya están.
+    abierta: { type: Boolean, default: false },
     // Lo calcula el servidor con el precioHora de la pista (llegará con PistaMV).
     precio: { type: Number, min: 0 },
   },

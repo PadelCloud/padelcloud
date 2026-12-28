@@ -93,14 +93,15 @@ async function ocupacion({ clubId, desde, hasta }, user) {
   return reservas.map((r) => ({ pistaId: String(r.pistaId), inicio: r.inicio, fin: r.fin, tuya: juegaEn(user, r) }));
 }
 
-// PUT: cambiar la hora (sigue confirmada) o cancelar (estado "cancelada"). No se borra.
-async function actualizar(reserva, { inicio, fin, estado }) {
+// PUT: cambiar la hora (sigue confirmada), abrirla o cerrarla a otros jugadores, o cancelar
+// (estado "cancelada"). No se borra.
+async function actualizar(reserva, { inicio, fin, estado, abierta }) {
   comprobarModificable(reserva);
   if (estado === ESTADOS.CONFIRMADA) {
     comprobarInicioFuturo(inicio);
     await comprobarPistaLibre({ pistaId: reserva.pistaId, inicio, fin }, reserva._id);
   }
-  reserva.set({ inicio, fin, estado });
+  reserva.set({ inicio, fin, estado, abierta });
   await reserva.save();
   // TODO: si se ha cancelado, publicar reserva.cancelada con motivo "usuario".
   return reserva;

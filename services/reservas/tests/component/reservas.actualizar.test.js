@@ -16,6 +16,7 @@ const put = (reserva, cambios = {}) => ({
   inicio: reserva.inicio.toISOString(),
   fin: reserva.fin.toISOString(),
   estado: 'confirmada',
+  abierta: false,
   ...cambios,
 });
 
@@ -53,6 +54,35 @@ describe('PUT /api/v1/reservas/:id', () => {
 
     expect(res.status).toBe(409);
     expect(res.body.error).toBe('PISTA_OCUPADA');
+  });
+
+  it('abre la reserva a otros jugadores y la vuelve a cerrar', async () => {
+    const abierta = await actualizar(reserva.id, put(reserva, { abierta: true }));
+
+    expect(abierta.status).toBe(200);
+    expect(abierta.body.abierta).toBe(true);
+
+    const cerrada = await actualizar(reserva.id, put(reserva, { abierta: false }));
+
+    expect(cerrada.body).toMatchObject({ abierta: false, jugadores: [LUCIA, PABLO] });
+    expect((await Reserva.findById(reserva.id)).abierta).toBe(false);
+  });
+
+  it('el admin del club puede abrirla', async () => {
+    const res = await actualizar(reserva.id, put(reserva, { abierta: true }), tokenFor('admin_club'));
+
+    expect(res.status).toBe(200);
+    expect(res.body.abierta).toBe(true);
+  });
+
+  it.each([
+    ['falta', { abierta: undefined }],
+    ['no es un booleano', { abierta: 'si' }],
+  ])('devuelve 400 si abierta %s (PUT reemplaza: es obligatorio)', async (_caso, cambios) => {
+    const res = await actualizar(reserva.id, put(reserva, cambios));
+
+    expect(res.status).toBe(400);
+    expect(fieldsOf(res)).toEqual(['abierta']);
   });
 
   it('no cambia los jugadores aunque vengan en el cuerpo', async () => {
@@ -100,7 +130,7 @@ describe('PUT /api/v1/reservas/:id', () => {
   it('devuelve 400 si faltan campos (PUT reemplaza: hay que mandarlos todos)', async () => {
     const res = await actualizar(reserva.id, { estado: 'cancelada' });
 
-    expect(fieldsOf(res)).toEqual(['fin', 'inicio']);
+    expect(fieldsOf(res)).toEqual(['abierta', 'fin', 'inicio']);
   });
 
   it('devuelve 400 si la nueva hora ya ha pasado o fin no es posterior a inicio', async () => {

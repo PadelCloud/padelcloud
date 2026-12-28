@@ -23,6 +23,7 @@ describe('POST /api/v1/reservas', () => {
       jugadorId: LUCIA,
       jugadores: [LUCIA, PABLO],
       estado: 'confirmada',
+      abierta: false,
       inicio: cuerpo().inicio,
     });
     expect(await Reserva.exists({ _id: res.body.id })).toBeTruthy();
@@ -34,11 +35,11 @@ describe('POST /api/v1/reservas', () => {
     expect(res.body.jugadores).toEqual([PABLO, LUCIA]);
   });
 
-  it('ignora los campos que calcula el servidor (jugadorId, estado, precio)', async () => {
-    const res = await crear(cuerpo({ jugadorId: PABLO, estado: 'cancelada', precio: 0 }));
+  it('ignora los campos que calcula el servidor o que solo cambia el PUT (jugadorId, estado, precio, abierta)', async () => {
+    const res = await crear(cuerpo({ jugadorId: PABLO, estado: 'cancelada', precio: 0, abierta: true }));
 
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ jugadorId: LUCIA, estado: 'confirmada' });
+    expect(res.body).toMatchObject({ jugadorId: LUCIA, estado: 'confirmada', abierta: false });
     expect(res.body).not.toHaveProperty('precio');
   });
 

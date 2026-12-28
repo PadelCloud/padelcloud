@@ -19,8 +19,8 @@ export const reservasApi = {
     api.put(`/reservas/${reserva.id}`, {
       inicio: reserva.inicio,
       fin: reserva.fin,
-      jugadores: reserva.jugadores,
       estado: 'cancelada',
+      abierta: reserva.abierta ?? false,
     }),
 };
 

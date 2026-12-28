@@ -35,7 +35,7 @@ function ocupadaPorOtros(pistaId, inicio) {
 
 function nueva({ clubId, pistaId, inicio, fin, jugadorId, jugadores, estado = 'confirmada' }) {
   const ahora = new Date().toISOString();
-  return { id: oid(), clubId, pistaId, jugadorId, jugadores, inicio, fin, estado, creadoEn: ahora, actualizadoEn: ahora };
+  return { id: oid(), clubId, pistaId, jugadorId, jugadores, inicio, fin, estado, abierta: false, creadoEn: ahora, actualizadoEn: ahora };
 }
 
 /** La primera vez que un jugador mira sus reservas le creamos unas cuantas de ejemplo */
@@ -140,7 +140,11 @@ export default [
       const r = buscar(db, params.id);
       if (!puedeModificar(user, r)) throw new MockError(403, 'FORBIDDEN', 'No puedes modificar esta reserva');
       if (r.estado !== 'confirmada') throw new MockError(409, 'INVALID_STATE', 'La reserva ya está cancelada');
-      Object.assign(r, { inicio: body.inicio, fin: body.fin, jugadores: body.jugadores, estado: body.estado, actualizadoEn: new Date().toISOString() });
+      if (typeof body.abierta !== 'boolean') {
+        throw new MockError(400, 'VALIDATION_ERROR', 'La reserva no es válida', [{ field: 'abierta', message: 'Es obligatorio y debe ser true o false' }]);
+      }
+      // Como el backend: el PUT no cambia los jugadores (van por /reservas/:id/jugadores).
+      Object.assign(r, { inicio: body.inicio, fin: body.fin, estado: body.estado, abierta: body.abierta, actualizadoEn: new Date().toISOString() });
       save(db);
       return { body: r };
     },

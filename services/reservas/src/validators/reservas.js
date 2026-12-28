@@ -43,11 +43,13 @@ const reglas = {
   ],
 
   // PUT /reservas/:id. Reemplaza los campos editables; cancelar es estado "cancelada".
-  // Los jugadores se gestionan en /reservas/:id/jugadores.
+  // Los jugadores se gestionan en /reservas/:id/jugadores. `abierta` es obligatorio (acordado
+  // con P4): si falta, 400, para que nadie cierre un partido sin querer.
   actualizar: [
     fechaHora('inicio'),
     fechaHora('fin'),
     body('estado').isIn(ESTADOS_PUT).withMessage(`Debe ser uno de: ${ESTADOS_PUT.join(', ')}`),
+    body('abierta').isBoolean({ strict: true }).withMessage('Es obligatorio y debe ser true o false').toBoolean(true),
   ],
 
   // GET /reservas?jugador=&pistaId=&fecha=AAAA-MM-DD&limit=&offset=
