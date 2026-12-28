@@ -12,6 +12,8 @@
 /infra/integration/                 @Jesus-Pons @estlopper
 /.github/workflows/integration.yml  @Jesus-Pons @estlopper
 /.github/workflows/deploy.yml       @Jesus-Pons @estlopper
+/.github/workflows/ci.yml           @Jesus-Pons @estlopper
+/.github/scripts/                   @Jesus-Pons @estlopper
 /.github/workflows/service.yml      @Jesus-Pons @estlopper
 /.github/workflows/jugadores.yml    @Jesus-Pons @estlopper
 /.github/workflows/gateway.yml      @Jesus-Pons @estlopper
