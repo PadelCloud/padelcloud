@@ -16,7 +16,7 @@ Datos consultados el 28 de diciembre de 2026 en la documentación oficial.
 
 ### Cómo la usamos
 
-- **Cliente:** [openWeather.js](../../services/reservas/src/clients/openWeather.js). **Regla del 70 %:** [lluvia.js](../../services/reservas/src/services/lluvia.js).
+- **Cliente:** [openWeather.js](../../services/reservas/src/clients/openWeather.js). **Regla del 70 %:** [lluvia.js](../../services/reservas/src/services/lluvia.js). **Job:** [jobs/lluvia.js](../../services/reservas/src/jobs/lluvia.js).
 - **Caché** de 30 minutos por ubicación, con las coordenadas redondeadas a dos decimales (alrededor de 1 km). Las pistas de un club comparten una sola petición.
 - **Rate limit:** una petición cada 1,1 s (54 por minuto), por debajo de las 60 permitidas. Se aplica por cada instancia del servicio.
 - **Circuit breaker:** se abre si falla al menos la mitad de 5 o más peticiones en un minuto y vuelve a probar a los 30 s. Cuentan los fallos de red, el timeout de 5 s, los `429`, los `5xx` y las respuestas no válidas. Un `401` no cuenta: es la clave, y esperar no lo arregla.
@@ -35,7 +35,7 @@ Precios de [openweathermap.org/price](https://openweathermap.org/price):
 | Developer | 180 $/mes | 3.000/min · 100.000.000/mes | Sí, pero sobra. Añade la previsión por horas |
 | One Call 3.0 | 0 $ hasta 1.000/día; después, 0,0015 $ por petición | 1.000/día gratis | Solo hasta 41 clubes. OpenWeather avisa de que lo va a retirar |
 
-**Estimación.** El job se ejecutará cada hora y hará como mucho una petición por club: 24 × 30 = **720 peticiones al mes por club** Pro o Premium con reservas al aire libre.
+**Estimación.** El job se ejecuta cada hora y hace como mucho una petición por club: 24 × 30 = **720 peticiones al mes por club** Pro o Premium con reservas al aire libre.
 
 | Clubes Pro/Premium | Peticiones/mes | % de la cuota gratuita | Duración de cada pasada |
 |---|---|---|---|

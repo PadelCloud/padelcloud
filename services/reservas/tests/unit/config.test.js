@@ -18,6 +18,10 @@ describe('loadConfig', () => {
       .toEqual({ apiKey: 'k', url: 'http://x' });
   });
 
+  it('sin variables de eventos, el job es cada hora y no hay broker', () => {
+    expect(loadConfig(ENV)).toMatchObject({ rabbitmqUrl: '', lluviaCron: '0 * * * *' });
+  });
+
   it.each(['MONGO_URL', 'JWT_PUBLIC_KEY'])('no arranca si falta %s', (name) => {
     const env = { ...ENV, [name]: undefined };
 

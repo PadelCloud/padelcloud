@@ -26,6 +26,14 @@ function loadConfig(env) {
       apiKey: env.OPENWEATHER_API_KEY || '',
       url: env.OPENWEATHER_URL || 'https://api.openweathermap.org',
     }),
+    // Sin broker no se publican ni consumen eventos, y el job de lluvia no arranca: cancelaría sin avisar.
+    rabbitmqUrl: env.RABBITMQ_URL || '',
+    lluviaCron: env.LLUVIA_CRON || '0 * * * *',
+    clubesUrl: env.CLUBES_URL || 'http://localhost:4000',
+    space: Object.freeze({
+      url: env.SPACE_URL || 'http://localhost:5403',
+      apiKey: env.SPACE_API_KEY || '',
+    }),
   });
 }
 

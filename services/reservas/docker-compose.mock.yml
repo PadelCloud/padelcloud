@@ -30,6 +30,7 @@ services:
       MONGO_URL: mongodb://mongo:27017/reservas
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
       CLUBES_URL: http://mock-servicios:4000
+      SPACE_URL: http://mock-servicios:4000
       PORT: 3000
     ports:
       - "3000:3000"
