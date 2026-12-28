@@ -9,6 +9,14 @@ on:
       image:
         required: true
         type: string
+      # Levanta el compose del servicio y ejecuta `npm run test:outofprocess` contra el contenedor.
+      outofprocess:
+        type: boolean
+        default: false
+      # Otras carpetas, separadas por espacios, cuyos cambios también lanzan el job (lo que levanta el compose).
+      extra-paths:
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -29,12 +37,13 @@ jobs:
         env:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           DIR: ${{ inputs.working-directory }}
+          EXTRA: ${{ inputs.extra-paths }}
         run: |
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
-          elif git diff --quiet "$BASE" HEAD -- "$DIR" .github/workflows; then
+          elif git diff --quiet "$BASE" HEAD -- "$DIR" $EXTRA .github/workflows; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Sin cambios en $DIR: se omiten lint, tests y build."
+            echo "Sin cambios en $DIR $EXTRA: se omiten lint, tests y build."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
@@ -57,3 +66,12 @@ jobs:
         if: steps.changes.outputs.changed == 'true'
         working-directory: .
         run: docker build -f "${{ inputs.working-directory }}/Dockerfile" -t "padelcloud/${{ inputs.image }}" .
+      - name: Levantar el compose del servicio
+        if: inputs.outofprocess && steps.changes.outputs.changed == 'true'
+        run: docker compose up --build --wait --wait-timeout 180
+      - name: Tests out-of-process
+        if: inputs.outofprocess && steps.changes.outputs.changed == 'true'
+        run: npm run test:outofprocess
+      - name: Logs de los contenedores
+        if: failure() && inputs.outofprocess
+        run: docker compose logs --no-color

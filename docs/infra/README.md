@@ -94,6 +94,8 @@ jobs:
 
 Requisitos del servicio: `package-lock.json`, los scripts `lint` y `test` y su `Dockerfile` en la carpeta del servicio con rutas desde la raíz (sección anterior): la CI ejecuta `docker build -f <carpeta>/Dockerfile .` desde la raíz.
 
+**Tests out-of-process (opcional)**: con `outofprocess: true`, `service.yml` levanta además el `docker-compose.yml` del servicio (`up --wait`, sin `.env`) y ejecuta `npm run test:outofprocess`. En `extra-paths` van las otras carpetas que usa ese compose, para que también se ejecute si cambian. Ejemplo: [jugadores.yml](../../.github/workflows/jugadores.yml).
+
 Añadid también el `name` de vuestro workflow a la lista `workflows` de [deploy.yml](../../.github/workflows/deploy.yml) (por PR; `clubes` y `reservas` ya están), para que el despliegue espere a vuestra CI.
 
 **Protección de `main` y `dev`**: el único check obligatorio es «CI completa», que ya espera a vuestro workflow. No hay que añadir nada; ver [Protección de ramas](#protección-de-ramas).
