@@ -7,6 +7,11 @@ describe('loadConfig', () => {
     expect(loadConfig(ENV).jwtPublicKey).toBe('linea1\nlinea2');
   });
 
+  it('INTERNAL_KEY es opcional: sin ella queda vacía (nadie se une por su cuenta)', () => {
+    expect(loadConfig(ENV).internalKey).toBe('');
+    expect(loadConfig({ ...ENV, INTERNAL_KEY: 'clave' }).internalKey).toBe('clave');
+  });
+
   it.each(['MONGO_URL', 'JWT_PUBLIC_KEY'])('no arranca si falta %s', (name) => {
     const env = { ...ENV, [name]: undefined };
 

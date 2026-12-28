@@ -4,11 +4,13 @@ const { Router } = require('express');
 const controller = require('../../controllers/reservas');
 const { validar, cargarReserva, autorizar } = require('../../middlewares/autorizacion');
 const { puede } = require('../../policies/reservas');
+const { comprobarClaveInterna } = require('../../middlewares/claveInterna');
 const { reglas } = require('../../validators/reservas');
 
 const router = Router();
 const BUSQUEDA = { message: 'Parámetros de búsqueda no válidos' };
 const RESERVA = { message: 'La reserva no es válida' };
+const JUGADOR = { message: 'El jugador no es válido' };
 
 router.get('/', validar(reglas.listado, BUSQUEDA), controller.listar);
 router.post('/', validar(reglas.crear, RESERVA), autorizar(puede.crear), controller.crear);
@@ -17,5 +19,13 @@ router.get('/ocupacion', validar(reglas.ocupacion, BUSQUEDA), controller.ocupaci
 router.get('/:id', cargarReserva, autorizar(puede.ver), controller.obtener);
 router.put('/:id', cargarReserva, validar(reglas.actualizar, RESERVA), autorizar(puede.modificar), controller.actualizar);
 router.delete('/:id', cargarReserva, autorizar(puede.eliminar), controller.eliminar);
+router.post(
+  '/:id/jugadores',
+  cargarReserva,
+  validar(reglas.jugador, JUGADOR),
+  comprobarClaveInterna,
+  autorizar(puede.anadirJugador),
+  controller.anadirJugador,
+);
 
 module.exports = router;

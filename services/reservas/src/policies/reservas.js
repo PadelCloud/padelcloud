@@ -1,6 +1,7 @@
 // Quién puede hacer qué con una reserva. Funciones puras (sin Express ni BD): las aplica
 // el middleware autorizar() en las rutas, y se prueban con tests unitarios.
-// `user` es req.user; `ctx` = { reserva, datos } (la reserva cargada y la entrada validada).
+// `user` es req.user; `ctx` = { reserva, datos, claveInterna } (la reserva cargada, la
+// entrada validada y si ha llegado la x-internal-key correcta).
 const ROL_ADMIN = 'admin_club';
 
 const esAdminDelClub = (user, clubId) => user.rol === ROL_ADMIN && user.clubId === String(clubId);
@@ -23,6 +24,11 @@ const puede = Object.freeze({
 
   eliminar: regla('No puedes eliminar esta reserva', (user, { reserva }) =>
     esCreador(user, reserva) || esAdminDelClub(user, reserva.clubId)),
+
+  // El creador añade a quien quiera, esté abierta o no. Un jugador se añade a sí mismo solo
+  // si está abierta y la petición llega desde Partidos (clave interna), que mira el nivel.
+  anadirJugador: regla('No puedes añadir jugadores a esta reserva', (user, { reserva, datos, claveInterna }) =>
+    esCreador(user, reserva) || (datos.jugadorId === user.id && reserva.abierta === true && claveInterna === true)),
 });
 
 module.exports = { puede, juegaEn, ROL_ADMIN };

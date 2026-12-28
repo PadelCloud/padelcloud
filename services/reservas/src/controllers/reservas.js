@@ -29,10 +29,17 @@ async function actualizar(req, res) {
   res.json(await reservasService.actualizar(req.reserva, req.datos));
 }
 
+// POST /api/v1/reservas/:id/jugadores → 201 + Location del jugador en la reserva
+async function anadirJugador(req, res) {
+  const { jugadorId } = req.datos;
+  const reserva = await reservasService.anadirJugador(req.reserva, jugadorId);
+  res.status(201).location(`${req.baseUrl}/${reserva.id}/jugadores/${jugadorId}`).json(reserva);
+}
+
 // DELETE /api/v1/reservas/:id → 204
 async function eliminar(req, res) {
   await reservasService.eliminar(req.reserva);
   res.status(204).end();
 }
 
-module.exports = { listar, ocupacion, obtener, crear, actualizar, eliminar };
+module.exports = { listar, ocupacion, obtener, crear, actualizar, anadirJugador, eliminar };

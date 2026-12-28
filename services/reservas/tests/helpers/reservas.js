@@ -47,6 +47,9 @@ function cliente(app) {
     ocupacion: (query, token) => auth(request(app).get(url('ocupacion')).query(query), token),
     actualizar: (id, body, token) => auth(request(app).put(url(id)).send(body), token),
     eliminar: (id, token) => auth(request(app).delete(url(id)), token),
+    // headers: p. ej. { 'x-internal-key': … }, la que manda Partidos al unir a un jugador.
+    anadirJugador: (id, body, token, headers = {}) =>
+      auth(request(app).post(`${url(id)}/jugadores`).set(headers).send(body), token),
   };
 }
 

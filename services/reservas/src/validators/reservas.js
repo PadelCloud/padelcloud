@@ -52,6 +52,9 @@ const reglas = {
     body('abierta').isBoolean({ strict: true }).withMessage('Es obligatorio y debe ser true o false').toBoolean(true),
   ],
 
+  // POST /reservas/:id/jugadores
+  jugador: [id('jugadorId')],
+
   // GET /reservas?jugador=&pistaId=&fecha=AAAA-MM-DD&limit=&offset=
   listado: [
     id('jugador', query).optional(),

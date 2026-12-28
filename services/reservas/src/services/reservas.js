@@ -2,7 +2,7 @@
 // puede hacer cada cosa lo comprueban los middlewares de las rutas (src/policies). Así la
 // usan igual los controladores, el job de lluvia y los consumidores de eventos.
 // Los errores esperados se lanzan como AppError (src/errors/AppError.js).
-const { Reserva, ESTADOS } = require('../models/Reserva');
+const { Reserva, ESTADOS, MAX_JUGADORES } = require('../models/Reserva');
 const { AppError } = require('../errors/AppError');
 const { juegaEn, ROL_ADMIN } = require('../policies/reservas');
 
@@ -40,6 +40,27 @@ function comprobarModificable(reserva) {
   if (reserva.inicio <= new Date()) {
     throw new AppError(409, 'INVALID_STATE', 'La reserva ya ha empezado');
   }
+}
+
+// Para entrar en una reserva: que no esté ya dentro y que quede sitio.
+function comprobarHueco(reserva, jugadorId) {
+  if (reserva.jugadores.some((id) => String(id) === jugadorId)) {
+    throw new AppError(409, 'CONFLICT', 'El jugador ya está en la reserva');
+  }
+  if (reserva.jugadores.length >= MAX_JUGADORES) {
+    throw new AppError(409, 'CONFLICT', 'La reserva ya tiene 4 jugadores');
+  }
+}
+
+// Un jugador no puede estar en dos reservas confirmadas que se solapen.
+async function comprobarJugadorLibre(jugadorId, { _id, inicio, fin }) {
+  const ocupado = await Reserva.exists({ jugadores: jugadorId, ...solapadas(inicio, fin), _id: { $ne: _id } });
+  if (ocupado) throw new AppError(409, 'CONFLICT', 'El jugador ya tiene otra reserva a esa hora');
+}
+
+function comprobarQuePuedeEntrar(reserva, jugadorId) {
+  comprobarModificable(reserva);
+  comprobarHueco(reserva, jugadorId);
 }
 
 // Un jugador ve las reservas en las que juega (aunque mande ?jugador=, se ignora); un
@@ -107,10 +128,35 @@ async function actualizar(reserva, { inicio, fin, estado, abierta }) {
   return reserva;
 }
 
+// POST /reservas/:id/jugadores. Se añade con una actualización condicionada (sigue
+// confirmada, sin empezar, con hueco y sin él), para no pasarse de 4 ni repetirlo si llegan
+// dos altas a la vez. Si la condición falla, se vuelve a leer para dar el error concreto.
+async function anadirJugador(reserva, jugadorId) {
+  comprobarQuePuedeEntrar(reserva, jugadorId);
+  await comprobarJugadorLibre(jugadorId, reserva);
+
+  const actualizada = await Reserva.findOneAndUpdate(
+    {
+      _id: reserva._id,
+      estado: ESTADOS.CONFIRMADA,
+      inicio: { $gt: new Date() },
+      jugadores: { $ne: jugadorId, $not: { $size: MAX_JUGADORES } },
+    },
+    { $push: { jugadores: jugadorId } },
+    { returnDocument: 'after', runValidators: true },
+  );
+  if (actualizada) return actualizada;
+
+  const actual = await Reserva.findById(reserva._id);
+  if (!actual) throw new AppError(404, 'NOT_FOUND', 'La reserva no existe');
+  comprobarQuePuedeEntrar(actual, jugadorId);
+  throw new AppError(409, 'CONFLICT', 'La reserva ha cambiado mientras se añadía el jugador; vuelve a intentarlo');
+}
+
 // Borra de verdad (un GET posterior da 404). Lo usa, p. ej., la saga de torneos de P4.
 async function eliminar(reserva) {
   await reserva.deleteOne();
   // TODO: publicar reserva.cancelada con motivo "eliminada".
 }
 
-module.exports = { crear, listar, ocupacion, actualizar, eliminar };
+module.exports = { crear, listar, ocupacion, actualizar, anadirJugador, eliminar };

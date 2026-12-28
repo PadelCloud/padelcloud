@@ -13,3 +13,4 @@ const { publicKey, privateKey } = generateKeyPairSync('rsa', {
 process.env.MONGO_URL = 'mongodb://127.0.0.1:27017/reservas-test'; // los tests usan mongodb-memory-server
 process.env.JWT_PUBLIC_KEY = publicKey;
 process.env.TEST_JWT_PRIVATE_KEY = privateKey;
+process.env.INTERNAL_KEY = 'clave-interna-de-test';

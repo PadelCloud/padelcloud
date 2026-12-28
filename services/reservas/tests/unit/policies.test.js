@@ -20,6 +20,30 @@ describe('Políticas de reservas', () => {
     no.forEach((user) => expect(permite(puede[accion], user)).toBe(false));
   });
 
+  describe('anadirJugador', () => {
+    const ctx = ({ abierta = false, claveInterna = false, jugadorId = OTRO.id } = {}) => ({
+      reserva: { ...reserva, abierta },
+      datos: { jugadorId },
+      claveInterna,
+    });
+
+    it('el creador añade a cualquiera, esté abierta o no', () => {
+      expect(permite(puede.anadirJugador, CREADOR, ctx())).toBe(true);
+    });
+
+    it('un jugador se añade a sí mismo solo si está abierta y llega la clave interna', () => {
+      expect(permite(puede.anadirJugador, OTRO, ctx({ abierta: true, claveInterna: true }))).toBe(true);
+      expect(permite(puede.anadirJugador, OTRO, ctx({ abierta: true }))).toBe(false);
+      expect(permite(puede.anadirJugador, OTRO, ctx({ claveInterna: true }))).toBe(false);
+    });
+
+    it('nadie más que el creador añade a otro, ni el admin del club', () => {
+      const aOtro = ctx({ abierta: true, claveInterna: true, jugadorId: 'tercero' });
+
+      [AÑADIDO, OTRO, ADMIN].forEach((user) => expect(permite(puede.anadirJugador, user, aOtro)).toBe(false));
+    });
+  });
+
   it('crear: un jugador en cualquier club; un admin solo en el suyo', () => {
     const en = (clubId) => ({ datos: { clubId } });
 

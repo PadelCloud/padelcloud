@@ -39,7 +39,7 @@ const cargarReserva = [
 ];
 
 const autorizar = ({ permite, mensaje }) => (req, res, next) => {
-  if (!permite(req.user, { reserva: req.reserva, datos: req.datos })) {
+  if (!permite(req.user, { reserva: req.reserva, datos: req.datos, claveInterna: req.claveInterna })) {
     throw new AppError(403, 'FORBIDDEN', mensaje);
   }
   next();
