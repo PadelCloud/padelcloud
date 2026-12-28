@@ -5,6 +5,8 @@
 const { Reserva, ESTADOS, MAX_JUGADORES } = require('../models/Reserva');
 const { AppError } = require('../errors/AppError');
 const { juegaEn, ROL_ADMIN } = require('../policies/reservas');
+const { publicar } = require('../events/publisher');
+const cancelaciones = require('./cancelaciones');
 
 // ---------- Reglas ----------
 // El creador juega la reserva: si es un jugador y no se ha incluido, se añade.
@@ -88,6 +90,15 @@ function filtroDeFecha(fecha) {
   return { inicio: { $gte: desde, $lt: new Date(desde.getTime() + 86_400_000) } };
 }
 
+const datosDeCreada = (r) => ({
+  reservaId: String(r._id),
+  pistaId: String(r.pistaId),
+  clubId: String(r.clubId),
+  jugadores: r.jugadores.map(String),
+  inicio: r.inicio.toISOString(),
+  fin: r.fin.toISOString(),
+});
+
 // ---------- Casos de uso ----------
 async function crear(datos, user) {
   comprobarInicioFuturo(datos.inicio);
@@ -98,7 +109,8 @@ async function crear(datos, user) {
   await comprobarJugadoresLibres(jugadores, datos);
 
   const reserva = await Reserva.create({ ...datos, jugadorId: user.id, jugadores });
-  // TODO: publicar reserva.creada.
+  // Sin esperar: la reserva ya está guardada y el publicador nunca lanza.
+  publicar('reserva.creada', datosDeCreada(reserva));
   return reserva;
 }
 
@@ -123,17 +135,19 @@ async function ocupacion({ clubId, desde, hasta }, user) {
 }
 
 // PUT: cambiar la hora (sigue confirmada), abrirla o cerrarla a otros jugadores, o cancelar
-// (estado "cancelada"). No se borra.
-async function actualizar(reserva, { inicio, fin, estado, abierta }) {
+// (estado "cancelada"). No se borra. Al cancelar se avisa con reserva.cancelada (motivo
+// "usuario" y canceladaPor = quien la cancela).
+async function actualizar(reserva, { inicio, fin, estado, abierta }, user) {
   comprobarModificable(reserva);
   if (estado === ESTADOS.CONFIRMADA) {
     comprobarInicioFuturo(inicio);
     await comprobarPistaLibre({ pistaId: reserva.pistaId, inicio, fin }, reserva._id);
     await comprobarJugadoresLibres(reserva.jugadores.map(String), { inicio, fin }, reserva._id);
   }
-  reserva.set({ inicio, fin, estado, abierta });
+  const cancela = estado === ESTADOS.CANCELADA;
+  reserva.set({ inicio, fin, estado, abierta, ...(cancela && { avisoPendiente: cancelaciones.MOTIVOS.USUARIO, canceladaPor: user.id }) });
   await reserva.save();
-  // TODO: si se ha cancelado, publicar reserva.cancelada con motivo "usuario".
+  if (cancela) cancelaciones.avisarCancelacionDelUsuario(reserva);
   return reserva;
 }
 
@@ -180,7 +194,7 @@ async function quitarJugador(reserva, jugadorId) {
 // Borra de verdad (un GET posterior da 404). Lo usa, p. ej., la saga de torneos de P4.
 async function eliminar(reserva) {
   await reserva.deleteOne();
-  // TODO: publicar reserva.cancelada con motivo "eliminada".
+  cancelaciones.avisarEliminada(reserva);
 }
 
 module.exports = { crear, listar, ocupacion, actualizar, anadirJugador, quitarJugador, eliminar };

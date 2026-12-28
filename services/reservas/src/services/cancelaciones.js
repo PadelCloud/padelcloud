@@ -1,12 +1,14 @@
-// Cancelaciones que decide el sistema (lluvia o pista eliminada), con su aviso a los demás
-// servicios. El aviso pendiente se guarda en la misma escritura que cancela: si el broker no
-// responde o el servicio se cae antes de publicar, el job lo reintenta y nadie se queda sin él.
+// Cancelaciones y su aviso a los demás servicios (reserva.cancelada): las que decide el sistema
+// (lluvia, pista eliminada) y las del usuario (PUT a cancelada, DELETE). El aviso pendiente se
+// guarda en la misma escritura que cancela: si el broker no responde o el servicio se cae antes
+// de publicar, el job lo reintenta y nadie se queda sin él. El DELETE no puede guardarlo (la
+// reserva ya no existe): se publica con los reintentos del publicador.
 const client = require('prom-client');
 const { register } = require('../middlewares/metrics');
 const { Reserva, ESTADOS } = require('../models/Reserva');
 const { publicar } = require('../events/publisher');
 
-const MOTIVOS = Object.freeze({ LLUVIA: 'lluvia', PISTA_ELIMINADA: 'pista_eliminada' });
+const MOTIVOS = Object.freeze({ LLUVIA: 'lluvia', PISTA_ELIMINADA: 'pista_eliminada', USUARIO: 'usuario', ELIMINADA: 'eliminada' });
 const ESTADO_POR_MOTIVO = {
   [MOTIVOS.LLUVIA]: ESTADOS.CANCELADA_LLUVIA,
   [MOTIVOS.PISTA_ELIMINADA]: ESTADOS.CANCELADA,
@@ -16,7 +18,7 @@ const MARGEN_REINTENTO_MS = 60_000;
 
 const canceladas = new client.Counter({
   name: 'reservas_canceladas_total',
-  help: 'Reservas canceladas por el sistema, por motivo (lluvia, pista_eliminada)',
+  help: 'Reservas canceladas por motivo (lluvia, pista_eliminada, usuario, eliminada)',
   labelNames: ['motivo'],
   registers: [register],
 });
@@ -29,6 +31,7 @@ const datosDelEvento = (reserva, motivo) => ({
   jugadores: reserva.jugadores.map(String),
   inicio: reserva.inicio.toISOString(),
   motivo,
+  ...(reserva.canceladaPor && { canceladaPor: String(reserva.canceladaPor) }),
 });
 
 async function avisar(reserva) {
@@ -50,6 +53,19 @@ async function cancelar({ _id, inicio, fin }, motivo) {
   return true;
 }
 
+// PUT con estado "cancelada": marca el aviso en la misma escritura (la hace el servicio de
+// reservas) y lo publica sin hacer esperar al usuario.
+function avisarCancelacionDelUsuario(reserva) {
+  canceladas.inc({ motivo: MOTIVOS.USUARIO });
+  avisar(reserva).catch((err) => console.error(`[eventos] aviso de ${reserva._id}: ${err.message}`));
+}
+
+// DELETE: la reserva ya está borrada; se publica con los datos que tenía.
+function avisarEliminada(reserva) {
+  canceladas.inc({ motivo: MOTIVOS.ELIMINADA });
+  publicar('reserva.cancelada', datosDelEvento(reserva, MOTIVOS.ELIMINADA));
+}
+
 async function cancelarFuturasDePista({ pistaId }) {
   const reservas = await Reserva.find({ pistaId, estado: ESTADOS.CONFIRMADA, inicio: { $gt: new Date() } });
   for (const reserva of reservas) await cancelar(reserva, MOTIVOS.PISTA_ELIMINADA);
@@ -61,4 +77,4 @@ async function reintentarAvisos() {
   for (const reserva of pendientes) await avisar(reserva);
 }
 
-module.exports = { cancelar, cancelarFuturasDePista, reintentarAvisos, MOTIVOS };
+module.exports = { cancelar, cancelarFuturasDePista, reintentarAvisos, avisarCancelacionDelUsuario, avisarEliminada, MOTIVOS };

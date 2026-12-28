@@ -1,3 +1,5 @@
+jest.mock('../../src/events/publisher', () => ({ publicar: jest.fn().mockResolvedValue(true) }));
+
 const { createApp } = require('../../src/app');
 const { Reserva } = require('../../src/models/Reserva');
 const { tokenFor } = require('../helpers/auth');
