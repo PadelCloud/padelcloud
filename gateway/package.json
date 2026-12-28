@@ -11,9 +11,9 @@
     "dev": "node --watch --env-file-if-exists=.env src/server.js",
     "start": "node src/server.js",
     "lint": "eslint .",
-    "test": "jest",
+    "test": "jest tests/component",
     "test:component": "jest tests/component",
-    "test:outofprocess": "jest tests/outofprocess --passWithNoTests"
+    "test:outofprocess": "jest tests/outofprocess"
   },
   "jest": {
     "testEnvironment": "node",

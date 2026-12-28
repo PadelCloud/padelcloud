@@ -1,3 +1,7 @@
+# Gateway con Jugadores detrás (y su Mongo y RabbitMQ). El resto de servicios responden 503.
+include:
+  - ../services/jugadores/docker-compose.yml
+
 services:
   gateway:
     build:
@@ -5,4 +9,12 @@ services:
       dockerfile: gateway/Dockerfile
     ports:
       - "8080:8080"
-    env_file: .env
+    env_file:
+      - path: .env.example
+      - path: .env
+        required: false
+    environment:
+      JUGADORES_URL: http://jugadores:3000
+    depends_on:
+      jugadores:
+        condition: service_healthy
