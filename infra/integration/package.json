@@ -1,0 +1,27 @@
+{
+  "name": "integration",
+  "version": "0.1.0",
+  "description": "PadelCloud · tests de integración entre servicios (P1)",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "compose": "docker compose -p padelcloud-integration -f ../docker-compose.yml -f docker-compose.yml",
+    "up": "npm run compose -- up --build --wait --wait-timeout 180 gateway clubes reservas space-mock geocoding-stub",
+    "logs": "npm run compose -- logs --no-color",
+    "down": "npm run compose -- down -v",
+    "lint": "eslint .",
+    "test": "jest --runInBand"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "testTimeout": 30000
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "jest": "^30.5.2"
+  }
+}
