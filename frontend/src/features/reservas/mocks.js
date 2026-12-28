@@ -4,13 +4,29 @@
 // Las pistas se piden al mock de Clubes por su API, igual que haría el frontend.
 import { mockFetch, MockError, requireUser } from '../../api/mock.js';
 import { franjasDelDia, overlaps, slotRange } from './horario.js';
+import { normalizar } from './jugadores.js';
 
 // Horas de ejemplo (de hora en hora) para sembrar reservas y ocupación ficticia (club de 8 a 23).
 const HORAS = franjasDelDia([{ dias: [1, 2, 3, 4, 5, 6, 7], apertura: '08:00', cierre: '23:00' }], new Date());
 
 const KEY = 'padelcloud.mock.reservas';
 const GUADALQUIVIR = '6751a0c2e4b0a1b2c3d4e5f6';
-const OTROS = ['6751a0c2e4b0a1b2c3d4e6a1', '6751a0c2e4b0a1b2c3d4e6a2', '6751a0c2e4b0a1b2c3d4e6a3'];
+const MAX_JUGADORES = 4;
+
+// Jugadores inventados que hacen de GET /jugadores de P1 mientras no tenga mock propio.
+// Los tres primeros son los compañeros de las reservas de ejemplo.
+const JUGADORES = [
+  ['6751a0c2e4b0a1b2c3d4e6a1', 'Pablo Ortega', 'Sevilla', 3.5, 'drive'],
+  ['6751a0c2e4b0a1b2c3d4e6a2', 'Lucía Marín', 'Sevilla', 4.0, 'reves'],
+  ['6751a0c2e4b0a1b2c3d4e6a3', 'Ana Romero', 'Sevilla', 3.0, 'indiferente'],
+  ['6751a0c2e4b0a1b2c3d4e6a4', 'Javier Núñez', 'Sevilla', 4.5, 'reves'],
+  ['6751a0c2e4b0a1b2c3d4e6a5', 'Marta Gil', 'Dos Hermanas', 2.5, 'drive'],
+  ['6751a0c2e4b0a1b2c3d4e6a6', 'Carlos Álvarez', 'Cádiz', 5.0, 'drive'],
+  ['6751a0c2e4b0a1b2c3d4e6a7', 'Elena Díaz', 'Córdoba', 3.5, 'indiferente'],
+  ['6751a0c2e4b0a1b2c3d4e6a8', 'Sergio Peña', 'Sevilla', 2.0, 'reves'],
+].map(([id, nombre, ciudad, nivel, posicion], i) => ({ id, nombre, email: `jugador${i + 1}@padelcloud.test`, ciudad, nivel, elo: 1200 + nivel * 40, posicion, rol: 'jugador' }));
+const OTROS = JUGADORES.slice(0, 3).map((j) => j.id);
+
 
 const load = () => {
   try {
@@ -70,8 +86,31 @@ function buscar(db, id) {
 const esAdminDelClub = (user, r) => user.rol === 'admin_club' && user.clubId === r.clubId;
 const puedeVer = (user, r) => r.jugadores.includes(user.sub) || esAdminDelClub(user, r);
 const puedeModificar = (user, r) => r.jugadorId === user.sub || esAdminDelClub(user, r);
+const empezada = (r) => new Date(r.inicio) <= new Date();
 
 export default [
+  {
+    method: 'GET',
+    path: '/jugadores',
+    handler: ({ query, user }) => {
+      requireUser(user);
+      const limit = Number(query.limit ?? 20);
+      const offset = Number(query.offset ?? 0);
+      const items = JUGADORES.filter((j) => (!query.ciudad || normalizar(j.ciudad) === normalizar(query.ciudad))
+        && (!query.nivel || j.nivel === Number(query.nivel)));
+      return { body: items.slice(offset, offset + limit), headers: { 'X-Total-Count': String(items.length) } };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/jugadores/:id',
+    handler: ({ params, user }) => {
+      requireUser(user);
+      const j = JUGADORES.find((x) => x.id === params.id) ?? (params.id === user.sub && { id: user.sub, nombre: user.nombre });
+      if (!j) throw new MockError(404, 'NOT_FOUND', 'El jugador no existe');
+      return { body: j };
+    },
+  },
   {
     method: 'GET',
     path: '/reservas',
@@ -147,6 +186,32 @@ export default [
       Object.assign(r, { inicio: body.inicio, fin: body.fin, estado: body.estado, abierta: body.abierta, actualizadoEn: new Date().toISOString() });
       save(db);
       return { body: r };
+    },
+  },
+  {
+    // Como el backend. Solo el creador: la x-internal-key la manda Partidos, no el navegador.
+    method: 'POST',
+    path: '/reservas/:id/jugadores',
+    handler: ({ params, body, user }) => {
+      requireUser(user);
+      const db = load();
+      const r = buscar(db, params.id);
+      const { jugadorId } = body;
+      if (!/^[0-9a-f]{24}$/i.test(jugadorId ?? '')) {
+        throw new MockError(400, 'VALIDATION_ERROR', 'El jugador no es válido', [{ field: 'jugadorId', message: 'Debe ser un id válido' }]);
+      }
+      if (r.jugadorId !== user.sub) throw new MockError(403, 'FORBIDDEN', 'No puedes añadir jugadores a esta reserva');
+      if (r.estado !== 'confirmada') throw new MockError(409, 'INVALID_STATE', 'La reserva ya está cancelada');
+      if (empezada(r)) throw new MockError(409, 'INVALID_STATE', 'La reserva ya ha empezado');
+      if (r.jugadores.includes(jugadorId)) throw new MockError(409, 'CONFLICT', 'El jugador ya está en la reserva');
+      if (r.jugadores.length >= MAX_JUGADORES) throw new MockError(409, 'CONFLICT', 'La reserva ya tiene 4 jugadores');
+      if (db.items.some((o) => o.id !== r.id && o.estado === 'confirmada' && o.jugadores.includes(jugadorId) && overlaps(o, r))) {
+        throw new MockError(409, 'CONFLICT', 'El jugador ya tiene otra reserva a esa hora');
+      }
+      r.jugadores.push(jugadorId);
+      r.actualizadoEn = new Date().toISOString();
+      save(db);
+      return { status: 201, body: r, headers: { Location: `/api/v1/reservas/${r.id}/jugadores/${jugadorId}` } };
     },
   },
   {

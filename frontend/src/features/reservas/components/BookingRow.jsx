@@ -1,9 +1,11 @@
-import { Check, CloudRain, X } from 'lucide-react';
+import { Check, CloudRain, UserPlus, X } from 'lucide-react';
 import Avatar from '../../../components/Avatar.jsx';
+import Button from '../../../components/Button.jsx';
 import HoldButton from '../../../components/HoldButton.jsx';
 import Notice from '../../../components/Notice.jsx';
 import { formatEur } from '../../../utils/format.js';
 import { franjaTexto, precioDe } from '../horario.js';
+import { quienJuega } from '../jugadores.js';
 
 function StateChip({ reserva, pasada }) {
   if (reserva.estado === 'cancelada_lluvia') return <span className="chip chip-rain"><CloudRain className="ic" aria-hidden="true" />Cancelada por lluvia</span>;
@@ -12,15 +14,20 @@ function StateChip({ reserva, pasada }) {
   return <span className="chip chip-ok"><Check className="ic" aria-hidden="true" />Confirmada</span>;
 }
 
-function Jugadores({ jugadores, me }) {
+const MAX_JUGADORES = 4;
+
+function Jugadores({ jugadores, me, nombres, onAnadir }) {
   const otros = jugadores.filter((id) => id !== me.sub);
   return (
     <div className="extra">
       <div className="avs">
         <Avatar name={me.nombre} me size="sm" />
-        {otros.map((id) => <Avatar key={id} name="Jugador" seed={id} size="sm" />)}
+        {otros.map((id) => <Avatar key={id} name={nombres[id] ?? 'Jugador'} seed={id} size="sm" />)}
       </div>
-      <span className="small muted">{otros.length === 0 ? 'Solo tú' : `Tú y ${otros.length} ${otros.length === 1 ? 'jugador más' : 'jugadores más'}`}</span>
+      <span className="small muted">{quienJuega(otros, nombres)}</span>
+      {onAnadir && jugadores.length < MAX_JUGADORES && (
+        <Button size="sm" variant="quiet" icon={UserPlus} onClick={onAnadir}>Añadir jugador</Button>
+      )}
     </div>
   );
 }
@@ -41,12 +48,14 @@ function Side({ reserva, precio, pasada, esMia, onCancel }) {
 }
 
 /** Una reserva en Mis reservas (como bookingRow del mockup). `lugar` = { club, pistas } o null */
-export default function BookingRow({ reserva, lugar, me, index, onCancel }) {
+export default function BookingRow({ reserva, lugar, me, nombres = {}, index, onCancel, onAnadir }) {
   const pista = lugar?.pistas.find((p) => p.id === reserva.pistaId);
   const pasada = new Date(reserva.fin) <= new Date();
   const cancelada = reserva.estado !== 'confirmada';
   const precio = reserva.precio ?? (pista ? precioDe(pista, reserva.inicio, reserva.fin) : null);
   const inicio = new Date(reserva.inicio);
+  // Solo el creador añade jugadores, y solo a una reserva confirmada que aún no ha empezado.
+  const puedeAnadir = !cancelada && inicio > new Date() && reserva.jugadorId === me.sub;
 
   return (
     <article className={`card booking ${cancelada ? 'cancelled' : ''}`} style={{ '--i': index }}>
@@ -59,7 +68,7 @@ export default function BookingRow({ reserva, lugar, me, index, onCancel }) {
         <div className="sub num">
           {franjaTexto(reserva.inicio, reserva.fin)} · {pista?.nombre ?? 'Pista'}{pista && ` · ${pista.exterior ? 'Exterior' : 'Cubierta'}`}
         </div>
-        <Jugadores jugadores={reserva.jugadores} me={me} />
+        <Jugadores jugadores={reserva.jugadores} me={me} nombres={nombres} onAnadir={puedeAnadir ? onAnadir : undefined} />
         {reserva.estado === 'cancelada_lluvia' && (
           <Notice kind="rain" icon={CloudRain}>
             Cancelada automáticamente por la previsión de lluvia. Os avisamos a los {reserva.jugadores.length} por email.

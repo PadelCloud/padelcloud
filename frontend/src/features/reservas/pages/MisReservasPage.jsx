@@ -9,7 +9,8 @@ import Skeleton from '../../../components/Skeleton.jsx';
 import { useToast } from '../../../components/Toaster.jsx';
 import { useAuth } from '../../../auth/AuthProvider.jsx';
 import useAsync from '../../../hooks/useAsync.js';
-import { clubesLectura, reservasApi } from '../api.js';
+import { clubesLectura, jugadoresLectura, reservasApi } from '../api.js';
+import AnadirJugadorDrawer from '../components/AnadirJugadorDrawer.jsx';
 import BookingRow from '../components/BookingRow.jsx';
 
 const byInicio = (a, b) => new Date(a.inicio) - new Date(b.inicio);
@@ -24,7 +25,7 @@ function agrupar(reservas, now = new Date()) {
   };
 }
 
-/** Mis reservas: GET /reservas (las mías) y cancelar con PUT estado=cancelada */
+/** Mis reservas: GET /reservas (las mías), cancelar con PUT estado=cancelada y añadir jugadores */
 export default function MisReservasPage() {
   const { user } = useAuth();
   const toast = useToast();
@@ -32,15 +33,30 @@ export default function MisReservasPage() {
   const [cancelError, setCancelError] = useState(null);
   const { data, error, loading, reload, setData } = useAsync(async () => {
     const { items } = await reservasApi.listMine();
-    const lugares = await clubesLectura.varios(items.map((r) => r.clubId));
-    return { reservas: items, lugares };
+    const otros = items.flatMap((r) => r.jugadores).filter((id) => id !== user.sub);
+    const [lugares, nombres] = await Promise.all([
+      clubesLectura.varios(items.map((r) => r.clubId)),
+      jugadoresLectura.nombres(otros),
+    ]);
+    return { reservas: items, lugares, nombres };
   }, [user.sub]);
+  const [anadiendoA, setAnadiendoA] = useState(null); // id de la reserva con el panel abierto
+
+  const reemplazar = (actualizada) =>
+    setData((d) => ({ ...d, reservas: d.reservas.map((r) => (r.id === actualizada.id ? actualizada : r)) }));
+
+  // Lo llama el panel; si falla, el error se queda en el panel.
+  async function anadirJugador(jugador) {
+    const actualizada = await reservasApi.anadirJugador(anadiendoA, jugador.id);
+    reemplazar(actualizada);
+    setData((d) => ({ ...d, nombres: { ...d.nombres, [jugador.id]: jugador.nombre } }));
+    toast('Jugador añadido', `${jugador.nombre} ya está en la reserva`, 'ok');
+  }
 
   async function cancelar(reserva) {
     setCancelError(null);
     try {
-      const actualizada = await reservasApi.cancel(reserva);
-      setData((d) => ({ ...d, reservas: d.reservas.map((r) => (r.id === actualizada.id ? actualizada : r)) }));
+      reemplazar(await reservasApi.cancel(reserva));
       toast('Reserva cancelada', 'La tienes en Canceladas', 'ok');
     } catch (err) {
       setCancelError(err);
@@ -82,10 +98,25 @@ export default function MisReservasPage() {
           <div className="card"><EmptyState icon={CalendarDays} title="No hay reservas aquí" /></div>
         ) : (
           lista.map((r, i) => (
-            <BookingRow key={r.id} reserva={r} lugar={data.lugares[r.clubId]} me={user} index={i} onCancel={() => cancelar(r)} />
+            <BookingRow
+              key={r.id}
+              reserva={r}
+              lugar={data.lugares[r.clubId]}
+              me={user}
+              nombres={data.nombres}
+              index={i}
+              onCancel={() => cancelar(r)}
+              onAnadir={() => setAnadiendoA(r.id)}
+            />
           ))
         )}
       </div>
+      <AnadirJugadorDrawer
+        reserva={data.reservas.find((r) => r.id === anadiendoA)}
+        lugar={data.lugares[data.reservas.find((r) => r.id === anadiendoA)?.clubId]}
+        onClose={() => setAnadiendoA(null)}
+        onAnadido={anadirJugador}
+      />
     </>
   );
 }
