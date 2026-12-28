@@ -1,16 +1,17 @@
 import { Fragment, useState } from 'react';
-import { Navigate } from 'react-router';
+import { Link, Navigate } from 'react-router';
 import { CalendarClock, CalendarPlus, Check, LayoutGrid, Minus, Plus, Receipt } from 'lucide-react';
 import PageHeader from '../../../components/PageHeader.jsx';
 import Button from '../../../components/Button.jsx';
 import Notice from '../../../components/Notice.jsx';
-import ErrorNotice from '../../../components/ErrorNotice.jsx';
+import ErrorNotice from '../components/ClubErrorNotice.jsx';
 import Skeleton from '../../../components/Skeleton.jsx';
 import { useToast } from '../../../components/Toaster.jsx';
 import { ADDONS, hasFeature, isUpgrade, monthlyPrice, PLAN_ORDER, PLANS } from '../../../plan/plans.js';
 import { formatDate, formatNumber } from '../../../utils/format.js';
 import { clubesApi } from '../api.js';
 import useMyClub from '../hooks/useMyClub.js';
+import { resumenCambio } from '../cambioPlan.js';
 
 const Yes = () => (<span className="yes"><Check className="ic" aria-hidden="true" /><span className="sr-only">Sí</span></span>);
 const No = () => (<span className="no"><Minus className="ic" aria-hidden="true" /><span className="sr-only">No</span></span>);
@@ -85,6 +86,8 @@ export default function SuscripcionPage() {
 
   const setPlan = (plan) =>
     change(`plan:${plan}`, { plan, addOns: plan === 'premium' ? { packPistas: 0, packReservas: 0 } : addOns }, () => `Ya tienes el plan ${PLANS[plan].nombre}`);
+  // Pedir la suscripción actual anula la bajada pendiente (PUT /suscripcion, openapi.yaml)
+  const cancelPending = () => change('cancelar', { plan: cur, addOns }, () => `Sigues con el plan ${PLANS[cur].nombre}`);
   const setAddon = (id, n) => change(`addon:${id}`, { plan: cur, addOns: { ...addOns, [id]: n } }, () => `${ADDONS[id].nombre}: ${n} ${n === 1 ? 'contratado' : 'contratados'}`);
 
   return (
@@ -94,9 +97,19 @@ export default function SuscripcionPage() {
       </PageHeader>
 
       <ErrorNotice error={saveError} className="mb" />
+      {saveError?.code === 'PLAN_DOWNGRADE_CONFLICT' && (
+        <p className="small mb">
+          <Link to="/club/pistas" style={{ color: 'var(--court)', fontWeight: 600 }}>Gestionar pistas y fotos</Link> para quitar las que sobran.
+        </p>
+      )}
       {cambioPendiente && (
         <Notice icon={CalendarClock} className="mb">
-          Cambio programado: el {formatDate(cambioPendiente.efectivoEn, { day: 'numeric', month: 'long' })} pasas a <b>{PLANS[cambioPendiente.plan].nombre}</b>. Si eliges otro plan, sustituye a este cambio.
+          Cambio programado: el {formatDate(cambioPendiente.efectivoEn, { day: 'numeric', month: 'long' })} {resumenCambio(data.suscripcion, cambioPendiente)}. Si eliges otro plan, sustituye a este cambio.
+          <div style={{ marginTop: 10 }}>
+            <Button size="sm" variant="ghost" loading={saving === 'cancelar'} disabled={!!saving} onClick={cancelPending}>
+              Cancelar el cambio
+            </Button>
+          </div>
         </Notice>
       )}
 

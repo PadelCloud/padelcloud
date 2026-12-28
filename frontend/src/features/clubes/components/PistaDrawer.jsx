@@ -6,7 +6,7 @@ import HoldButton from '../../../components/HoldButton.jsx';
 import Field from '../../../components/Field.jsx';
 import Segmented from '../../../components/Segmented.jsx';
 import Switch from '../../../components/Switch.jsx';
-import ErrorNotice from '../../../components/ErrorNotice.jsx';
+import ErrorNotice from './ClubErrorNotice.jsx';
 import CourtArt from '../../../components/CourtArt.jsx';
 
 const EMPTY = { nombre: '', tipo: 'cristal', exterior: true, precioHora: '16' };

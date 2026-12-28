@@ -3,12 +3,13 @@ import { LocateFixed, MapPinOff, Search } from 'lucide-react';
 import PageHeader from '../../../components/PageHeader.jsx';
 import Button from '../../../components/Button.jsx';
 import EmptyState from '../../../components/EmptyState.jsx';
-import ErrorNotice from '../../../components/ErrorNotice.jsx';
+import ErrorNotice from '../components/ClubErrorNotice.jsx';
 import Skeleton from '../../../components/Skeleton.jsx';
 import useAsync from '../../../hooks/useAsync.js';
-import { clubesApi } from '../api.js';
+import { clubesApi, PAGE_SIZE } from '../api.js';
 import ClubRow from '../components/ClubRow.jsx';
 import ClubMap from '../components/ClubMap.jsx';
+import { appendPage, hasMore, loadMoreState } from '../listado.js';
 
 function useDebounced(value, ms = 300) {
   const [v, setV] = useState(value);
@@ -19,6 +20,23 @@ function useDebounced(value, ms = 300) {
   return v;
 }
 
+/** Páginas siguientes del listado; el estado va con el listado para el que se pidió (listado.js) */
+function useLoadMore({ data, setData, cerca, q }) {
+  const [state, setState] = useState({ base: null, loading: false, error: null });
+  const loadMore = async () => {
+    const base = data;
+    setState({ base, loading: true, error: null });
+    try {
+      const next = await clubesApi.list({ cerca, q, limit: PAGE_SIZE, offset: base.items.length });
+      setData((current) => appendPage(current, base, next));
+      setState({ base: null, loading: false, error: null });
+    } catch (error) {
+      setState({ base, loading: false, error });
+    }
+  };
+  return { loadMore, ...loadMoreState(state, data) };
+}
+
 /** GET /clubes?cerca=lat,lng · con ubicación, los Premium (destacadoCercania) salen primero */
 export default function ClubesPage() {
   const [q, setQ] = useState('');
@@ -27,7 +45,8 @@ export default function ClubesPage() {
   const [locating, setLocating] = useState(false);
   const [geoError, setGeoError] = useState('');
   const [hover, setHover] = useState(null);
-  const { data, error, loading, reload } = useAsync(() => clubesApi.list({ cerca: me, q: query }), [me, query]);
+  const { data, error, loading, reload, setData } = useAsync(() => clubesApi.list({ cerca: me, q: query, limit: PAGE_SIZE }), [me, query]);
+  const more = useLoadMore({ data, setData, cerca: me, q: query });
 
   const locate = () => {
     if (!navigator.geolocation) {
@@ -81,7 +100,7 @@ export default function ClubesPage() {
           </div>
           <Skeleton height={380} />
         </div>
-      ) : clubs.length === 0 && !error ? (
+      ) : !data ? null : clubs.length === 0 && !error ? (
         <div className="card">
           <EmptyState icon={MapPinOff} title="No hay clubes que coincidan">
             {query ? 'Prueba con otro nombre o dirección.' : 'Todavía no hay clubes dados de alta.'}
@@ -93,6 +112,12 @@ export default function ClubesPage() {
             {clubs.map((c, i) => (
               <ClubRow key={c.id} club={c} index={i} active={hover === c.id} onHover={setHover} />
             ))}
+            <ErrorNotice error={more.error} />
+            {hasMore(data) && (
+              <Button variant="ghost" block loading={more.loading} disabled={loading} onClick={more.loadMore}>
+                Ver más clubes ({clubs.length} de {data.total})
+              </Button>
+            )}
           </div>
           <ClubMap clubs={clubs} me={me} active={hover} onHover={setHover} />
         </div>

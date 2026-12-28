@@ -3,7 +3,7 @@ import { Navigate } from 'react-router';
 import { ImagePlus, Lock, Plus, X } from 'lucide-react';
 import PageHeader from '../../../components/PageHeader.jsx';
 import Button from '../../../components/Button.jsx';
-import ErrorNotice from '../../../components/ErrorNotice.jsx';
+import ErrorNotice from '../components/ClubErrorNotice.jsx';
 import Skeleton from '../../../components/Skeleton.jsx';
 import { turfFor } from '../../../components/CourtArt.jsx';
 import { useToast } from '../../../components/Toaster.jsx';
