@@ -47,13 +47,15 @@ const reservaSchema = new Schema(
     abierta: { type: Boolean, default: false },
     // Lo calcula el servidor con el precioHora de la pista (llegará con PistaMV).
     precio: { type: Number, min: 0 },
+    // Interno (no sale en la API): motivo de una cancelación cuyo evento aún no se ha publicado.
+    avisoPendiente: String,
   },
   {
     timestamps: { createdAt: 'creadoEn', updatedAt: 'actualizadoEn' },
     // Respuesta según comunicacion.md §3: "id" en vez de "_id" y sin "__v".
     toJSON: {
       versionKey: false,
-      transform: (doc, { _id, ...rest }) => ({ id: String(_id), ...rest }),
+      transform: (doc, { _id, avisoPendiente: _aviso, ...rest }) => ({ id: String(_id), ...rest }),
     },
   },
 );
@@ -62,6 +64,9 @@ const reservaSchema = new Schema(
 reservaSchema.index({ pistaId: 1, inicio: 1, fin: 1 });
 reservaSchema.index({ jugadores: 1, inicio: 1 });
 reservaSchema.index({ clubId: 1, inicio: 1 });
+// Job de lluvia: reservas confirmadas de las próximas 24 h y avisos sin publicar.
+reservaSchema.index({ estado: 1, inicio: 1 });
+reservaSchema.index({ avisoPendiente: 1 }, { sparse: true });
 
 const Reserva = model('Reserva', reservaSchema);
 

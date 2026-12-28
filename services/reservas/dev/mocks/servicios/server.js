@@ -77,13 +77,20 @@ app.get('/api/v1/clubes/:id/pistas', (req, res) => {
 app.get('/api/v1/clubes/:id/pistas/:pistaId', (req, res) => {
   const pista = pistasDe(req.params.id).find((p) => p.id === req.params.pistaId);
   if (!pista) return fail(res, 404, 'NOT_FOUND', 'La pista no existe');
-  res.json(pista);
+  res.json({ ...pista, geo: findClub(pista.clubId).geo });
 });
 
 app.get('/api/v1/clubes/:id/suscripcion', (req, res) => {
   const club = findClub(req.params.id);
   if (!club) return fail(res, 404, 'NOT_FOUND', 'El club no existe');
   res.json({ clubId: club.id, plan: club.plan, addOns: club.addOns, cambioPendiente: null });
+});
+
+/* ---------- SPACE: solo si el plan incluye la cancelación por lluvia ---------- */
+app.post('/api/v1/features/:clubId/padelcloud-cancelacionLluvia', (req, res) => {
+  const club = findClub(req.params.clubId);
+  if (!club) return fail(res, 404, 'NOT_FOUND', 'El club no tiene contrato');
+  res.json({ eval: club.plan !== 'basico', limit: null, used: null, error: null });
 });
 
 /* ---------- Lo que no está simulado ---------- */
