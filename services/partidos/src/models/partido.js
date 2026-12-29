@@ -101,3 +101,4 @@ partidoSchema.pre('validate', function validarEntreCampos() {
 });
 
 module.exports = model('Partido', partidoSchema);
+module.exports.MAX_JUGADORES = MAX_JUGADORES;
