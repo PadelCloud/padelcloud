@@ -31,6 +31,11 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p4--partidostorneos--ranking). Res
 | 2026-12-27 | **Si Reservas no responde a mitad de la saga** (5xx, timeout, breaker abierto) se compensa lo creado, el torneo se **guarda `rechazado`** con su motivo y se responde **503**. Una reserva que no se puede liberar se queda apuntada en el torneo y en el log, y `DELETE /torneos/{id}` la libera después | Borrar el torneo y responder 503 | Si falla también algún `DELETE` de compensación, esas reservas no se pierden: siguen en el torneo hasta que se libere. Es la «revisión manual» de comunicacion.md §7.1 hecha con la API |
 | 2026-12-27 | **Un partido `aplazado` se reprograma con `PUT /partidos/{id}` y otra reserva** (`reservaId` nuevo y `estado` `abierto` o `completo`; ver [Reprogramar](#reprogramar-un-partido-aplazado)). Decidido por Juan | No reprogramarlo: cancelarlo y abrir otro partido desde una reserva nueva | Se conservan el partido y sus jugadores. Como solo un `jugador` abre partidos, un partido de torneo aplazado por lluvia no se podría jugar de otra forma |
 | 2026-12-27 | **`partido.jugado` se publica al guardar el resultado**, aunque Ranking falle; `elo.actualizado`, cuando Ranking responde (en el `PUT` o en el job) | Publicar los dos después de Ranking (diagrama de comunicacion.md §10) | El partido se ha jugado aunque el ELO tarde, y así `partido.jugado` sale una sola vez. Ningún servicio depende del orden entre los dos |
+| 2026-12-29 | **Rango de nivel para unirse: `nivelObjetivo` ± 0,5**, con los extremos incluidos. Sin `nivelObjetivo` entra cualquiera | Guardar un mínimo y un máximo en el partido · ± 0,25 | Es lo que enseña el mockup («Tu nivel: 3.5 · Te enseñamos partidos entre 3.0 y 4.0») y no cambia el modelo |
+| 2026-12-29 | Si el partido pide nivel y el jugador **aún no está en `JugadorMV`** → 503 `SERVICE_UNAVAILABLE` | Dejarle unirse sin comprobarlo · 403 | No se puede comprobar y suele ser temporal: su `jugador.creado` todavía no ha llegado |
+| 2026-12-29 | **Nadie se sale de un partido que ya ha empezado** → 409 `INVALID_STATE` (se mira con `GET` a Reservas) | No comprobarlo | Si no, quien pierde podría salirse: el partido volvería a `abierto` y ya no se podría registrar el resultado |
+| 2026-12-29 | **Si Reservas no responde al unirse** (timeout) → 503 y se intenta deshacer el alta | Solo devolver el 503 | Reservas puede haberla guardado aunque no llegue la respuesta, y el jugador ocuparía una plaza sin estar en el partido |
+| 2026-12-29 | **Cada uno se une a sí mismo:** el jugador sale del JWT y el cuerpo no hace falta. Con el `jugadorId` de otro → 403 | Que el organizador apunte a otros | Nadie entra en un partido sin pedirlo. El organizador puede añadir a sus amigos en la reserva antes de abrir el partido |
 
 ### Abrir un partido
 
@@ -48,12 +53,17 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p4--partidostorneos--ranking). Res
 ### Unirse y salir
 
 **Unirse** (`POST /partidos/{id}/jugadores`):
-1. Partidos comprueba lo suyo: partido `abierto`, nivel dentro del rango y que no sea `admin_club` (403 si no). **Reservas no mira el nivel.**
+1. Partidos comprueba lo suyo, sin llamar a Reservas (**que no mira el nivel**):
+   - 403 `FORBIDDEN` si es un `admin_club`, si su nivel no está a 0,5 o menos de `nivelObjetivo` o si es un partido de torneo (a esos jugadores los pone el club);
+   - 409 `CONFLICT` si el partido está `completo` o ya está en él; 409 `INVALID_STATE` si está `jugado`, `aplazado` o `cancelado`;
+   - 503 si el partido pide nivel y el jugador aún no está en `JugadorMV`.
 2. **Primero se une en Reservas**: `POST /reservas/{reservaId}/jugadores { jugadorId }` con el JWT del que se une y la cabecera **`x-internal-key`** (variable `INTERNAL_KEY`, la misma en Partidos y Reservas).
-3. Si va bien, se guarda en el partido (pasa a `completo` con el cuarto jugador) y responde 201.
-4. Si falla al guardar en el partido, se deshace con `DELETE /reservas/{reservaId}/jugadores/{jugadorId}`.
+3. Si va bien, se guarda en el partido (pasa a `completo` con el cuarto jugador) y responde 201 con el partido y `Location: /partidos/{id}/jugadores/{jugadorId}`.
+4. Si no se puede guardar en el partido (también si mientras tanto se ha llenado, cancelado o borrado), se deshace con `DELETE /reservas/{reservaId}/jugadores/{jugadorId}`. Solo si el alta la ha hecho esta petición: a quien ya estaba en la reserva no se le echa.
 
 Errores de Reservas al unirse: 403 si la reserva no está abierta · 409 `INVALID_STATE` si está cancelada o ya ha empezado · 404 si no existe · 5xx, timeout o breaker abierto → 503. Se devuelven tal cual, **salvo el 409 `CONFLICT`**.
+
+**Con un 503 también se intenta deshacer el alta**, por si Reservas la había guardado. No cubre todo: si Reservas aún no ha procesado el alta cuando le llega el `DELETE`, responde 404 y la guarda después. El jugador se queda en la reserva sin estar en el partido hasta que vuelva a unirse (el `GET` de abajo lo arregla) o lo quite de ella el organizador.
 
 **Si Reservas responde 409 `CONFLICT`** puede ser que la reserva esté llena, que el jugador tenga otra reserva a esa hora o que **ya esté dentro** (por ejemplo, un intento anterior que dio timeout después de que Reservas lo guardara). Para distinguirlo, Partidos hace `GET /reservas/{reservaId}` con el JWT del que se une:
 - si aparece en `jugadores` → se guarda en el partido como si el alta hubiera ido bien (201);
@@ -62,7 +72,10 @@ Errores de Reservas al unirse: 403 si la reserva no está abierta · 409 `INVALI
 **Salir** (`DELETE /partidos/{id}/jugadores/{jugadorId}`):
 - Cada jugador puede quitarse a sí mismo; el organizador y el `admin_club` del club pueden quitar a otros. Cualquier otro → 403.
 - **El organizador no puede salirse** → 409 `CONFLICT` (si no quiere jugar, cancela el partido).
-- Primero `DELETE /reservas/{reservaId}/jugadores/{jugadorId}` con el JWT de quien hace la petición (404 cuenta como hecho), y después se quita del partido (un `completo` vuelve a `abierto`).
+- Primero `DELETE /reservas/{reservaId}/jugadores/{jugadorId}` con el JWT de quien hace la petición (404 cuenta como hecho), y después se quita del partido (un `completo` vuelve a `abierto`). Si se corta entre los dos pasos, repetir el `DELETE` lo termina.
+- 404 si el jugador no está en el partido · 409 `INVALID_STATE` si el partido está `jugado` o `cancelado`, **o si ya ha empezado**. Para esto último se hace antes `GET /reservas/{reservaId}`; si da 403 (quien se sale ya no está en la reserva) o 404, se sigue. De uno `aplazado` se puede salir sin mirarlo, y sigue `aplazado`.
+
+**Varios a la vez:** cada cambio se guarda solo si nadie ha tocado el partido entre medias (`optimisticConcurrency`). Si alguien se ha adelantado, se vuelve a leer, se comprueba todo otra vez y se reintenta (hasta 5 veces). Así nunca hay más de 4 jugadores ni un alta pisa a otra.
 
 **Reglas del `PUT /reservas/{id}`** (acordadas con P3):
 - **`abierta` es obligatorio**: si falta, Reservas responde 400. Partidos lo manda siempre.
@@ -178,6 +191,15 @@ Qué se ha implementado al final (endpoints, modelos, eventos, características 
 - El modelo usa `optimisticConcurrency`: un `save()` sobre datos antiguos lanza `VersionError` (409 `CONFLICT` si vuelve a pasar al repetirlo).
 - Tests: [`tests/component/partidosPut.test.js`](../../services/partidos/tests/component/partidosPut.test.js), con Reservas, Ranking y el publicador mockeados.
 
+### Unirse y salir (T13)
+
+- `POST /partidos/{id}/jugadores` (solo el rol `jugador`) y `DELETE /partidos/{id}/jugadores/{jugadorId}`, según [Unirse y salir](#unirse-y-salir).
+- [`src/services/partidoJugadores.js`](../../services/partidos/src/services/partidoJugadores.js): `unirse` y `salir`, con sus comprobaciones. El alta y la baja en Reservas, y cómo se deshace, en [`partidoReserva.js`](../../services/partidos/src/services/partidoReserva.js) (`unirAReserva` y `sacarDeReserva`).
+- [`src/models/partidoNivel.js`](../../services/partidos/src/models/partidoNivel.js): `encajaNivel(nivelObjetivo, nivel)`, el rango de ± 0,5. Servirá también para el matchmaking (T14).
+- [`src/services/concurrencia.js`](../../services/partidos/src/services/concurrencia.js): `repetirSiCambia`, el reintento ante un `VersionError`. También lo usa el `PUT`.
+- Quien sale se quita también de `jugadoresReserva`: si vuelve a unirse y el partido se borra, se le quita de la reserva como a los demás.
+- Tests: [`tests/component/partidosJugadores.test.js`](../../services/partidos/tests/component/partidosJugadores.test.js) (55, con Reservas mockeado) y [`tests/unit/partidoNivel.test.js`](../../services/partidos/tests/unit/partidoNivel.test.js). Probado además contra el Reservas real de `dev` el 29 dic: 20 partidos con 6 altas a la vez (entran 3 y las otras 3 dan 409), 20 dobles clics y 20 altas con una baja a la vez, siempre con los mismos jugadores en el partido y en la reserva.
+
 ### API de torneos (T20 y T21)
 
 - [`src/routes/v1/torneos.js`](../../services/partidos/src/routes/v1/torneos.js): todas las rutas piden JWT; `GET` para cualquiera y `POST`, `PUT` y `DELETE` solo para el rol `admin_club`.
@@ -236,5 +258,5 @@ Cambios que afectan a otras parejas (API, eventos, pricing): qué cambia, con qu
 
 - **2026-12-10 · Al cancelar un partido, Partidos cancela su reserva** (afecta a P3). Usa `PUT /reservas/{id}`, que Reservas ya tiene. Reservas publica `reserva.cancelada` y Jugadores avisa por email a los jugadores de la reserva. **✅ Acordado con P3 el 11 dic**: 404 si la reserva ya no existe y 409 `INVALID_STATE` si ya estaba cancelada **o ya ha empezado** (ver [Al cancelar](#estados-de-un-partido)).
 - **2026-12-11 · Abrir un partido desde una reserva** (afecta a P3; cambia comunicacion.md §7.1). `POST /partidos` ya no crea la reserva: recibe el `reservaId` y Partidos la abre con `PUT` y `abierta: true`. Solo la saga de torneos crea reservas con `POST`. **✅ Acordado con P3 el 11 dic.**
-- **2026-12-11 · Campo `abierta` en la reserva y alta del que se une** (afecta a P3, y a P1 porque ahora sí les llegan los emails). Reservas añade `abierta` (false por defecto, **obligatorio en el `PUT`**: si falta, 400) y deja que un jugador se una a una reserva abierta con su JWT y la cabecera `x-internal-key` (`POST /reservas/{id}/jugadores`) y se salga (`DELETE`). El `PUT` ignora `jugadores`. El creador no puede salirse (409). **✅ Acordado con P3 el 11 dic; lo implementan ellos (#16).** Dependencia de T13.
+- **2026-12-11 · Campo `abierta` en la reserva y alta del que se une** (afecta a P3, y a P1 porque ahora sí les llegan los emails). Reservas añade `abierta` (false por defecto, **obligatorio en el `PUT`**: si falta, 400) y deja que un jugador se una a una reserva abierta con su JWT y la cabecera `x-internal-key` (`POST /reservas/{id}/jugadores`) y se salga (`DELETE`). El `PUT` ignora `jugadores`. El creador no puede salirse (409). **✅ Acordado con P3 el 11 dic (#16) e implementado por ellos** ([#163](https://github.com/PadelCloud/padelcloud/pull/163)). Partidos lo usa desde T13.
 - **2026-12-14 · `CLAUDE.md` raíz actualizado** con lo que llama Partidos (§5 y §6.1) y el modelo `Partido` (`organizadorId`, `cancelado`). La parte de Reservas (§5 de P3: `abierta` y las rutas de jugadores) la actualiza P3 en su PR.
