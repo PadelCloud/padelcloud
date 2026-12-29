@@ -58,7 +58,21 @@ Allí los servicios no se llaman como en el compose. Cada dirección se pone com
 CLUBES_TARGET=clubes-kuberoapp.padelcloud-stage.svc.cluster.local:80
 ```
 
-Las que no se pongan usan el valor del compose. Para ver qué ha quedado, mira **Status → Targets** o `/etc/prometheus/prometheus.yml` dentro del contenedor. Los datos de Grafana (usuarios, preferencias) se pueden guardar en un volumen en `/var/lib/grafana`, y los paneles siguen apareciendo.
+Las que no se pongan usan el valor del compose. Para ver qué ha quedado, mira **Status → Targets** o `/etc/prometheus/prometheus.yml` dentro del contenedor.
+
+- `RABBITMQ_TARGET` necesita que el servicio de RabbitMQ en Kubero exponga el puerto **15692** (el de sus métricas), no solo el 5672.
+
+Variables de la app de **Grafana** en Kubero:
+
+| Variable | Para qué | Si no se pone |
+|---|---|---|
+| `PROMETHEUS_URL` | Dirección de Prometheus, **con** `http://` y puerto (p. ej. `http://prometheus-kuberoapp.padelcloud-stage.svc.cluster.local:80`) | Busca `http://prometheus:9090` y los paneles salen vacíos |
+| `GF_SECURITY_ADMIN_PASSWORD` | Contraseña del usuario `admin`. **Obligatoria en la nube**, como secreto de Kubero, nunca en el repo | Se queda `admin` / `admin`, accesible para cualquiera |
+| `GF_SECURITY_ADMIN_USER` | Nombre del administrador | `admin` |
+
+Grafana solo usa la contraseña **la primera vez que arranca** con el volumen vacío: si se cambia después, hay que cambiarla también desde Grafana (**Administration → Users**) o con `grafana cli admin reset-admin-password`.
+
+Los datos de Grafana (usuarios, preferencias) se pueden guardar en un volumen en `/var/lib/grafana`, y los paneles siguen apareciendo.
 
 ## Para cada pareja
 
