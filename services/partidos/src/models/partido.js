@@ -1,14 +1,13 @@
 const { Schema, model } = require('mongoose');
 const { ESTADOS } = require('./partidoEstados');
 const { estaTerminado, esPosible, ganadora } = require('./partidoResultado');
+const { NIVEL_MIN, NIVEL_MAX } = require('./partidoNivel');
 const { sinRepetidos, opcionesEsquema } = require('./comun');
 
 const { ObjectId } = Schema.Types;
 
 const MAX_JUGADORES = 4;
 const MAX_SETS = 3;
-const NIVEL_MIN = 1;
-const NIVEL_MAX = 7;
 
 const juegos = {
   type: Number,

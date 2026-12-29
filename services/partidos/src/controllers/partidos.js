@@ -4,6 +4,7 @@ const partidoJugadores = require('../services/partidoJugadores');
 const AppError = require('../errors/AppError');
 const { contextFrom } = require('../clients/http');
 const { paginacion, enviarPagina } = require('./paginacion');
+const { filtrosPartidos } = require('./filtrosPartidos');
 
 const BASE = '/api/v1/partidos';
 
@@ -14,7 +15,8 @@ async function abrir(req, res) {
 }
 
 async function listar(req, res) {
-  enviarPagina(res, await partidos.listar(paginacion(req.query)));
+  const consulta = { ...paginacion(req.query), ...filtrosPartidos(req.query) };
+  enviarPagina(res, await partidos.listar(consulta, contextFrom(req)));
 }
 
 async function obtener(req, res) {
