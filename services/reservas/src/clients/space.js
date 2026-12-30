@@ -1,6 +1,7 @@
 // SPACE: qué incluye el plan de un club, cuánto valen sus límites y el consumo de los que se
 // gastan (infra/pricing/README.md §3). Los nombres van sin el prefijo `padelcloud-`.
 const config = require('../config');
+const { seguirCircuito } = require('../middlewares/metrics');
 const { createHttpClient } = require('./http');
 
 const http = createHttpClient({
@@ -8,6 +9,7 @@ const http = createHttpClient({
   baseUrl: config.space.url,
   headers: { 'x-api-key': config.space.apiKey },
 });
+seguirCircuito('space', http.breaker);
 
 const CACHE_MS = 60_000; // como mucho 60 s por club (§3.2): un cambio de plan se nota en un minuto
 const conPrefijo = (nombre) => `padelcloud-${nombre}`;

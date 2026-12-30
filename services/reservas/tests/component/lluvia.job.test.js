@@ -9,6 +9,7 @@ const { openWeather, OpenWeatherError } = require('../../src/clients/openWeather
 const { Reserva } = require('../../src/models/Reserva');
 const pistasMV = require('../../src/services/pistasMV');
 const { revisarReservas } = require('../../src/jobs/lluvia');
+const { register } = require('../../src/middlewares/metrics');
 const db = require('../helpers/db');
 const { IDS, insertar } = require('../helpers/reservas');
 
@@ -145,6 +146,41 @@ describe('Job de lluvia', () => {
 
     await expect(revisarReservas()).resolves.toBe(0);
     expect(await estadoDe(reserva)).toBe('confirmada');
+  });
+
+  describe('métricas', () => {
+    beforeEach(() => register.resetMetrics());
+
+    const revisadas = async () => {
+      const { values } = await register.getSingleMetric('lluvia_reservas_revisadas_total').get();
+      return Object.fromEntries(values.map(({ labels, value }) => [labels.resultado, value]));
+    };
+    const ultimaPasada = async () =>
+      (await register.getSingleMetric('lluvia_job_ultima_pasada_timestamp_seconds').get()).values[0].value;
+
+    it('cuenta las revisadas por resultado y apunta cuándo ha terminado', async () => {
+      await pistasMV.guardar({ ...PISTA, pistaId: IDS.OTRA_PISTA, clubId: IDS.OTRO_CLUB }, '2026-12-01T00:00:00Z');
+      space.tieneCancelacionLluvia.mockImplementation(async (clubId) => {
+        if (clubId === IDS.OTRO_CLUB) throw new Error('SPACE caído');
+        return true;
+      });
+      await reservar(); // llueve
+      await reservar({ inicio: enHoras(12), fin: enHoras(13) }); // fuera del tramo con lluvia
+      await reservar({ clubId: IDS.OTRO_CLUB, pistaId: IDS.OTRA_PISTA }); // sin saber el plan
+
+      await revisarReservas();
+
+      expect(await revisadas()).toEqual({ cancelada: 1, mantenida: 1, error: 1 });
+      expect(Math.abs((await ultimaPasada()) - Date.now() / 1000)).toBeLessThan(5);
+    });
+
+    it('una pasada que falla no cuenta como terminada', async () => {
+      jest.spyOn(Reserva, 'find').mockImplementation(() => { throw new Error('Mongo caído'); });
+
+      await expect(revisarReservas()).rejects.toThrow('Mongo caído');
+
+      expect(await ultimaPasada()).toBe(0);
+    });
   });
 
   describe('si el evento no se puede publicar', () => {

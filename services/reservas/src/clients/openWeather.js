@@ -4,7 +4,7 @@ const Bottleneck = require('bottleneck');
 const CircuitBreaker = require('opossum');
 const client = require('prom-client');
 const config = require('../config');
-const { register } = require('../middlewares/metrics');
+const { register, iniciarSeries, seguirCircuito } = require('../middlewares/metrics');
 
 const DEFAULTS = {
   timeoutMs: 5000,
@@ -32,15 +32,7 @@ const consultasTotal = new client.Counter({
   labelNames: ['resultado'],
   registers: [register],
 });
-new client.Gauge({
-  name: 'openweather_circuito_estado',
-  help: 'Circuit breaker de OpenWeather: 0 cerrado, 1 semiabierto, 2 abierto',
-  registers: [register],
-  collect() {
-    const { breaker } = module.exports.openWeather;
-    this.set(breaker.opened ? 2 : breaker.halfOpen ? 1 : 0);
-  },
-});
+iniciarSeries(consultasTotal, { resultado: ['ok', 'cache', 'desactivado', 'circuito_abierto', 'error'] });
 
 // Respuesta de OpenWeather → [{ hora: Date, probabilidad: 0..1 }].
 function toTramos(body) {
@@ -130,4 +122,7 @@ function createOpenWeatherClient({ apiKey, url, fetch = globalThis.fetch, ...opt
   return { prevision, breaker };
 }
 
-module.exports = { createOpenWeatherClient, OpenWeatherError, openWeather: createOpenWeatherClient(config.openWeather) };
+const openWeather = createOpenWeatherClient(config.openWeather);
+seguirCircuito('openweather', openWeather.breaker);
+
+module.exports = { createOpenWeatherClient, OpenWeatherError, openWeather };
