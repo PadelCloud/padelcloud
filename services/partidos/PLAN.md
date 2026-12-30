@@ -34,8 +34,8 @@ Leyenda de lo que cubre cada tarea:
 
 | Avanzadas de aplicación donde P4 aporta | Estado |
 |---|---|
-| Deshacer transacciones distribuidas (saga de torneo) · **P4 responsable** | ◐ Saga hecha (T21), probada con mocks; falta probarla con Reservas real (T45, T48) |
-| Límites de uso en el pricing (`torneosMes`) | ◐ Hecho en la saga (T21), probado con mocks; falta probarlo con SPACE (T46) |
+| Deshacer transacciones distribuidas (saga de torneo) · **P4 responsable** | ✔ Saga hecha (T21), probada con mocks y, en los tests de integración (T45), con Reservas y SPACE reales: confirmado y compensación |
+| Límites de uso en el pricing (`torneosMes`) | ✔ Hecho en la saga (T21), probado con mocks y con el mock de SPACE del compose (T45): un club Pro crea torneos |
 | Cola de mensajes (publicar `partido.jugado`, `elo.actualizado`; consumir `jugador.*`, `reserva.cancelada`) | ◐ Publicar (T40) y consumir (T41), hechos; falta que P3 enlace `elo.actualizado` a `partidos.events` (T48) |
 | Tests de integración en CI (escenarios de nuestros flujos para `integration.yml` de P1) | ☐ |
 
@@ -88,8 +88,8 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
   - ⚠️ **Pedir a P3:** enlazar `elo.actualizado` a la cola `partidos.events` en `infra/rabbitmq/definitions.template.json` (acordado en la #99, pero aún no está: hoy solo recibe `jugador.*` y `reserva.cancelada`).
 
 ### Integración
-- [ ] **T45** Escenarios de integración de nuestros flujos (crear partido → reserva; resultado → ELO; torneo con compensación) para `integration.yml` de P1. · **App (tests de integración)** · Ambos
-- [ ] **T46** Añadir Partidos y Ranking a `infra/docker-compose.yml`, con el mock de SPACE (`http://space-mock:5403`), RabbitMQ y un Mongo en replica set para Ranking. PR aparte, porque es de P1. Lo necesita T45. · **App (tests de integración)** · **Jesús** · [#158](https://github.com/PadelCloud/padelcloud/issues/158)
+- [x] **T45** Escenarios de integración de nuestros flujos (crear partido → reserva; resultado → ELO; torneo con compensación) para `integration.yml` de P1, en [`infra/integration/tests/partidos.test.js`](../../infra/integration/tests/partidos.test.js). Cuando se fusione la [#176](https://github.com/PadelCloud/padelcloud/pull/176), añadir el de matchmaking (nivel en un club Básico → 403 y la reserva sigue cerrada). · **App (tests de integración)** · Ambos · [#55](https://github.com/PadelCloud/padelcloud/issues/55)
+- [x] **T46** Añadir Partidos y Ranking a `infra/docker-compose.yml`, con el mock de SPACE (`http://space-mock:5403`), RabbitMQ y un Mongo en replica set para Ranking. PR aparte, porque es de P1. Lo necesita T45. · **App (tests de integración)** · **Jesús** · [PR #170](https://github.com/PadelCloud/padelcloud/pull/170)
   - ⏳ Hecho en la [#170](https://github.com/PadelCloud/padelcloud/pull/170), aprobada pero sin fusionar (a 29 dic).
 - [x] **T47** Más `timeout` en el gateway para el servicio `partidos` (`gateway/src/config/index.js`, 3 s por defecto; Ranking ya tiene 5 s). Vale para `/torneos` (la saga hace muchas reservas) y `/partidos` (el `PUT` del resultado espera a la Lambda hasta 5 s). · **B** · **Juan** · [#159](https://github.com/PadelCloud/padelcloud/issues/159)
   - ✅ `timeout: 10_000` en la entrada de `partidos`: [PR #168](https://github.com/PadelCloud/padelcloud/pull/168).

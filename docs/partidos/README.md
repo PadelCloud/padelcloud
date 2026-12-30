@@ -252,6 +252,16 @@ Es la regla habitual de los clubes, para poder registrar un partido aunque se ac
 - **`elo.actualizado` aún no llega a la cola:** falta que P3 lo enlace a `partidos.events` (pedido el 27 dic). El código y los tests ya están.
 - Tests: [`tests/component/eventos.test.js`](../../services/partidos/tests/component/eventos.test.js) (con Mongo en memoria y un canal falso) y [`tests/unit/broker.test.js`](../../services/partidos/tests/unit/broker.test.js). Probado además contra el RabbitMQ de `infra/rabbitmq`: un `jugador.creado` publicado en el exchange crea la ficha, el mismo `id` repetido se ignora y un mensaje que no es JSON acaba en `padelcloud.dlq`. Con Mongo parado y cerrando las conexiones de RabbitMQ durante los reintentos, Partidos sigue vivo y procesa el evento cuando Mongo vuelve.
 
+### Tests de integración (T45)
+
+[`infra/integration/tests/partidos.test.js`](../../infra/integration/tests/partidos.test.js) recorre nuestros flujos a través del gateway, con los servicios de verdad del compose global (Jugadores, Clubes, Reservas, Ranking, RabbitMQ y el mock de SPACE). Lo ejecuta `integration.yml` en cada PR a `dev` y `main` (guía en [docs/infra](../infra/README.md#tests-de-integración-para-todas-las-parejas)):
+
+- **Abrir un partido** desde una reserva: la reserva queda `abierta`, y quien se une entra también en ella (con la `x-internal-key` real de Reservas). Una reserva que ya tiene partido → 409.
+- **Resultado → ELO:** 4 jugadores, la reserva empieza a los pocos segundos (Reservas solo crea reservas futuras y el resultado pide que haya empezado), `PUT` con el resultado → `eloPendiente: false`, y Jugadores recibe `elo.actualizado` y pone 1516/1516/1484/1484 en los perfiles.
+- **Saga:** un club Pro crea un torneo `confirmado` con sus reservas; con una pista ocupada, el torneo acaba `rechazado` (`PISTA_OCUPADA`) y la reserva que ya se había hecho se borra; un club Básico → 403 `FEATURE_NOT_IN_PLAN`.
+
+Cada test crea su club, su admin (con un login nuevo para que el JWT lleve el `clubId`) y sus jugadores. Registro y login cuentan para el límite del gateway sin token (120 por minuto e IP): una ejecución completa cabe, pero lanzarla varias veces seguidas da 429.
+
 ## 4. Cambios en contratos compartidos
 
 Cambios que afectan a otras parejas (API, eventos, pricing): qué cambia, con quién se acordó y cuándo. Recuerda actualizar también CLAUDE.md.
