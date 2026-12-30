@@ -5,7 +5,7 @@ const { createApp } = require('../../src/app');
 const { Reserva } = require('../../src/models/Reserva');
 const { reintentarAvisos } = require('../../src/services/cancelaciones');
 const { tokenFor, USERS } = require('../helpers/auth');
-const { IDS, cuerpo, insertar, cliente } = require('../helpers/reservas');
+const { IDS, cuerpo, insertar, cliente, guardarPistas } = require('../helpers/reservas');
 const db = require('../helpers/db');
 
 const { crear, actualizar, eliminar } = cliente(createApp());
@@ -19,6 +19,7 @@ const eventos = (type) => publicar.mock.calls.filter(([t]) => t === type).map(([
 beforeAll(db.connect);
 afterAll(db.disconnect);
 beforeEach(() => publicar.mockReset().mockResolvedValue(true));
+beforeEach(guardarPistas);
 afterEach(db.clear);
 
 describe('reserva.creada', () => {

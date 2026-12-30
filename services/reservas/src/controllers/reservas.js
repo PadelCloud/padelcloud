@@ -20,7 +20,7 @@ function obtener(req, res) {
 
 // POST /api/v1/reservas → 201 + Location
 async function crear(req, res) {
-  const reserva = await reservasService.crear(req.datos, req.user);
+  const reserva = await reservasService.crear(req.datos, req.user, req.pista);
   res.status(201).location(`${req.baseUrl}/${reserva.id}`).json(reserva);
 }
 
