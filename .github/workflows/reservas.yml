@@ -14,3 +14,53 @@ jobs:
     with:
       working-directory: services/reservas
       image: reservas
+  outofprocess:
+    name: reservas / outofprocess
+    needs: reservas
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE_FILE: docker-compose.mock.yml
+    defaults:
+      run:
+        working-directory: services/reservas
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # mock-servicios firma los tokens con la clave de desarrollo de services/jugadores/.env.example.
+      - name: Cambios en reservas o en lo que levanta su compose
+        id: changes
+        working-directory: .
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$BASE" HEAD -- services/reservas services/jugadores/.env.example .github/workflows/reservas.yml; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Sin cambios: se omiten los tests out-of-process."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.changes.outputs.changed == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: services/reservas/package-lock.json
+      - name: Instalar dependencias
+        if: steps.changes.outputs.changed == 'true'
+        run: npm ci
+      # Sin el perfil front: Reservas, Mongo, RabbitMQ, mock-servicios y mock-gateway.
+      - name: Levantar el compose de mocks
+        if: steps.changes.outputs.changed == 'true'
+        run: docker compose up --build --wait --wait-timeout 180
+      - name: Tests out-of-process
+        if: steps.changes.outputs.changed == 'true'
+        run: npm run test:outofprocess
+      - name: Logs de los contenedores
+        if: failure() && steps.changes.outputs.changed == 'true'
+        run: docker compose logs --no-color
+      - name: Parar el compose
+        if: always() && steps.changes.outputs.changed == 'true'
+        run: docker compose down -v
