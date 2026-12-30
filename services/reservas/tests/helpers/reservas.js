@@ -1,6 +1,7 @@
 // Datos y peticiones comunes a los tests de componente de /api/v1/reservas.
 const request = require('supertest');
 const { Reserva } = require('../../src/models/Reserva');
+const pistasMV = require('../../src/services/pistasMV');
 const { tokenFor, USERS } = require('./auth');
 
 const IDS = {
@@ -8,6 +9,7 @@ const IDS = {
   OTRO_CLUB: '6751a0c2e4b0a1b2c3d4e5f8',
   PISTA: '6751a0c2e4b0a1b2c3d4e5f7',
   OTRA_PISTA: '6751a0c2e4b0a1b2c3d4e5fa',
+  PISTA_OTRO_CLUB: '6751a0c2e4b0a1b2c3d4e5fb',
   LUCIA: USERS.jugador.sub,
   PABLO: '6751a0c2e4b0a1b2c3d4e602',
   ANA: '6751a0c2e4b0a1b2c3d4e603',
@@ -31,6 +33,21 @@ const cuerpo = (cambios = {}) => ({
   jugadores: [IDS.PABLO],
   ...cambios,
 });
+
+// Abierto todos los días a todas horas, para que el horario no interfiera en los tests.
+const TODO_EL_DIA = [{ dias: [1, 2, 3, 4, 5, 6, 7], apertura: '00:00', cierre: '24:00' }];
+const PRECIO_HORA = 20;
+const pistaDeTest = (cambios = {}) => ({
+  pistaId: IDS.PISTA, clubId: IDS.CLUB, nombre: 'Pista 1', exterior: false, precioHora: PRECIO_HORA,
+  geo: { lat: 37.39, lng: -5.98 }, horario: TODO_EL_DIA, ...cambios,
+});
+
+// Las pistas de los tests en PistaMV, como si hubieran llegado con pista.creada.
+const guardarPistas = () => Promise.all([
+  pistasMV.guardar(pistaDeTest(), '2026-01-01T00:00:00Z'),
+  pistasMV.guardar(pistaDeTest({ pistaId: IDS.OTRA_PISTA, nombre: 'Pista 2' }), '2026-01-01T00:00:00Z'),
+  pistasMV.guardar(pistaDeTest({ pistaId: IDS.PISTA_OTRO_CLUB, clubId: IDS.OTRO_CLUB }), '2026-01-01T00:00:00Z'),
+]);
 
 // Inserta directamente en la BD (p. ej. reservas pasadas, que la API no deja crear).
 const insertar = (cambios = {}) =>
@@ -56,4 +73,4 @@ function cliente(app) {
 
 const fieldsOf = (res) => res.body.details.map((d) => d.field).sort();
 
-module.exports = { IDS, enDias, cuerpo, insertar, cliente, fieldsOf };
+module.exports = { IDS, PRECIO_HORA, enDias, cuerpo, insertar, cliente, fieldsOf, pistaDeTest, guardarPistas };

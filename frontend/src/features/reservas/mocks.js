@@ -5,6 +5,7 @@
 import { mockFetch, MockError, requireUser } from '../../api/mock.js';
 import { franjasDelDia, overlaps, slotRange } from './horario.js';
 import { normalizar } from './jugadores.js';
+import { hasFeature, planOf } from '../../plan/plans.js';
 
 // Horas de ejemplo (de hora en hora) para sembrar reservas y ocupación ficticia (club de 8 a 23).
 const HORAS = franjasDelDia([{ dias: [1, 2, 3, 4, 5, 6, 7], apertura: '08:00', cierre: '23:00' }], new Date());
@@ -120,6 +121,18 @@ export default [
       await sembrar(db, user);
       const items = db.items.filter((r) => puedeVer(user, r)).sort((a, b) => a.inicio.localeCompare(b.inicio));
       return { body: items, headers: { 'X-Total-Count': String(items.length) } };
+    },
+  },
+  {
+    // Como el backend con SPACE: aquí, con la tabla de planes del frontend.
+    method: 'GET',
+    path: '/reservas/condiciones',
+    handler: async ({ query, user }) => {
+      requireUser(user);
+      const res = await mockFetch('GET', `/api/v1/clubes/${query.clubId}`, { headers: {} });
+      if (!res.ok) throw new MockError(404, 'NOT_FOUND', 'El club no existe');
+      const { plan } = await res.json();
+      return { clubId: query.clubId, antelacionDias: planOf(plan).limits.antelacionDias, cancelacionLluvia: hasFeature(plan, 'cancelacionLluvia') };
     },
   },
   {

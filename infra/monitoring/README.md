@@ -6,11 +6,12 @@
 
 | Fichero | Para qué |
 |---|---|
-| [`prometheus/prometheus.yml`](prometheus/prometheus.yml) | Qué servicios se vigilan y cada cuánto |
+| [`prometheus/prometheus.template.yml`](prometheus/prometheus.template.yml) | Qué servicios se vigilan y cada cuánto. Las direcciones se rellenan al arrancar ([abajo](#en-kubero)) |
+| [`prometheus/entrypoint.sh`](prometheus/entrypoint.sh) | Genera `prometheus.yml` con las direcciones de las variables `<SERVICIO>_TARGET` y arranca Prometheus |
 | [`prometheus/Dockerfile`](prometheus/Dockerfile) | Imagen oficial `prom/prometheus` con esa configuración dentro |
 | [`grafana/provisioning/`](grafana/provisioning/) | Conecta Grafana a Prometheus y le dice dónde están los paneles |
 | [`grafana/dashboards/`](grafana/dashboards/) | **Los paneles** (un JSON por panel). Aquí añade cada pareja el suyo |
-| [`grafana/Dockerfile`](grafana/Dockerfile) | Imagen oficial `grafana/grafana` con lo anterior dentro |
+| [`grafana/Dockerfile`](grafana/Dockerfile) | Imagen oficial `grafana/grafana` con lo anterior dentro. Los paneles van en `/etc/grafana/dashboards`, fuera de `/var/lib/grafana`, para que un volumen montado ahí no los tape |
 | [`docker-compose.yml`](docker-compose.yml) | Los dos servicios listos para usar; el compose global los incluye con `include:` |
 
 Las imágenes se construyen desde la raíz del repo, igual en local, en la CI y en Kubero.
@@ -38,16 +39,40 @@ Si cambias algún fichero de esta carpeta, vuelve a construir con `--build`: los
 
 ## Qué se vigila
 
-| Servicio | Dirección | Pareja |
-|---|---|---|
-| `gateway` | `gateway:8080/metrics` | P1 |
-| `jugadores` | `jugadores:3000/metrics` | P1 |
-| `clubes` | `clubes:3000/metrics` | P2 |
-| `reservas` | `reservas:3000/metrics` | P3 |
-| `partidos` | `partidos:3000/metrics` | P4 |
-| `rabbitmq` | `rabbitmq:15692/metrics` (plugin de la imagen) | P3 |
+| Servicio | Dirección por defecto (compose) | Variable para cambiarla | Pareja |
+|---|---|---|---|
+| `gateway` | `gateway:8080/metrics` | `GATEWAY_TARGET` | P1 |
+| `jugadores` | `jugadores:3000/metrics` | `JUGADORES_TARGET` | P1 |
+| `clubes` | `clubes:3000/metrics` | `CLUBES_TARGET` | P2 |
+| `reservas` | `reservas:3000/metrics` | `RESERVAS_TARGET` | P3 |
+| `partidos` | `partidos:3000/metrics` | `PARTIDOS_TARGET` | P4 |
+| `rabbitmq` | `rabbitmq:15692/metrics` (plugin de la imagen) | `RABBITMQ_TARGET` | P3 |
 
 Cada serie lleva la etiqueta **`service`** con el nombre del servicio. Úsala en las consultas de Grafana, por ejemplo: `sum by (service) (rate(http_requests_total[1m]))`.
+
+### En Kubero
+
+Allí los servicios no se llaman como en el compose. Cada dirección se pone como `host:puerto`, sin `http://` ni `/metrics`, en una variable de la app de Prometheus en Kubero. Por ejemplo:
+
+```
+CLUBES_TARGET=clubes-kuberoapp.padelcloud-stage.svc.cluster.local:80
+```
+
+Las que no se pongan usan el valor del compose. Para ver qué ha quedado, mira **Status → Targets** o `/etc/prometheus/prometheus.yml` dentro del contenedor.
+
+- `RABBITMQ_TARGET` necesita que el servicio de RabbitMQ en Kubero exponga el puerto **15692** (el de sus métricas), no solo el 5672.
+
+Variables de la app de **Grafana** en Kubero:
+
+| Variable | Para qué | Si no se pone |
+|---|---|---|
+| `PROMETHEUS_URL` | Dirección de Prometheus, **con** `http://` y puerto (p. ej. `http://prometheus-kuberoapp.padelcloud-stage.svc.cluster.local:80`) | Busca `http://prometheus:9090` y los paneles salen vacíos |
+| `GF_SECURITY_ADMIN_PASSWORD` | Contraseña del usuario `admin`. **Obligatoria en la nube**, como secreto de Kubero, nunca en el repo | Se queda `admin` / `admin`, accesible para cualquiera |
+| `GF_SECURITY_ADMIN_USER` | Nombre del administrador | `admin` |
+
+Grafana solo usa la contraseña **la primera vez que arranca** con el volumen vacío: si se cambia después, hay que cambiarla también desde Grafana (**Administration → Users**) o con `grafana cli admin reset-admin-password`.
+
+Los datos de Grafana (usuarios, preferencias) se pueden guardar en un volumen en `/var/lib/grafana`, y los paneles siguen apareciendo.
 
 ## Para cada pareja
 

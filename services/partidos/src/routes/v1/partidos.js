@@ -12,4 +12,8 @@ router.get('/:id', controller.obtener);
 router.put('/:id', controller.reemplazar);
 router.delete('/:id', controller.borrar);
 
+// Un admin_club no juega: no puede unirse, pero sí quitar a un jugador de un partido de su club.
+router.post('/:id/jugadores', requireRol('jugador'), controller.unirse);
+router.delete('/:id/jugadores/:jugadorId', controller.salir);
+
 module.exports = router;

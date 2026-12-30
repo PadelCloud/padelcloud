@@ -17,10 +17,12 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#8-estructura-del-monorepo). Resume
 | 2026-12-07 (P1) | Los workflows `<servicio>.yml` se ejecutan **en todos los PR y pushes** a `dev`/`main`, y `service.yml` salta lint, tests y build si no ha cambiado la carpeta del servicio (ni `.github/workflows/`) | Filtro `paths` en el `on:` | Con `paths`, un check obligatorio de un servicio que el PR no toca se queda «pendiente» para siempre y bloquea el PR. Así el check siempre informa y se puede marcar como obligatorio |
 | 2026-12-07 (P1) | ~~El CD no se programa (`deploy.yml`): Kubero despliega con un webhook de GitHub + deploy keys~~ (sustituida el 2026-12-16). Las variables de entorno de cada microservicio se configuran en Kubero | CD desde GitHub Actions | Kubero despliega al recibir el push sin mirar GitHub Actions; la protección de ramas con checks obligatorios garantiza que solo llegue a `main` código en verde |
 | 2026-12-16 (P1) | **CD con [`deploy.yml`](../../.github/workflows/deploy.yml)**: se quita el webhook de GitHub y, cuando la CI de **todas** las piezas está en verde para un push a `dev` (fase `stage`) o `main` (fase `production`), el workflow envía a Kubero el mismo aviso de push, firmado con `KUBERO_WEBHOOK_SECRET`. Kubero sigue construyendo desde el Dockerfile con la deploy key | Subir imágenes a GHCR y desplegar la etiqueta por la API (el repo es privado y Kubero no admite credenciales para descargarlas) · llamar a la API de Kubero con un token (caduca a las 10 h) o con usuario y contraseña | Antes Kubero desplegaba en cada push aunque los tests fallaran. El aviso reconstruye **todas** las apps de la rama, así que se espera a la CI de todas. En GitHub solo se guarda el secreto del webhook, sin usuarios de Kubero |
+| 2026-12-16 (P1) | **Un único check obligatorio, «CI completa»** ([`ci.yml`](../../.github/workflows/ci.yml)): en cada PR a `dev` o `main` espera a que terminen todos los workflows de CI de ese commit y falla si alguno falla. Es el único check que exige la protección de ramas | Marcar como obligatorio cada workflow (`jugadores`, `gateway`, …) | Con un check por workflow, cada pareja que añada el suyo tendría que pedir a un administrador que cambie la protección, y un workflow que no existe en la rama del PR dejaría el PR esperando para siempre. Corre solo en `pull_request`: en push no está en la lista de `deploy.yml` y podría bloquear el CD |
 | 2026-12-07 (P1) | **Todos los Dockerfile se construyen con la raíz del repo como contexto**: rutas `COPY <carpeta del servicio>/…`, un único `.dockerignore` en la raíz, y compose y CI con `context` en la raíz y `dockerfile` apuntando al del servicio | Dos Dockerfile por servicio (uno para Kubero y otro para compose) | Kubero usa la raíz como contexto. Con `build.context` + `build.dockerfile` el compose usa el mismo Dockerfile, así que basta con uno |
 | 2026-12-11 (P4) | **Monitorización** en `infra/monitoring/` con su propio compose, que el global incluye con `include:` (igual que RabbitMQ). Prometheus y Grafana con imágenes propias (configuración copiada dentro, contexto en la raíz) | Montar los ficheros con volúmenes | El mismo Dockerfile sirve en local, en la CI y en Kubero, que no monta ficheros |
 | 2026-12-11 (P4) | Prometheus recoge `/metrics` de `gateway`, `jugadores`, `clubes`, `reservas`, `partidos` y `rabbitmq` cada 15 s, con la etiqueta `service`. Grafana arranca con la fuente de datos `Prometheus` y carga los paneles de `infra/monitoring/grafana/dashboards/` | Que cada pareja configure su scraping | Nadie tiene que tocar la configuración: basta con exponer `/metrics` y estar en el compose con su nombre |
 | 2026-12-11 (P4) | Métricas HTTP comunes: `http_requests_total` y `http_request_duration_seconds` con `method`, `route` y `status` (las que ya usan Jugadores y el gateway) | Nombres libres por servicio | Así el panel general de la aplicación funciona igual con todos los servicios |
+| 2026-12-28 (P1) | **Tests de integración** en `infra/integration/` con Jest contra el gateway, y [`integration.yml`](../../.github/workflows/integration.yml) solo en `pull_request`. Los escenarios de todas las parejas van en esa carpeta, un fichero por servicio | Que cada pareja levante el compose global en su workflow · ejecutarlo también en push | Se levanta el entorno una sola vez por PR. En push no está en la lista de `deploy.yml` y podría bloquear el CD |
 
 ## Entorno local completo
 
@@ -31,6 +33,7 @@ Desde la raíz: `docker compose -f infra/docker-compose.yml up --build`
 | Frontend (nginx: SPA + `/api` → gateway) | http://localhost:8081 |
 | Gateway | http://localhost:8080 |
 | Jugadores | http://localhost:3000 |
+| Partidos (solo para leer su `/metrics`: el resto, por el gateway) | http://localhost:3004 |
 | Prometheus (Status → Targets) | http://localhost:9090 |
 | Grafana (admin / admin) | http://localhost:3001 |
 
@@ -93,9 +96,11 @@ jobs:
 
 Requisitos del servicio: `package-lock.json`, los scripts `lint` y `test` y su `Dockerfile` en la carpeta del servicio con rutas desde la raíz (sección anterior): la CI ejecuta `docker build -f <carpeta>/Dockerfile .` desde la raíz.
 
+**Tests out-of-process (opcional)**: con `outofprocess: true`, `service.yml` levanta además el `docker-compose.yml` del servicio (`up --wait`, sin `.env`) y ejecuta `npm run test:outofprocess`. En `extra-paths` van las otras carpetas que usa ese compose, para que también se ejecute si cambian. Ejemplo: [jugadores.yml](../../.github/workflows/jugadores.yml).
+
 Añadid también el `name` de vuestro workflow a la lista `workflows` de [deploy.yml](../../.github/workflows/deploy.yml) (por PR; `clubes` y `reservas` ya están), para que el despliegue espere a vuestra CI.
 
-**Protección de `main` y `dev`** (*Settings → Branches*): PR obligatorio, aprobación del code owner, sin push directo ni force-push y como checks obligatorios `jugadores / build`, `gateway / build`, `frontend / build` y el `<servicio> / build` de cada pareja cuando exista.
+**Protección de `main` y `dev`**: el único check obligatorio es «CI completa», que ya espera a vuestro workflow. No hay que añadir nada; ver [Protección de ramas](#protección-de-ramas).
 
 ## CD con Kubero
 
@@ -116,6 +121,28 @@ Añadid también el `name` de vuestro workflow a la lista `workflows` de [deploy
 - Si alguien vuelve a conectar o editar el repositorio del pipeline desde el panel de Kubero, este vuelve a crear el webhook en GitHub: hay que borrarlo otra vez.
 - Kubero construye la última versión de la rama, no un commit concreto. Si llegan dos pushes seguidos, el despliegue del primero puede construir ya el segundo, que a su vez pasará su propia CI.
 
+## Protección de ramas
+
+`main` y `dev` solo cambian por PR revisado y con la CI en verde (CLAUDE.md §11). Para no tener que tocar la protección cada vez que una pareja añade su workflow, solo se exige **un check: «CI completa»** ([ci.yml](../../.github/workflows/ci.yml), lógica en [.github/scripts/ci-completa.js](../../.github/scripts/ci-completa.js)). En cada PR espera a que terminen todos los workflows que ha lanzado ese commit y falla si alguno falla (`skipped` y `neutral` cuentan como verde). Un workflow nuevo entra solo: basta con que se ejecute en `pull_request`.
+
+**Configuración (una vez, un administrador del repo):** *Settings → Rules → Rulesets → New branch ruleset*, uno para `dev` y otro para `main` (o uno con los dos como *target*):
+
+| Opción | Valor |
+|---|---|
+| *Enforcement status* | Active |
+| *Restrict deletions* · *Block force pushes* | Sí |
+| *Require a pull request before merging* | Sí, con **1 aprobación** y **Require review from Code Owners** |
+| *Require status checks to pass* | Sí, con **solo** el check **`CI completa`** (aparece en el buscador cuando ha corrido al menos una vez en un PR) |
+| *Require branches to be up to date before merging* | No: obligaría a actualizar cada PR con `dev` cada vez que se fusiona otro |
+| *Bypass list* | Vacía (también los administradores pasan por PR) |
+| *Require deployments to succeed* | No: el despliegue va después de fusionar, no antes |
+
+**Avisos:**
+
+- Si un workflow falla y lo relanzas (*Re-run*) y pasa, relanza también «CI completa»: ya había terminado en rojo y no se repite sola.
+- El repo es **público** desde el 2026-12-28: en uno privado, las reglas necesitan un plan de pago de GitHub (Team o GitHub Education). Si vuelve a ser privado sin ese plan, dejan de aplicarse.
+- No cambia nada del CD: `deploy.yml` sigue saltando con los push que genera fusionar el PR.
+
 ## Documentación de la API (para todas las parejas)
 
 El gateway publica la documentación de cada servicio en `/api/v1/docs/<servicio>/` y la de todos en una sola página, `/api/v1/docs/`, con un desplegable. Para que la vuestra aparezca:
@@ -132,6 +159,30 @@ El gateway publica la documentación de cada servicio en `/api/v1/docs/<servicio
 3. Si el `Dockerfile` no copia ya el `openapi.yaml`, añadid `COPY services/<servicio>/openapi.yaml ./`.
 
 No hace falta tocar el gateway: cada servicio con URL configurada aparece en el desplegable.
+
+## Tests de integración (para todas las parejas)
+
+[integration.yml](../../.github/workflows/integration.yml) levanta los servicios del compose global en cada PR a `dev` o `main` y lanza los tests de [infra/integration/](../../infra/integration/) contra el gateway, como si fueran el frontend.
+
+**En local**, desde `infra/integration/` (con el compose global parado, porque usan los mismos puertos):
+
+```bash
+npm ci
+npm run up      # construye y levanta los servicios
+npm test
+npm run logs    # si algo falla
+npm run down    # para y borra los datos de los tests
+```
+
+Usa un proyecto de Compose propio (`padelcloud-integration`), así que `npm run down` no toca los datos del entorno global.
+
+**Para añadir vuestros escenarios:**
+
+1. Cread `infra/integration/tests/<servicio>.test.js`. [jugadores.test.js](../../infra/integration/tests/jugadores.test.js) sirve de ejemplo: [helpers/api.js](../../infra/integration/helpers/api.js) registra cuentas y llama al gateway, y [helpers/waitFor.js](../../infra/integration/helpers/waitFor.js) espera a que llegue un evento.
+2. Si necesitáis un servicio que aún no se levanta, añadidlo a [infra/docker-compose.yml](../../infra/docker-compose.yml) y al script `up` de [package.json](../../infra/integration/package.json).
+3. Cada test crea sus propios datos: no contéis con una base de datos vacía ni con lo que deje otro test.
+
+El alta de un club usa un Nominatim de mentira que sitúa cualquier dirección en Sevilla. Las fotos y la baja de un club necesitan R2, que aquí no está.
 
 ## 3. Desarrollo final
 

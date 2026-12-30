@@ -1,0 +1,13 @@
+# Nominatim de mentira. Lo usan docker-compose.test.yml (tests out-of-process) y
+# tests/integration/docker-compose.yml (escenarios de integración).
+services:
+  geocoding-stub:
+    image: node:24-alpine
+    command: node /stub/server.js
+    volumes:
+      - .:/stub:ro
+    healthcheck:
+      test: wget -qO- http://localhost:8088/search || exit 1
+      interval: 2s
+      timeout: 2s
+      retries: 10

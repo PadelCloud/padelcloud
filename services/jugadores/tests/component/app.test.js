@@ -61,4 +61,14 @@ describe('Formato de errores', () => {
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('VALIDATION_ERROR');
   });
+
+  test.each([
+    ['un cuerpo demasiado grande', () => request(app).post('/no-existe').send({ nombre: 'a'.repeat(200_000) })],
+    ['un charset no admitido', () => request(app).post('/no-existe').set('Content-Type', 'application/json; charset=latin-9').send('{}')],
+    ['una URL mal codificada', () => request(app).get('/api/v1/jugadores/%E0%A4%A')],
+  ])('%s devuelve 400 VALIDATION_ERROR', async (_caso, enviar) => {
+    const res = await enviar();
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('VALIDATION_ERROR');
+  });
 });

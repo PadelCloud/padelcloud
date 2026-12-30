@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router';
 import { CalendarPlus, ChevronLeft, Clock, CloudRain, House, ImageOff, LayoutGrid, Star, Sun } from 'lucide-react';
 import CourtArt, { turfFor } from '../../../components/CourtArt.jsx';
-import ErrorNotice from '../../../components/ErrorNotice.jsx';
+import ErrorNotice from '../components/ClubErrorNotice.jsx';
 import EmptyState from '../../../components/EmptyState.jsx';
 import Skeleton from '../../../components/Skeleton.jsx';
 import useAsync from '../../../hooks/useAsync.js';

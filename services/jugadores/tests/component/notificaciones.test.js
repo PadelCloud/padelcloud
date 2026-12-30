@@ -31,6 +31,18 @@ describe('avisarCancelacion', () => {
     expect(sendgrid.send.mock.calls[0][0].subject).toMatch(/lluvia/);
   });
 
+  test('no avisa a quien canceló la reserva, sí a los demás', async () => {
+    const res = await avisarCancelacion({ jugadores: [ana.id, luis.id], inicio: INICIO, motivo: 'usuario', canceladaPor: ana.id });
+
+    expect(res).toEqual({ enviados: 1, fallidos: 0 });
+    expect(sendgrid.send.mock.calls.map(([email]) => email.to)).toEqual(['luis@example.com']);
+  });
+
+  test('si cancela el admin del club, avisa a todos los jugadores', async () => {
+    const res = await avisarCancelacion({ jugadores: [ana.id, luis.id], inicio: INICIO, motivo: 'usuario', canceladaPor: admin.id });
+    expect(res).toEqual({ enviados: 2, fallidos: 0 });
+  });
+
   test('ignora ids que no existen, no válidos o de administradores', async () => {
     const res = await avisarCancelacion({
       jugadores: [ana.id, admin.id, '6751a0c2e4b0a1b2c3d4e600', 'no-es-un-id'],

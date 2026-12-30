@@ -275,11 +275,11 @@ Exchange `padelcloud.events` (tipo `topic`). La routing key es el `type` del eve
 | `pista.creada/actualizada` | Clubes | Reservas → `PistaMV` | `pistaId, clubId, nombre, exterior, precioHora, geo` |
 | `pista.eliminada` | Clubes | Reservas → borra de `PistaMV` y **cancela sus reservas futuras** (`motivo: pista_eliminada`) | `pistaId, clubId` |
 | `reserva.creada` | Reservas | (opcional) Partidos | `reservaId, pistaId, clubId, jugadores, inicio, fin` |
-| `reserva.cancelada` | Reservas | Partidos → partido `aplazado` · Jugadores → email | `reservaId, pistaId, clubId, jugadores, inicio, motivo` |
+| `reserva.cancelada` | Reservas | Partidos → partido `aplazado` · Jugadores → email | `reservaId, pistaId, clubId, jugadores, inicio, motivo, canceladaPor?` |
 | `partido.jugado` | Partidos | (registro) | `partidoId, clubId, jugadores, resultado` |
 | `elo.actualizado` | Partidos | Jugadores → ELO del perfil · Partidos → `JugadorMV` | `partidoId, elos: [{ jugadorId, elo }]` |
 
-- `motivo` de `reserva.cancelada`: `lluvia | usuario | eliminada | pista_eliminada`.
+- `motivo` de `reserva.cancelada`: `lluvia | usuario | eliminada | pista_eliminada`. Con `usuario` va también `canceladaPor` (opcional): a esa persona no se le envía el email.
 - Al **borrar un club**, Clubes publica `pista.eliminada` por cada pista y después `club.eliminado`, así la cascada llega a Reservas.
 - Partidos **ignora** `reserva.cancelada` de reservas que pertenecen a un torneo `rechazado`, porque las ha borrado él mismo en la saga.
 

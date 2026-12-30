@@ -5,6 +5,13 @@
 const { Reserva, ESTADOS, MAX_JUGADORES } = require('../models/Reserva');
 const { AppError } = require('../errors/AppError');
 const { juegaEn, ROL_ADMIN } = require('../policies/reservas');
+const { publicar } = require('../events/publisher');
+const cancelaciones = require('./cancelaciones');
+const pistasMV = require('./pistasMV');
+const { estaAbierto, precioDe } = require('./horario');
+const { llamarA } = require('../errors/dependencias');
+const { conConsumo } = require('./plan');
+const { limites, cambiaLaHora } = require('../policies/plan');
 
 // ---------- Reglas ----------
 // El creador juega la reserva: si es un jugador y no se ha incluido, se añade.
@@ -20,6 +27,22 @@ function comprobarInicioFuturo(inicio) {
       { field: 'inicio', message: 'Debe ser una fecha futura' },
     ]);
   }
+}
+
+// Si fin no es posterior a inicio lo rechaza el modelo, con su mensaje.
+function comprobarHorario({ horario }, { inicio, fin }) {
+  if (fin > inicio && !estaAbierto(horario, inicio, fin)) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'La reserva no es válida', [
+      { field: 'inicio', message: 'El club está cerrado a esa hora' },
+    ]);
+  }
+}
+
+// Para cambiar la hora de una reserva: su pista, de PistaMV o de Clubes.
+async function pistaDe(reserva) {
+  const pista = await llamarA('clubes', () => pistasMV.obtener(String(reserva.clubId), String(reserva.pistaId)));
+  if (!pista) throw new AppError(409, 'INVALID_STATE', 'La pista de la reserva ya no existe');
+  return pista;
 }
 
 // Reservas confirmadas que se solapan con [inicio, fin): empiezan antes de que acabe
@@ -88,17 +111,33 @@ function filtroDeFecha(fecha) {
   return { inicio: { $gte: desde, $lt: new Date(desde.getTime() + 86_400_000) } };
 }
 
+const datosDeCreada = (r) => ({
+  reservaId: String(r._id),
+  pistaId: String(r.pistaId),
+  clubId: String(r.clubId),
+  jugadores: r.jugadores.map(String),
+  inicio: r.inicio.toISOString(),
+  fin: r.fin.toISOString(),
+});
+
 // ---------- Casos de uso ----------
-async function crear(datos, user) {
+// `pista`: la de PistaMV que ha cargado el middleware cargarPista (precio y horario). La
+// antelación del plan la comprueba la ruta; reservasMes se consume al final, al guardar.
+async function crear(datos, user, pista) {
   comprobarInicioFuturo(datos.inicio);
-  // TODO: datos de la pista (PistaMV / Clubes) para validar clubId y calcular el precio.
-  // TODO: límites del plan del club en SPACE (reservas al mes y antelación).
-  await comprobarPistaLibre(datos);
+  comprobarHorario(pista, datos);
   const jugadores = jugadoresDe(user, datos.jugadores);
+  const precio = precioDe(pista.precioHora, datos.inicio, datos.fin);
+  const nueva = new Reserva({ ...datos, jugadorId: user.id, jugadores, precio });
+  // Las reglas del modelo (fin > inicio, 0–4 jugadores…) antes que los solapes y el consumo:
+  // una reserva que no es válida da 400 sin llamar a SPACE.
+  await nueva.validate();
+  await comprobarPistaLibre(datos);
   await comprobarJugadoresLibres(jugadores, datos);
 
-  const reserva = await Reserva.create({ ...datos, jugadorId: user.id, jugadores });
-  // TODO: publicar reserva.creada.
+  const reserva = await conConsumo(String(pista.clubId), limites.reservasMes, () => nueva.save());
+  // Sin esperar: la reserva ya está guardada y el publicador nunca lanza.
+  publicar('reserva.creada', datosDeCreada(reserva));
   return reserva;
 }
 
@@ -123,17 +162,22 @@ async function ocupacion({ clubId, desde, hasta }, user) {
 }
 
 // PUT: cambiar la hora (sigue confirmada), abrirla o cerrarla a otros jugadores, o cancelar
-// (estado "cancelada"). No se borra.
-async function actualizar(reserva, { inicio, fin, estado, abierta }) {
+// (estado "cancelada"). No se borra. Al cancelar se avisa con reserva.cancelada (motivo
+// "usuario" y canceladaPor = quien la cancela).
+async function actualizar(reserva, { inicio, fin, estado, abierta }, user) {
   comprobarModificable(reserva);
-  if (estado === ESTADOS.CONFIRMADA) {
+  if (estado === ESTADOS.CONFIRMADA && cambiaLaHora(reserva, { inicio, fin })) {
     comprobarInicioFuturo(inicio);
+    const pista = await pistaDe(reserva);
+    comprobarHorario(pista, { inicio, fin });
     await comprobarPistaLibre({ pistaId: reserva.pistaId, inicio, fin }, reserva._id);
     await comprobarJugadoresLibres(reserva.jugadores.map(String), { inicio, fin }, reserva._id);
+    reserva.precio = precioDe(pista.precioHora, inicio, fin);
   }
-  reserva.set({ inicio, fin, estado, abierta });
+  const cancela = estado === ESTADOS.CANCELADA;
+  reserva.set({ inicio, fin, estado, abierta, ...(cancela && { avisoPendiente: cancelaciones.MOTIVOS.USUARIO, canceladaPor: user.id }) });
   await reserva.save();
-  // TODO: si se ha cancelado, publicar reserva.cancelada con motivo "usuario".
+  if (cancela) cancelaciones.avisarCancelacionDelUsuario(reserva);
   return reserva;
 }
 
@@ -180,7 +224,7 @@ async function quitarJugador(reserva, jugadorId) {
 // Borra de verdad (un GET posterior da 404). Lo usa, p. ej., la saga de torneos de P4.
 async function eliminar(reserva) {
   await reserva.deleteOne();
-  // TODO: publicar reserva.cancelada con motivo "eliminada".
+  cancelaciones.avisarEliminada(reserva);
 }
 
 module.exports = { crear, listar, ocupacion, actualizar, anadirJugador, quitarJugador, eliminar };

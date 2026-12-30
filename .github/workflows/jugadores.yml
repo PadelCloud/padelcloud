@@ -14,3 +14,5 @@ jobs:
     with:
       working-directory: services/jugadores
       image: jugadores
+      outofprocess: true
+      extra-paths: infra/rabbitmq

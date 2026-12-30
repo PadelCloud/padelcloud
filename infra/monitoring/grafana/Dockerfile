@@ -4,7 +4,8 @@
 FROM grafana/grafana:11.6.0
 
 COPY infra/monitoring/grafana/provisioning /etc/grafana/provisioning
-COPY infra/monitoring/grafana/dashboards /var/lib/grafana/dashboards
+# Fuera de /var/lib/grafana: si Kubero (o el compose) monta ahí un volumen para los datos, no los tapa.
+COPY infra/monitoring/grafana/dashboards /etc/grafana/dashboards
 
 ENV PROMETHEUS_URL=http://prometheus:9090
 

@@ -10,7 +10,6 @@ import { useToast } from '../../../components/Toaster.jsx';
 import { useAuth } from '../../../auth/AuthProvider.jsx';
 import NotFoundPage from '../../../pages/NotFoundPage.jsx';
 import useAsync from '../../../hooks/useAsync.js';
-import { planOf } from '../../../plan/plans.js';
 import { formatTime } from '../../../utils/format.js';
 import { clubesLectura, reservasApi } from '../api.js';
 import Segmented from '../../../components/Segmented.jsx';
@@ -46,12 +45,16 @@ export default function NuevaReservaPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
 
+  // Las condiciones del plan (antelación y lluvia) las da el backend, que pregunta a SPACE: si
+  // no responde, la página muestra el error y no deja reservar.
   const lugar = useAsync(async () => {
-    const [club, pistas] = await Promise.all([clubesLectura.club(clubId), clubesLectura.pistas(clubId)]);
-    return { club, pista: pistaElegida(pistas, pistaId) };
+    const [club, pistas, condiciones] = await Promise.all([
+      clubesLectura.club(clubId), clubesLectura.pistas(clubId), reservasApi.condiciones(clubId),
+    ]);
+    return { club, pista: pistaElegida(pistas, pistaId), condiciones };
   }, [clubId, pistaId]);
   const club = lugar.data?.club;
-  const antelacion = club ? planOf(club.plan).limits.antelacionDias : 0;
+  const antelacion = lugar.data?.condiciones.antelacionDias ?? 0;
   // Hasta que el usuario elige, se muestra el primer día que abre el club.
   const dia = diaElegido ?? (club ? primerDiaAbierto(days, club.horario, antelacion, duracion) : 0);
   const ocupacion = useAsync(() => reservasApi.ocupacion({ clubId, ...dayBounds(days[dia].date) }), [clubId, dia]);
@@ -130,6 +133,7 @@ export default function NuevaReservaPage() {
       </section>
       <BookingDrawer
         club={club}
+        cancelacionLluvia={lugar.data.condiciones.cancelacionLluvia}
         turf={turf}
         seleccion={seleccion}
         me={user}

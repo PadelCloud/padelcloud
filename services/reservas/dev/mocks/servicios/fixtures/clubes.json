@@ -17,7 +17,7 @@
     "geo": { "lat": 37.383, "lng": -5.972 },
     "horario": [{ "dias": [1, 2, 3, 4, 5, 6, 7], "apertura": "08:00", "cierre": "23:00" }],
     "fotos": [],
-    "adminId": "6751a0c2e4b0a1b2c3d4e603",
+    "adminId": "6751a0c2e4b0a1b2c3d4e610",
     "plan": "premium",
     "addOns": { "packPistas": 0, "packReservas": 0 }
   },
@@ -28,8 +28,20 @@
     "geo": { "lat": 37.372, "lng": -6.046 },
     "horario": [{ "dias": [1, 2, 3, 4, 5, 6, 7], "apertura": "09:00", "cierre": "22:00" }],
     "fotos": [],
-    "adminId": "6751a0c2e4b0a1b2c3d4e604",
+    "adminId": "6751a0c2e4b0a1b2c3d4e611",
     "plan": "basico",
     "addOns": { "packPistas": 0, "packReservas": 0 }
+  },
+  {
+    "id": "6751a0c2e4b0a1b2c3d4e5fc",
+    "nombre": "Club Pruebas Básico (3 reservas al mes)",
+    "direccion": "Calle de las Pruebas 3, Sevilla",
+    "geo": { "lat": 37.389, "lng": -5.984 },
+    "horario": [{ "dias": [1, 2, 3, 4, 5, 6, 7], "apertura": "08:00", "cierre": "23:00" }],
+    "fotos": [],
+    "adminId": "6751a0c2e4b0a1b2c3d4e612",
+    "plan": "basico",
+    "addOns": { "packPistas": 0, "packReservas": 0 },
+    "limitesDePrueba": { "reservasMes": 3 }
   }
 ]

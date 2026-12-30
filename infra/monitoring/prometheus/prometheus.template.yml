@@ -1,7 +1,8 @@
 # Prometheus de PadelCloud: recoge el /metrics de cada pieza cada 15 s.
-# Los nombres de host son los del compose global (infra/docker-compose.yml).
-# Un servicio que aún no está en el compose aparece como DOWN en
-# http://localhost:9090/targets; en cuanto se añade, se recoge solo.
+# Es una plantilla: al arrancar, entrypoint.sh cambia cada __PLACEHOLDER_<X>_TARGET__ por la variable
+# de entorno <X>_TARGET (host:puerto) y, si no viene, por el nombre del compose global. Así la misma
+# imagen vale en local y en Kubero, donde los servicios tienen otras direcciones (README.md «En Kubero»).
+# Un servicio que no responde aparece como DOWN en http://localhost:9090/targets.
 
 global:
   scrape_interval: 15s
@@ -13,21 +14,21 @@ scrape_configs:
   - job_name: padelcloud
     metrics_path: /metrics
     static_configs:
-      - targets: ['gateway:8080']
+      - targets: ['__PLACEHOLDER_GATEWAY_TARGET__']
         labels: { service: gateway }
-      - targets: ['jugadores:3000']
+      - targets: ['__PLACEHOLDER_JUGADORES_TARGET__']
         labels: { service: jugadores }
-      - targets: ['clubes:3000']
+      - targets: ['__PLACEHOLDER_CLUBES_TARGET__']
         labels: { service: clubes }
-      - targets: ['reservas:3000']
+      - targets: ['__PLACEHOLDER_RESERVAS_TARGET__']
         labels: { service: reservas }
-      - targets: ['partidos:3000']
+      - targets: ['__PLACEHOLDER_PARTIDOS_TARGET__']
         labels: { service: partidos }
 
   # RabbitMQ (P3): la imagen management trae el plugin rabbitmq_prometheus en el puerto 15692.
   - job_name: rabbitmq
     static_configs:
-      - targets: ['rabbitmq:15692']
+      - targets: ['__PLACEHOLDER_RABBITMQ_TARGET__']
         labels: { service: rabbitmq }
 
   # El propio Prometheus.

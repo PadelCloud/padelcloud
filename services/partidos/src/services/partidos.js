@@ -4,7 +4,6 @@ const reservas = require('../clients/reservas');
 const { esAdminDelClub, prohibido } = require('./permisos');
 const { conflicto, comprobarReserva, cambiarApertura, cerrarTrasFallo, liberarReserva } = require('./partidoReserva');
 
-const MAX_JUGADORES = 4;
 const DUPLICATE_KEY = 11000;
 
 /** Valida la entrada con las reglas del modelo antes de tocar Reservas (400 VALIDATION_ERROR). */
@@ -22,7 +21,7 @@ function nuevoPartido(reserva, { nivelObjetivo }, organizadorId) {
     jugadores,
     jugadoresReserva: jugadores,
     nivelObjetivo,
-    estado: jugadores.length >= MAX_JUGADORES ? 'completo' : 'abierto',
+    estado: jugadores.length >= Partido.MAX_JUGADORES ? 'completo' : 'abierto',
   });
 }
 

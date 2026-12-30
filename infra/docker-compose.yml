@@ -31,6 +31,7 @@ services:
       CLUBES_URL: http://clubes:3000
       RESERVAS_URL: http://reservas:3000
       PARTIDOS_URL: http://partidos:3000
+      RANKING_URL: http://ranking:3010
     depends_on:
       jugadores:
         condition: service_healthy
@@ -69,10 +70,83 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  # P3. Sin puerto publicado, como Clubes: se llega por el gateway (/api/v1/reservas).
+  # Consume pista.* de Clubes y publica reserva.* en RabbitMQ. El job de lluvia solo arranca
+  # con OPENWEATHER_API_KEY: ponla en infra/.env (nunca en el repo) para probarlo.
+  reservas:
+    build:
+      context: ..
+      dockerfile: services/reservas/Dockerfile
+    env_file: ../services/reservas/.env.example
+    environment:
+      MONGO_URL: mongodb://mongo:27017/reservas
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672
+      CLUBES_URL: http://clubes:3000
+      SPACE_URL: http://space-mock:5403
+      OPENWEATHER_API_KEY: ${OPENWEATHER_API_KEY:-}
+    depends_on:
+      mongo:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+
+  # P4. Publica el 3004 para que los tests de integración lean su /metrics (eventos consumidos).
+  # Consume jugador.*, reserva.cancelada y elo.actualizado, y publica partido.jugado y elo.actualizado.
+  # INTERNAL_KEY sale del .env.example y tiene que ser la misma que la de Reservas (unirse a un partido).
+  partidos:
+    build:
+      context: ..
+      dockerfile: services/partidos/Dockerfile
+    ports:
+      - "3004:3000"
+    env_file: ../services/partidos/.env.example
+    environment:
+      MONGO_URL: mongodb://mongo:27017/partidos
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672
+      RESERVAS_URL: http://reservas:3000
+      RANKING_URL: http://ranking:3010
+      RANKING_API_KEY: ${RANKING_API_KEY:-clave-ranking-dev}
+      SPACE_URL: http://space-mock:5403
+    depends_on:
+      mongo:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+
+  # P4. La Lambda de Ranking en un contenedor (plan B, docs/ranking §2): el mismo handler servido por HTTP.
+  # POST /elo usa transacciones, así que su Mongo es un replica set propio (mongo-ranking).
+  ranking:
+    build:
+      context: ..
+      dockerfile: services/ranking/Dockerfile
+    environment:
+      MONGO_URL: mongodb://mongo-ranking:27017/ranking?replicaSet=rs0
+      RANKING_API_KEY: ${RANKING_API_KEY:-clave-ranking-dev}
+    depends_on:
+      mongo-ranking:
+        condition: service_healthy
+
   mongo:
     image: mongo:7
     volumes:
       - mongo-data:/data/db
 
+  # Replica set de un nodo para Ranking. El healthcheck lo inicia la primera vez y solo da «healthy» cuando ya hay
+  # primario (acepta escrituras): así Ranking no arranca antes de poder guardar.
+  mongo-ranking:
+    image: mongo:7
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - mongo-ranking-data:/data/db
+    healthcheck:
+      test: >-
+        mongosh --quiet --eval "try { rs.status() } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo-ranking:27017' }] }) }
+        quit(db.hello().isWritablePrimary ? 0 : 1)"
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 10s
+
 volumes:
   mongo-data:
+  mongo-ranking-data:

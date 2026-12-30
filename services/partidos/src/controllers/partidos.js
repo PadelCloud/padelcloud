@@ -1,5 +1,7 @@
 const partidos = require('../services/partidos');
 const { reemplazar: reemplazarPartido } = require('../services/partidoReemplazo');
+const partidoJugadores = require('../services/partidoJugadores');
+const AppError = require('../errors/AppError');
 const { contextFrom } = require('../clients/http');
 const { paginacion, enviarPagina } = require('./paginacion');
 
@@ -28,4 +30,20 @@ async function borrar(req, res) {
   res.status(204).end();
 }
 
-module.exports = { abrir, listar, obtener, reemplazar, borrar };
+/** Cada uno se une a sí mismo: el `jugadorId` del cuerpo es opcional, pero no puede ser el de otro. */
+async function unirse(req, res) {
+  const { id: jugadorId } = req.user;
+  const pedido = req.body?.jugadorId ?? jugadorId;
+  if (String(pedido).toLowerCase() !== jugadorId) {
+    throw new AppError(403, 'FORBIDDEN', 'Solo puedes unirte tú a un partido');
+  }
+  const partido = await partidoJugadores.unirse(req.params.id, req.user, contextFrom(req));
+  res.status(201).location(`${BASE}/${partido.id}/jugadores/${jugadorId}`).json(partido);
+}
+
+async function salir(req, res) {
+  await partidoJugadores.salir(req.params.id, req.params.jugadorId, req.user, contextFrom(req));
+  res.status(204).end();
+}
+
+module.exports = { abrir, listar, obtener, reemplazar, borrar, unirse, salir };

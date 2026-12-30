@@ -1,13 +1,17 @@
+jest.mock('../../src/events/publisher', () => ({ publicar: jest.fn().mockResolvedValue(true) }));
+jest.mock('../../src/clients/space', () => require('../helpers/space').planHolgado());
+
 const { createApp } = require('../../src/app');
 const { Reserva } = require('../../src/models/Reserva');
 const { tokenFor, USERS } = require('../helpers/auth');
-const { IDS, enDias, cuerpo, insertar, cliente, fieldsOf } = require('../helpers/reservas');
+const { IDS, enDias, cuerpo, insertar, cliente, fieldsOf, guardarPistas } = require('../helpers/reservas');
 const db = require('../helpers/db');
 
 const { crear, eliminar } = cliente(createApp());
 const { CLUB, OTRO_CLUB, PISTA, OTRA_PISTA, LUCIA, PABLO } = IDS;
 
 beforeAll(db.connect);
+beforeEach(guardarPistas);
 afterEach(db.clear);
 afterAll(db.disconnect);
 
@@ -39,8 +43,8 @@ describe('POST /api/v1/reservas', () => {
     const res = await crear(cuerpo({ jugadorId: PABLO, estado: 'cancelada', precio: 0, abierta: true }));
 
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ jugadorId: LUCIA, estado: 'confirmada', abierta: false });
-    expect(res.body).not.toHaveProperty('precio');
+    // 1 h 30 min a 20 €/h: el precio lo calcula el servidor, no el 0 que venía.
+    expect(res.body).toMatchObject({ jugadorId: LUCIA, estado: 'confirmada', abierta: false, precio: 30 });
   });
 
   it('deja que un admin_club cree reservas en su club sin añadirse como jugador', async () => {
@@ -67,7 +71,7 @@ describe('POST /api/v1/reservas', () => {
   });
 
   it('devuelve 403 si un admin_club reserva en otro club', async () => {
-    const res = await crear(cuerpo({ clubId: OTRO_CLUB }), tokenFor('admin_club'));
+    const res = await crear(cuerpo({ clubId: OTRO_CLUB, pistaId: IDS.PISTA_OTRO_CLUB }), tokenFor('admin_club'));
 
     expect(res.status).toBe(403);
     expect(res.body.error).toBe('FORBIDDEN');
