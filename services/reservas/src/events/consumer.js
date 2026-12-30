@@ -2,7 +2,7 @@
 // después de guardar, hasta 3 reintentos y, si no, a la cola de fallidos (padelcloud.dlq).
 const { Error: MongooseError } = require('mongoose');
 const client = require('prom-client');
-const { register } = require('../middlewares/metrics');
+const { register, iniciarSeries } = require('../middlewares/metrics');
 const { ProcessedEvent } = require('../models/ProcessedEvent');
 const pistasMV = require('../services/pistasMV');
 const cancelaciones = require('../services/cancelaciones');
@@ -31,6 +31,10 @@ const consumidos = new client.Counter({
   help: 'Eventos de reservas.events por tipo y resultado (procesado, repetido, ignorado, reintento, dlq)',
   labelNames: ['type', 'resultado'],
   registers: [register],
+});
+iniciarSeries(consumidos, {
+  type: [...Object.keys(HANDLERS), 'otro'],
+  resultado: ['procesado', 'repetido', 'ignorado', 'reintento', 'dlq'],
 });
 // Un tipo desconocido cuenta como "otro", para no crear una serie por cada uno.
 const contar = (type, resultado) => consumidos.inc({ type: Object.hasOwn(HANDLERS, type) ? type : 'otro', resultado });

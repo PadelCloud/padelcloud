@@ -2,7 +2,7 @@
 // operación ya está guardada y no se deshace. Devuelve si el broker lo ha confirmado.
 const { randomUUID } = require('node:crypto');
 const client = require('prom-client');
-const { register } = require('../middlewares/metrics');
+const { register, iniciarSeries } = require('../middlewares/metrics');
 const broker = require('./broker');
 
 const INTENTOS = 3;
@@ -13,6 +13,7 @@ const publicados = new client.Counter({
   labelNames: ['type', 'resultado'],
   registers: [register],
 });
+iniciarSeries(publicados, { type: ['reserva.creada', 'reserva.cancelada'], resultado: ['publicado', 'fallido'] });
 
 const esperar = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
