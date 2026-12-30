@@ -43,6 +43,7 @@
 /services/ranking/                  @jesvii @Juanramire
 /infra/monitoring/                  @jesvii @Juanramire
 /infra/integration/tests/partidos.test.js  @jesvii @Juanramire
+/infra/integration/tests/ranking.test.js   @jesvii @Juanramire
 /.github/workflows/partidos.yml     @jesvii @Juanramire
 /.github/workflows/ranking.yml      @jesvii @Juanramire
 /frontend/src/features/partidos/    @jesvii @Juanramire
