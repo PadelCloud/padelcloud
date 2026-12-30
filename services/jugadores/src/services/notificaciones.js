@@ -3,8 +3,8 @@ const Jugador = require('../models/jugador');
 const { sendgrid } = require('../clients/sendgrid');
 const { reservaCancelada } = require('./emails');
 
-async function avisarCancelacion({ jugadores = [], inicio, motivo }) {
-  const ids = jugadores.filter((id) => mongoose.isValidObjectId(id));
+async function avisarCancelacion({ jugadores = [], inicio, motivo, canceladaPor }) {
+  const ids = jugadores.filter((id) => id !== canceladaPor && mongoose.isValidObjectId(id));
   const destinatarios = await Jugador.find({ _id: { $in: ids }, rol: 'jugador' }).select('nombre email');
 
   const resultados = await Promise.allSettled(

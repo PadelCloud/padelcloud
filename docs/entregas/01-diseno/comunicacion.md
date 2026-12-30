@@ -410,7 +410,7 @@ Si SPACE no responde, la operación se rechaza con `503 SERVICE_UNAVAILABLE` (`d
 
 ### Catálogo
 
-**`jugador.creado` · `jugador.actualizado`** — Jugadores → Partidos
+**`jugador.creado` · `jugador.actualizado`** — Jugadores → Partidos. Los eventos `jugador.*` solo se publican para cuentas `jugador`, no `admin_club`
 
 ```json
 { "jugadorId": "6751…600", "nombre": "Ana López", "nivel": 3.5, "elo": 1510, "ciudad": "Sevilla" }
@@ -463,10 +463,12 @@ Puede llegar **repetido para la misma pista con `id` distintos**: Clubes lo guar
   "jugadores": ["6751…600", "6751…601"], "inicio": "2026-12-05T18:00:00Z", "motivo": "lluvia" }
 ```
 
+Con `motivo: usuario`, `data` lleva además `canceladaPor` (opcional): el id de quien canceló, jugador o `admin_club`. Jugadores no le envía el email.
+
 | `motivo` | Origen | ¿Email a los jugadores? |
 |---|---|---|
 | `lluvia` | Job de lluvia | Sí |
-| `usuario` | `PUT` con `estado: cancelada` | Sí, a los demás jugadores |
+| `usuario` | `PUT` con `estado: cancelada` | Sí, menos a `canceladaPor` |
 | `eliminada` | `DELETE` (por ejemplo, la saga) | No |
 | `pista_eliminada` | Consumo de `pista.eliminada` | Sí |
 
