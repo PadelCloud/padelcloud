@@ -6,6 +6,7 @@ const { validar, cargarReserva, autorizar } = require('../../middlewares/autoriz
 const { puede } = require('../../policies/reservas');
 const { comprobarClaveInterna } = require('../../middlewares/claveInterna');
 const { cargarPista } = require('../../middlewares/pista');
+const { antelacionAlCrear, antelacionAlCambiarHora } = require('../../middlewares/plan');
 const { reglas } = require('../../validators/reservas');
 
 const router = Router();
@@ -15,11 +16,18 @@ const JUGADOR = { message: 'El jugador no es válido' };
 const ID_JUGADOR = { code: 'INVALID_ID', message: 'El id del jugador no es válido' };
 
 router.get('/', validar(reglas.listado, BUSQUEDA), controller.listar);
-router.post('/', validar(reglas.crear, RESERVA), cargarPista, autorizar(puede.crear), controller.crear);
+router.post('/', validar(reglas.crear, RESERVA), cargarPista, autorizar(puede.crear), antelacionAlCrear, controller.crear);
 // Antes que /:id, para que "ocupacion" no se tome por un id.
 router.get('/ocupacion', validar(reglas.ocupacion, BUSQUEDA), controller.ocupacion);
 router.get('/:id', cargarReserva, autorizar(puede.ver), controller.obtener);
-router.put('/:id', cargarReserva, validar(reglas.actualizar, RESERVA), autorizar(puede.modificar), controller.actualizar);
+router.put(
+  '/:id',
+  cargarReserva,
+  validar(reglas.actualizar, RESERVA),
+  autorizar(puede.modificar),
+  antelacionAlCambiarHora,
+  controller.actualizar,
+);
 router.delete('/:id', cargarReserva, autorizar(puede.eliminar), controller.eliminar);
 router.post(
   '/:id/jugadores',

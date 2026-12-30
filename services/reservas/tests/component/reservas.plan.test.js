@@ -1,0 +1,154 @@
+// Límites del plan del club de la pista (SPACE simulado): antelación y reservas al mes.
+jest.mock('../../src/events/publisher', () => ({ publicar: jest.fn().mockResolvedValue(true) }));
+jest.mock('../../src/clients/space', () => require('../helpers/space').planHolgado());
+
+const { createApp } = require('../../src/app');
+const space = require('../../src/clients/space');
+const { Reserva } = require('../../src/models/Reserva');
+const { planHolgado } = require('../helpers/space');
+const { tokenFor } = require('../helpers/auth');
+const { IDS, enDias, cuerpo, insertar, cliente, guardarPistas } = require('../helpers/reservas');
+const db = require('../helpers/db');
+
+const { crear, actualizar } = cliente(createApp());
+const { CLUB } = IDS;
+const LLENO = { cabe: false, limite: 100 };
+
+beforeAll(db.connect);
+beforeEach(async () => {
+  Object.entries(planHolgado()).forEach(([nombre, fn]) => space[nombre].mockReset().mockImplementation(fn));
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  await guardarPistas();
+});
+afterEach(async () => {
+  jest.restoreAllMocks();
+  await db.clear();
+});
+afterAll(db.disconnect);
+
+const enDiasDe = (dias) => cuerpo({ inicio: enDias(dias, '10:00'), fin: enDias(dias, '11:00') });
+
+describe('POST /api/v1/reservas · antelación del plan', () => {
+  it('lee la antelación del plan del club de la pista', async () => {
+    space.limite.mockResolvedValue(3);
+
+    expect((await crear(enDiasDe(2))).status).toBe(201);
+    expect(space.limite).toHaveBeenCalledWith(CLUB, 'antelacionDias');
+  });
+
+  it('devuelve 403 PLAN_LIMIT_EXCEEDED si la reserva va más allá y no consume cupo', async () => {
+    space.limite.mockResolvedValue(3);
+
+    const res = await crear(enDiasDe(5));
+
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({ error: 'PLAN_LIMIT_EXCEEDED', details: [{ field: 'antelacionDias', message: '3' }] });
+    expect(space.consumir).not.toHaveBeenCalled();
+  });
+
+  it('devuelve 503 (dependency: space) si SPACE no responde', async () => {
+    space.limite.mockRejectedValue(new Error('Breaker is open'));
+
+    const res = await crear(enDiasDe(2));
+
+    expect(res.status).toBe(503);
+    expect(res.body.details).toEqual([{ field: 'dependency', message: 'space' }]);
+  });
+
+  it('comprueba los permisos antes que el plan (403 FORBIDDEN, sin llamar a SPACE)', async () => {
+    const res = await crear(cuerpo({ clubId: IDS.OTRO_CLUB, pistaId: IDS.PISTA_OTRO_CLUB }), tokenFor('admin_club'));
+
+    expect(res.body.error).toBe('FORBIDDEN');
+    expect(space.limite).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/v1/reservas · reservas al mes', () => {
+  it('consume 1 de reservasMes del club al guardar', async () => {
+    expect((await crear(enDiasDe(2))).status).toBe(201);
+    expect(space.consumir).toHaveBeenCalledWith(CLUB, 'reservasOnline', 'reservasMes');
+    expect(space.revertir).not.toHaveBeenCalled();
+  });
+
+  it('devuelve 403 PLAN_LIMIT_EXCEEDED si el club ha gastado el cupo y no guarda nada', async () => {
+    space.consumir.mockResolvedValue(LLENO);
+
+    const res = await crear(enDiasDe(2));
+
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({ error: 'PLAN_LIMIT_EXCEEDED', details: [{ field: 'reservasMes', message: '100/100' }] });
+    expect(res.body.message).toMatch(/100 reservas este mes/);
+    expect(await Reserva.countDocuments()).toBe(0);
+  });
+
+  it('no consume si la reserva no es válida o choca (400 / 409 antes que el cupo)', async () => {
+    space.consumir.mockResolvedValue(LLENO);
+    await insertar({ inicio: enDias(2, '10:00'), fin: enDias(2, '11:00') });
+
+    expect((await crear(enDiasDe(2))).body.error).toBe('PISTA_OCUPADA');
+    expect((await crear(cuerpo({ inicio: enDias(-1, '10:00'), fin: enDias(-1, '11:00') }))).status).toBe(400);
+    expect(space.consumir).not.toHaveBeenCalled();
+  });
+
+  it('devuelve 503 y no guarda si SPACE no responde al consumir', async () => {
+    space.consumir.mockRejectedValue(new Error('SPACE respondió 500'));
+
+    const res = await crear(enDiasDe(2));
+
+    expect(res.status).toBe(503);
+    expect(await Reserva.countDocuments()).toBe(0);
+  });
+
+  it('revierte el consumo si falla al guardar', async () => {
+    jest.spyOn(Reserva, 'create').mockRejectedValue(new Error('Mongo caído'));
+
+    const res = await crear(enDiasDe(2));
+
+    expect(res.status).toBe(500);
+    expect(space.revertir).toHaveBeenCalledWith(CLUB, 'reservasOnline', 'consumo-1');
+  });
+
+  it('si tampoco se puede revertir, responde con el error original', async () => {
+    jest.spyOn(Reserva, 'create').mockRejectedValue(new Error('Mongo caído'));
+    space.revertir.mockRejectedValue(new Error('SPACE respondió 503'));
+
+    const res = await crear(enDiasDe(2));
+
+    expect(res.status).toBe(500);
+    expect(res.body.error).toBe('INTERNAL_ERROR');
+  });
+});
+
+describe('PUT /api/v1/reservas/:id · plan', () => {
+  const put = (reserva, cambios = {}) => ({
+    inicio: reserva.inicio.toISOString(), fin: reserva.fin.toISOString(), estado: 'confirmada', abierta: false, ...cambios,
+  });
+
+  it('devuelve 403 si la nueva hora va más allá de la antelación del plan', async () => {
+    const reserva = await insertar();
+    space.limite.mockResolvedValue(3);
+
+    const res = await actualizar(reserva.id, put(reserva, { inicio: enDias(5, '10:00'), fin: enDias(5, '11:00') }));
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe('PLAN_LIMIT_EXCEEDED');
+  });
+
+  it('cambiar la hora no consume cupo', async () => {
+    const reserva = await insertar();
+
+    const res = await actualizar(reserva.id, put(reserva, { inicio: enDias(3, '10:00'), fin: enDias(3, '11:00') }));
+
+    expect(res.status).toBe(200);
+    expect(space.consumir).not.toHaveBeenCalled();
+  });
+
+  it('sin cambiar la hora no llama a SPACE (abrir o cancelar funcionan con SPACE caído)', async () => {
+    const reserva = await insertar();
+    space.limite.mockRejectedValue(new Error('Breaker is open'));
+
+    expect((await actualizar(reserva.id, put(reserva, { abierta: true }))).status).toBe(200);
+    expect((await actualizar(reserva.id, put(reserva, { estado: 'cancelada' }))).status).toBe(200);
+    expect(space.limite).not.toHaveBeenCalled();
+  });
+});

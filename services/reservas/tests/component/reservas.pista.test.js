@@ -1,6 +1,7 @@
 // La pista de la reserva: de PistaMV o, si falta, de Clubes. De ella salen el club, el
 // horario y el precio.
 jest.mock('../../src/events/publisher', () => ({ publicar: jest.fn().mockResolvedValue(true) }));
+jest.mock('../../src/clients/space', () => require('../helpers/space').planHolgado());
 jest.mock('../../src/clients/clubes', () => ({ obtenerPista: jest.fn() }));
 
 const { createApp } = require('../../src/app');

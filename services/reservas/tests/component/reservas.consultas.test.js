@@ -1,3 +1,4 @@
+jest.mock('../../src/clients/space', () => require('../helpers/space').planHolgado());
 const { createApp } = require('../../src/app');
 const { tokenFor } = require('../helpers/auth');
 const { IDS, enDias, insertar, cliente, fieldsOf, guardarPistas } = require('../helpers/reservas');

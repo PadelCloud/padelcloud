@@ -1,4 +1,5 @@
 jest.mock('../../src/events/publisher', () => ({ publicar: jest.fn().mockResolvedValue(true) }));
+jest.mock('../../src/clients/space', () => require('../helpers/space').planHolgado());
 
 const { publicar } = require('../../src/events/publisher');
 const { createApp } = require('../../src/app');

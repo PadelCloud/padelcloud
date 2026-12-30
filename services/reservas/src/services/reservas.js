@@ -10,6 +10,8 @@ const cancelaciones = require('./cancelaciones');
 const pistasMV = require('./pistasMV');
 const { estaAbierto, precioDe } = require('./horario');
 const { llamarA } = require('../errors/dependencias');
+const { conConsumo } = require('./plan');
+const { limites, cambiaLaHora } = require('../policies/plan');
 
 // ---------- Reglas ----------
 // El creador juega la reserva: si es un jugador y no se ha incluido, se añade.
@@ -42,9 +44,6 @@ async function pistaDe(reserva) {
   if (!pista) throw new AppError(409, 'INVALID_STATE', 'La pista de la reserva ya no existe');
   return pista;
 }
-
-const cambiaLaHora = (reserva, { inicio, fin }) =>
-  reserva.inicio.getTime() !== inicio.getTime() || reserva.fin.getTime() !== fin.getTime();
 
 // Reservas confirmadas que se solapan con [inicio, fin): empiezan antes de que acabe
 // esta y acaban después de que empiece. Las canceladas no ocupan la pista.
@@ -122,17 +121,18 @@ const datosDeCreada = (r) => ({
 });
 
 // ---------- Casos de uso ----------
-// `pista`: la de PistaMV que ha cargado el middleware cargarPista (precio y horario).
+// `pista`: la de PistaMV que ha cargado el middleware cargarPista (precio y horario). La
+// antelación del plan la comprueba la ruta; reservasMes se consume al final, al guardar.
 async function crear(datos, user, pista) {
   comprobarInicioFuturo(datos.inicio);
   comprobarHorario(pista, datos);
-  // TODO: límites del plan del club en SPACE (reservas al mes y antelación).
   await comprobarPistaLibre(datos);
   const jugadores = jugadoresDe(user, datos.jugadores);
   await comprobarJugadoresLibres(jugadores, datos);
 
   const precio = precioDe(pista.precioHora, datos.inicio, datos.fin);
-  const reserva = await Reserva.create({ ...datos, jugadorId: user.id, jugadores, precio });
+  const reserva = await conConsumo(String(pista.clubId), limites.reservasMes, () =>
+    Reserva.create({ ...datos, jugadorId: user.id, jugadores, precio }));
   // Sin esperar: la reserva ya está guardada y el publicador nunca lanza.
   publicar('reserva.creada', datosDeCreada(reserva));
   return reserva;
