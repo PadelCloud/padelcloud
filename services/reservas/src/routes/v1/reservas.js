@@ -17,8 +17,9 @@ const ID_JUGADOR = { code: 'INVALID_ID', message: 'El id del jugador no es váli
 
 router.get('/', validar(reglas.listado, BUSQUEDA), controller.listar);
 router.post('/', validar(reglas.crear, RESERVA), cargarPista, autorizar(puede.crear), antelacionAlCrear, controller.crear);
-// Antes que /:id, para que "ocupacion" no se tome por un id.
+// Antes que /:id, para que "ocupacion" y "condiciones" no se tomen por un id.
 router.get('/ocupacion', validar(reglas.ocupacion, BUSQUEDA), controller.ocupacion);
+router.get('/condiciones', validar(reglas.condiciones, BUSQUEDA), controller.condiciones);
 router.get('/:id', cargarReserva, autorizar(puede.ver), controller.obtener);
 router.put(
   '/:id',

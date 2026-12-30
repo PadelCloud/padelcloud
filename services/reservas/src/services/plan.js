@@ -3,8 +3,9 @@
 // consumo se revierte (infra/pricing/README.md §3.3).
 const client = require('prom-client');
 const space = require('../clients/space');
+const { RespuestaError } = require('../clients/http');
 const { AppError } = require('../errors/AppError');
-const { llamarA } = require('../errors/dependencias');
+const { llamarA, noDisponible } = require('../errors/dependencias');
 const { register } = require('../middlewares/metrics');
 
 const revertidos = new client.Counter({
@@ -41,4 +42,21 @@ async function conConsumo(clubId, regla, operacion) {
   }
 }
 
-module.exports = { conConsumo };
+// SPACE responde 404 si el club no tiene contrato: para quien pregunta, el club no existe.
+async function consultarPlan(clubId) {
+  try {
+    return await Promise.all([space.limite(clubId, 'antelacionDias'), space.tieneCancelacionLluvia(clubId)]);
+  } catch (err) {
+    if (err instanceof RespuestaError && err.status === 404) throw new AppError(404, 'NOT_FOUND', 'El club no existe');
+    throw err;
+  }
+}
+
+// GET /reservas/condiciones: lo que el plan del club permite al reservar, para la pantalla.
+async function condiciones(clubId) {
+  const [antelacionDias, cancelacionLluvia] = await llamarA('space', () => consultarPlan(clubId));
+  if (typeof antelacionDias !== 'number') throw noDisponible('space');
+  return { clubId, antelacionDias, cancelacionLluvia };
+}
+
+module.exports = { conConsumo, condiciones };

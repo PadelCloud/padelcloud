@@ -1,6 +1,7 @@
 // Capa HTTP de reservas: toma lo que han dejado los middlewares (req.user, req.datos,
 // req.reserva), llama al servicio y elige el código y la respuesta. Sin lógica de negocio.
 const reservasService = require('../services/reservas');
+const planService = require('../services/plan');
 
 // GET /api/v1/reservas → 200 [reservas] + X-Total-Count
 async function listar(req, res) {
@@ -11,6 +12,11 @@ async function listar(req, res) {
 // GET /api/v1/reservas/ocupacion → 200 [{ pistaId, inicio, fin, tuya }]
 async function ocupacion(req, res) {
   res.json(await reservasService.ocupacion(req.datos, req.user));
+}
+
+// GET /api/v1/reservas/condiciones?clubId= → 200 { clubId, antelacionDias, cancelacionLluvia }
+async function condiciones(req, res) {
+  res.json(await planService.condiciones(req.datos.clubId));
 }
 
 // GET /api/v1/reservas/:id → 200
@@ -48,4 +54,4 @@ async function eliminar(req, res) {
   res.status(204).end();
 }
 
-module.exports = { listar, ocupacion, obtener, crear, actualizar, anadirJugador, quitarJugador, eliminar };
+module.exports = { listar, ocupacion, condiciones, obtener, crear, actualizar, anadirJugador, quitarJugador, eliminar };

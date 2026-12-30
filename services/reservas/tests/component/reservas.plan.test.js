@@ -2,7 +2,9 @@
 jest.mock('../../src/events/publisher', () => ({ publicar: jest.fn().mockResolvedValue(true) }));
 jest.mock('../../src/clients/space', () => require('../helpers/space').planHolgado());
 
+const request = require('supertest');
 const { createApp } = require('../../src/app');
+const { RespuestaError } = require('../../src/clients/http');
 const space = require('../../src/clients/space');
 const { Reserva } = require('../../src/models/Reserva');
 const { planHolgado } = require('../helpers/space');
@@ -150,5 +152,42 @@ describe('PUT /api/v1/reservas/:id · plan', () => {
     expect((await actualizar(reserva.id, put(reserva, { abierta: true }))).status).toBe(200);
     expect((await actualizar(reserva.id, put(reserva, { estado: 'cancelada' }))).status).toBe(200);
     expect(space.limite).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/v1/reservas/condiciones', () => {
+  const app = createApp();
+  const condiciones = (clubId) =>
+    request(app).get('/api/v1/reservas/condiciones').query(clubId ? { clubId } : {}).set('Authorization', `Bearer ${tokenFor('jugador')}`);
+
+  it('devuelve la antelación y la lluvia del plan del club, leídas de SPACE', async () => {
+    space.limite.mockResolvedValue(7);
+    space.tieneCancelacionLluvia.mockResolvedValue(true);
+
+    const res = await condiciones(CLUB);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ clubId: CLUB, antelacionDias: 7, cancelacionLluvia: true });
+    expect(space.limite).toHaveBeenCalledWith(CLUB, 'antelacionDias');
+  });
+
+  it('devuelve 400 si falta el clubId o no es un id', async () => {
+    expect((await condiciones()).status).toBe(400);
+    expect((await condiciones('abc')).status).toBe(400);
+  });
+
+  it('devuelve 404 si SPACE no conoce el club', async () => {
+    space.limite.mockRejectedValue(new RespuestaError('SPACE', 404));
+
+    expect((await condiciones(CLUB)).status).toBe(404);
+  });
+
+  it('devuelve 503 (dependency: space) si SPACE no responde', async () => {
+    space.tieneCancelacionLluvia.mockRejectedValue(new Error('Breaker is open'));
+
+    const res = await condiciones(CLUB);
+
+    expect(res.status).toBe(503);
+    expect(res.body.details).toEqual([{ field: 'dependency', message: 'space' }]);
   });
 });

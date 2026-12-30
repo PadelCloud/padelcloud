@@ -73,6 +73,9 @@ const reglas = {
     fechaHora('desde', query),
     fechaHora('hasta', query).bail().custom(intervaloDeOcupacion),
   ],
+
+  // GET /reservas/condiciones?clubId=
+  condiciones: [id('clubId', query)],
 };
 
 module.exports = { reglas };

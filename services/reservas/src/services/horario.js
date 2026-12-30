@@ -5,9 +5,18 @@ const ZONA = 'Europe/Madrid';
 const DIAS = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
 const MS_MIN = 60_000;
 
+const MS_DIA = 86_400_000;
+
 const formato = new Intl.DateTimeFormat('en-US', {
   timeZone: ZONA, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
+const formatoFecha = new Intl.DateTimeFormat('en-CA', { timeZone: ZONA, year: 'numeric', month: '2-digit', day: '2-digit' });
+
+// Número de día (desde 1970) de la fecha de España: para contar días de calendario.
+const diaDe = (fecha) => Date.parse(formatoFecha.format(fecha)) / MS_DIA;
+
+// Días de calendario, en hora de España, de `desde` a `hasta` (hoy → 0, mañana → 1…).
+const diasEntre = (desde, hasta) => diaDe(hasta) - diaDe(desde);
 
 // Día de la semana (1 = lunes) y minuto del día de una fecha, en hora de España.
 function horaLocal(fecha) {
@@ -39,4 +48,4 @@ function precioDe(precioHora, inicio, fin) {
   return Math.round(precioHora * (minutosEntre(inicio, fin) / 60) * 100) / 100;
 }
 
-module.exports = { estaAbierto, precioDe };
+module.exports = { estaAbierto, precioDe, diasEntre };

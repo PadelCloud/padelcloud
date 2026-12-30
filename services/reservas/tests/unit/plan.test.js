@@ -1,11 +1,25 @@
 const { limites, cambiaLaHora } = require('../../src/policies/plan');
 
-describe('limites.antelacion', () => {
-  const ahora = new Date('2027-01-04T10:00:00Z');
-  const enHoras = (h) => ({ inicio: new Date(ahora.getTime() + h * 3_600_000) });
+describe('limites.antelacion (días de calendario en hora de España)', () => {
+  // Lunes 4 de enero de 2027 a las 10:00 en España (09:00 UTC).
+  const ahora = new Date('2027-01-04T09:00:00Z');
+  const cumple = (iso, dias = 3) => limites.antelacion.cumple({ inicio: new Date(iso) }, dias, ahora);
 
-  it.each([[71, true], [72, true], [73, false]])('a %i horas con 3 días de antelación → %s', (horas, esperado) => {
-    expect(limites.antelacion.cumple(enHoras(horas), 3, ahora)).toBe(esperado);
+  it('deja reservar el último día a cualquier hora, aunque pasen más de 3 × 24 h', () => {
+    expect(cumple('2027-01-07T21:00:00Z')).toBe(true); // jueves 22:00
+  });
+
+  it('no deja reservar el día siguiente al último', () => {
+    expect(cumple('2027-01-08T08:00:00Z')).toBe(false); // viernes 09:00
+  });
+
+  it('cuenta el día en hora de España, no en UTC', () => {
+    // 23:30 UTC del jueves ya es viernes en España.
+    expect(cumple('2027-01-07T23:30:00Z')).toBe(false);
+  });
+
+  it('hoy siempre está dentro', () => {
+    expect(cumple('2027-01-04T20:00:00Z', 0)).toBe(true);
   });
 });
 
