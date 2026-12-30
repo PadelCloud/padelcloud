@@ -33,10 +33,24 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p3--reservas). Resume aquí lo que
 | 2026-12-28 | `/health` no tiene en cuenta RabbitMQ, igual que Jugadores y Partidos | Responder `503` sin broker (comunicacion.md §9) | La API funciona sin broker, y un `503` haría que se reiniciara el contenedor sin motivo |
 | 2026-12-30 | Métricas ([metrics.js](../../services/reservas/src/middlewares/metrics.js)): los errores llevan la ruta completa, igual que los aciertos (un `401`, solo `/api/v1/reservas`), y las series conocidas se crean a 0 al arrancar | Dejar la etiqueta que da Express | Express quita el prefijo al salir con un error: un panel que filtre por `/api/.*` no vería ninguno. Una serie que nace en 1 no cuenta en `increase()` |
 | 2026-12-30 | `circuito_estado{dependencia}` para OpenWeather, Clubes y SPACE, con el nombre y los valores de Clubes (sustituye a `openweather_circuito_estado`). Del [job de lluvia](../../services/reservas/src/jobs/lluvia.js), `lluvia_job_ultima_pasada_timestamp_seconds` y `lluvia_reservas_revisadas_total{resultado}` | Una métrica por dependencia | Una sola consulta pinta los tres circuitos. La hora de la última pasada permite ver si el job se ha parado |
+| 2026-12-30 | Panel propio de Grafana (avanzada j) en [`infra/monitoring/grafana/dashboards/reservas.json`](../../infra/monitoring/grafana/dashboards/reservas.json): API (sin `/health` ni `/metrics`), reservas, job de lluvia, circuit breakers y eventos. Las reservas creadas se cuentan por su evento `reserva.creada`, publicado o fallido | Panel solo HTTP · contarlas por los `POST` con `201` | Que se vean funcionando las otras avanzadas: (b) eventos `pista.*`, (d) consultas a OpenWeather y (g) circuitos. La serie del `201` no nace a 0, así que `increase()` se dejaría la primera reserva |
+| 2026-12-30 | El [entorno de mocks](../../services/reservas/docker-compose.mock.yml) incluye con `include:` el RabbitMQ de [infra/rabbitmq/](../../infra/rabbitmq/README.md), y su [nginx](../../services/reservas/dev/mocks/gateway/nginx.conf) resuelve los nombres con el DNS de Docker en cada petición (caché de 5 s) | La imagen oficial de RabbitMQ · reiniciar el nginx a mano | La imagen oficial no tiene el exchange `padelcloud.events` y todos los eventos fallaban. nginx se quedaba con la IP del arranque y daba `502` al recrear Reservas o los mocks |
 
 ## 3. Desarrollo final
 
 Qué se ha implementado al final (endpoints, modelos, eventos, características avanzadas), con enlaces al código.
+
+**Métricas y panel, avanzada (j)**: métricas HTTP, `GET /metrics` y estado de los circuitos en [middlewares/metrics.js](../../services/reservas/src/middlewares/metrics.js). Las de negocio salen de las [cancelaciones](../../services/reservas/src/services/cancelaciones.js), el [job de lluvia](../../services/reservas/src/jobs/lluvia.js), el [cliente de OpenWeather](../../services/reservas/src/clients/openWeather.js) y los eventos [publicados](../../services/reservas/src/events/publisher.js) y [consumidos](../../services/reservas/src/events/consumer.js). Panel propio en [reservas.json](../../infra/monitoring/grafana/dashboards/reservas.json). Tests: [unit/metrics.test.js](../../services/reservas/tests/unit/metrics.test.js), [component/technical.test.js](../../services/reservas/tests/component/technical.test.js) y [component/lluvia.job.test.js](../../services/reservas/tests/component/lluvia.job.test.js).
+
+![Panel de Grafana de Reservas](img/grafana-reservas.png)
+
+La captura es del entorno de mocks con actividad de prueba y el job de lluvia cada minuto (`LLUVIA_CRON`). Para verlo en local, desde `services/reservas/`:
+
+```bash
+docker compose -f docker-compose.mock.yml -f ../../infra/monitoring/docker-compose.yml --profile front up -d --build
+```
+
+Se abre en http://localhost:3001 (admin / admin), en **Dashboards → PadelCloud → Reservas (P3)**. Con el compose global también sale.
 
 ## 4. Cambios en contratos compartidos
 
