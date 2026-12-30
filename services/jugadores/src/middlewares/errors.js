@@ -33,6 +33,10 @@ function toAppError(err) {
   if (err.type === 'entity.parse.failed') {
     return new AppError(400, 'VALIDATION_ERROR', 'El cuerpo de la petición no es JSON válido');
   }
+  // Errores de Express y de express.json() por una petición mal formada (tamaño, charset, URL mal codificada).
+  if (err.status >= 400 && err.status < 500) {
+    return new AppError(400, 'VALIDATION_ERROR', 'La petición no es válida');
+  }
   return null;
 }
 

@@ -6,16 +6,16 @@ import CourtArt from '../../../components/CourtArt.jsx';
 import Drawer from '../../../components/Drawer.jsx';
 import ErrorNotice from '../../../components/ErrorNotice.jsx';
 import Notice from '../../../components/Notice.jsx';
-import { hasFeature } from '../../../plan/plans.js';
 import { formatEur, formatTime } from '../../../utils/format.js';
 import { diaLargo, duracionTexto, precioDe } from '../horario.js';
 import BuscadorJugadores from './BuscadorJugadores.jsx';
 
 const MAX_JUGADORES = 4;
 
-function AvisoTiempo({ pista, plan }) {
+/** `cancelacionLluvia`: si el plan del club la incluye (de GET /reservas/condiciones) */
+function AvisoTiempo({ pista, cancelacionLluvia }) {
   if (!pista.exterior) return <Notice icon={Umbrella}>Pista cubierta: se juega aunque llueva.</Notice>;
-  if (hasFeature(plan, 'cancelacionLluvia')) {
+  if (cancelacionLluvia) {
     return <Notice icon={CloudSun}>Pista exterior. Si la previsión de lluvia supera el 70 %, cancelamos la reserva sin coste y os avisamos por email.</Notice>;
   }
   return <Notice kind="warn" icon={TriangleAlert}>Pista exterior. Este club no cancela automáticamente por lluvia: si llueve, tendrás que cancelar tú.</Notice>;
@@ -68,7 +68,7 @@ function Jugadores({ me, companeros, onChange }) {
  * Confirmar reserva (como bookingDrawer del mockup). `seleccion` = { pista, inicio, fin };
  * `companeros` = [{ id, nombre }] elegidos para jugar, sin contar al que reserva.
  */
-export default function BookingDrawer({ club, turf, seleccion, me, companeros, onCompaneros, error, saving, onConfirm, onClose }) {
+export default function BookingDrawer({ club, cancelacionLluvia, turf, seleccion, me, companeros, onCompaneros, error, saving, onConfirm, onClose }) {
   const s = seleccion;
   const precio = s && precioDe(s.pista, s.inicio, s.fin);
   return (
@@ -101,7 +101,7 @@ export default function BookingDrawer({ club, turf, seleccion, me, companeros, o
               </span>
             </dd>
           </dl>
-          <AvisoTiempo pista={s.pista} plan={club.plan} />
+          <AvisoTiempo pista={s.pista} cancelacionLluvia={cancelacionLluvia} />
           <Jugadores me={me} companeros={companeros} onChange={onCompaneros} />
           <ErrorNotice error={error} />
         </>

@@ -1,9 +1,10 @@
 jest.mock('../../src/events/publisher', () => ({ publicar: jest.fn().mockResolvedValue(true) }));
+jest.mock('../../src/clients/space', () => require('../helpers/space').planHolgado());
 
 const request = require('supertest');
 const { createApp } = require('../../src/app');
 const db = require('../helpers/db');
-const { cliente, cuerpo } = require('../helpers/reservas');
+const { cliente, cuerpo, guardarPistas } = require('../helpers/reservas');
 
 const app = createApp();
 
@@ -43,6 +44,7 @@ describe('GET /metrics', () => {
   });
 
   it('un error lleva la misma ruta que un acierto', async () => {
+    await guardarPistas();
     const reservas = cliente(app);
     await reservas.crear(cuerpo()); // 201
     await reservas.crear(cuerpo()); // 409

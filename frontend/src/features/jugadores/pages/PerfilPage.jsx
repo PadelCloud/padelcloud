@@ -127,7 +127,7 @@ export default function PerfilPage() {
   if (loading && !data) return <Skeleton height={420} />;
   if (error) return <ErrorNotice error={error} onRetry={reload} />;
 
-  const resumen = data.rol === 'jugador' ? `Nivel ${formatNivel(data.nivel)} ·ELO ${data.elo} · ${data.ciudad}` : 'Cuenta de gestor de club';
+  const resumen = data.rol === 'jugador' ? `Nivel ${formatNivel(data.nivel)} · ELO ${data.elo} · ${data.ciudad}` : 'Cuenta de gestor de club';
 
   return (
     <>

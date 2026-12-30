@@ -13,7 +13,9 @@
 #
 # Frontend con recarga en caliente: en frontend/ ejecuta `npm run dev`, que ya apunta al
 # gateway en http://localhost:8080. Cuentas de prueba (contraseña padel1234): las jugadoras
-# lucia@ y ana@padelcloud.test, y los admins carmen@ y pablo@padelcloud.test.
+# lucia@ y ana@padelcloud.test, y los admins carmen@, pablo@ y pruebas@padelcloud.test.
+# «Club Pruebas Básico» tiene solo 3 reservas al mes para probar el límite del plan: la cuenta
+# se guarda en el mock y vuelve a 0 al reiniciar mock-servicios.
 
 include:
   - ../../infra/rabbitmq/docker-compose.yml   # RabbitMQ con el exchange, las colas y la DLQ ya creados

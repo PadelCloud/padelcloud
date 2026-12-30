@@ -1,12 +1,14 @@
+jest.mock('../../src/clients/space', () => require('../helpers/space').planHolgado());
 const { createApp } = require('../../src/app');
 const { tokenFor } = require('../helpers/auth');
-const { IDS, enDias, insertar, cliente, fieldsOf } = require('../helpers/reservas');
+const { IDS, enDias, insertar, cliente, fieldsOf, guardarPistas } = require('../helpers/reservas');
 const db = require('../helpers/db');
 
 const { listar, obtener, ocupacion } = cliente(createApp());
 const { CLUB, OTRO_CLUB, PISTA, OTRA_PISTA, LUCIA, PABLO, ANA } = IDS;
 
 beforeAll(db.connect);
+beforeEach(guardarPistas);
 afterEach(db.clear);
 afterAll(db.disconnect);
 
