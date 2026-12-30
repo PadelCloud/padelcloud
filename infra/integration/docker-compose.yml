@@ -1,0 +1,20 @@
+# Añadido al compose global para los tests de integración: Nominatim de mentira, para que la CI no
+# dependa de un servicio público. Se usa con `npm run up` (guía: docs/infra/README.md).
+# Docker resuelve las rutas desde la carpeta del primer fichero (infra/).
+services:
+  clubes:
+    environment:
+      GEOCODING_URL: http://geocoding-stub:8088
+      GEOCODING_MIN_INTERVAL_MS: 1
+
+  geocoding-stub:
+    image: node:24-alpine
+    command: node /stub.js
+    init: true
+    volumes:
+      - ./integration/geocoding-stub.js:/stub.js:ro
+    healthcheck:
+      test: wget -qO- http://localhost:8088/search || exit 1
+      interval: 2s
+      timeout: 2s
+      retries: 10

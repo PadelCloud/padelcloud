@@ -9,6 +9,7 @@
 /services/jugadores/                @Jesus-Pons @estlopper
 /gateway/                           @Jesus-Pons @estlopper
 /infra/docker-compose.yml           @Jesus-Pons @estlopper
+/infra/integration/                 @Jesus-Pons @estlopper
 /.github/workflows/integration.yml  @Jesus-Pons @estlopper
 /.github/workflows/deploy.yml       @Jesus-Pons @estlopper
 /.github/workflows/ci.yml           @Jesus-Pons @estlopper

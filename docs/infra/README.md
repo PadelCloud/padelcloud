@@ -22,6 +22,7 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#8-estructura-del-monorepo). Resume
 | 2026-12-11 (P4) | **Monitorización** en `infra/monitoring/` con su propio compose, que el global incluye con `include:` (igual que RabbitMQ). Prometheus y Grafana con imágenes propias (configuración copiada dentro, contexto en la raíz) | Montar los ficheros con volúmenes | El mismo Dockerfile sirve en local, en la CI y en Kubero, que no monta ficheros |
 | 2026-12-11 (P4) | Prometheus recoge `/metrics` de `gateway`, `jugadores`, `clubes`, `reservas`, `partidos` y `rabbitmq` cada 15 s, con la etiqueta `service`. Grafana arranca con la fuente de datos `Prometheus` y carga los paneles de `infra/monitoring/grafana/dashboards/` | Que cada pareja configure su scraping | Nadie tiene que tocar la configuración: basta con exponer `/metrics` y estar en el compose con su nombre |
 | 2026-12-11 (P4) | Métricas HTTP comunes: `http_requests_total` y `http_request_duration_seconds` con `method`, `route` y `status` (las que ya usan Jugadores y el gateway) | Nombres libres por servicio | Así el panel general de la aplicación funciona igual con todos los servicios |
+| 2026-12-28 (P1) | **Tests de integración** en `infra/integration/` con Jest contra el gateway, y [`integration.yml`](../../.github/workflows/integration.yml) solo en `pull_request`. Los escenarios de todas las parejas van en esa carpeta, un fichero por servicio | Que cada pareja levante el compose global en su workflow · ejecutarlo también en push | Se levanta el entorno una sola vez por PR. En push no está en la lista de `deploy.yml` y podría bloquear el CD |
 
 ## Entorno local completo
 
@@ -158,6 +159,30 @@ El gateway publica la documentación de cada servicio en `/api/v1/docs/<servicio
 3. Si el `Dockerfile` no copia ya el `openapi.yaml`, añadid `COPY services/<servicio>/openapi.yaml ./`.
 
 No hace falta tocar el gateway: cada servicio con URL configurada aparece en el desplegable.
+
+## Tests de integración (para todas las parejas)
+
+[integration.yml](../../.github/workflows/integration.yml) levanta los servicios del compose global en cada PR a `dev` o `main` y lanza los tests de [infra/integration/](../../infra/integration/) contra el gateway, como si fueran el frontend.
+
+**En local**, desde `infra/integration/` (con el compose global parado, porque usan los mismos puertos):
+
+```bash
+npm ci
+npm run up      # construye y levanta los servicios
+npm test
+npm run logs    # si algo falla
+npm run down    # para y borra los datos de los tests
+```
+
+Usa un proyecto de Compose propio (`padelcloud-integration`), así que `npm run down` no toca los datos del entorno global.
+
+**Para añadir vuestros escenarios:**
+
+1. Cread `infra/integration/tests/<servicio>.test.js`. [jugadores.test.js](../../infra/integration/tests/jugadores.test.js) sirve de ejemplo: [helpers/api.js](../../infra/integration/helpers/api.js) registra cuentas y llama al gateway, y [helpers/waitFor.js](../../infra/integration/helpers/waitFor.js) espera a que llegue un evento.
+2. Si necesitáis un servicio que aún no se levanta, añadidlo a [infra/docker-compose.yml](../../infra/docker-compose.yml) y al script `up` de [package.json](../../infra/integration/package.json).
+3. Cada test crea sus propios datos: no contéis con una base de datos vacía ni con lo que deje otro test.
+
+El alta de un club usa un Nominatim de mentira que sitúa cualquier dirección en Sevilla. Las fotos y la baja de un club necesitan R2, que aquí no está.
 
 ## 3. Desarrollo final
 

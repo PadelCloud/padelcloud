@@ -1,0 +1,42 @@
+name: integration
+
+# Levanta el compose global y prueba los flujos entre servicios a través del gateway.
+# Solo en pull_request: en push no está en la lista de deploy.yml y podría bloquear el CD.
+# Guía para añadir escenarios: docs/infra/README.md#tests-de-integración-para-todas-las-parejas
+on:
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    name: integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: infra/integration
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: infra/integration/package-lock.json
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Levantar los servicios
+        run: npm run up
+      - name: Tests de integración
+        run: npm test
+      - name: Logs de los contenedores
+        if: failure()
+        run: npm run logs
