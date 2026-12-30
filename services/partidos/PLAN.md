@@ -37,7 +37,7 @@ Leyenda de lo que cubre cada tarea:
 | Deshacer transacciones distribuidas (saga de torneo) · **P4 responsable** | ✔ Saga hecha (T21), probada con mocks y, en los tests de integración (T45), con Reservas y SPACE reales: confirmado y compensación |
 | Límites de uso en el pricing (`torneosMes`) | ✔ Hecho en la saga (T21), probado con mocks y con el mock de SPACE del compose (T45): un club Pro crea torneos |
 | Cola de mensajes (publicar `partido.jugado`, `elo.actualizado`; consumir `jugador.*`, `reserva.cancelada`) | ◐ Publicar (T40) y consumir (T41), hechos; falta que P3 enlace `elo.actualizado` a `partidos.events` (T48) |
-| Tests de integración en CI (escenarios de nuestros flujos para `integration.yml` de P1) | ☐ |
+| Tests de integración en CI (escenarios de nuestros flujos para `integration.yml` de P1) | ✔ T45: abrir partido y unirse, resultado → ELO y saga (confirmado, compensación y club sin torneos), en [`infra/integration/tests/partidos.test.js`](../../infra/integration/tests/partidos.test.js) |
 
 | Otros requisitos de nivel | Nivel | Estado |
 |---|---|---|
