@@ -151,7 +151,7 @@ No se devuelven trazas, mensajes internos de Mongo ni datos de otros usuarios.
 | 403 | `FEATURE_NOT_IN_PLAN` | El plan del club no incluye la funcionalidad | Crear torneo en un club Básico |
 | 403 | `PLAN_LIMIT_EXCEEDED` | El club ha agotado un límite de uso | 101.ª reserva del mes en un club Básico |
 | 404 | `NOT_FOUND` | El recurso no existe | `GET /partidos/{id}` borrado |
-| 409 | `CONFLICT` | Conflicto genérico con el estado actual | — |
+| 409 | `CONFLICT` | Conflicto genérico con el estado actual | Borrar la cuenta de un gestor que tiene un club |
 | 409 | `EMAIL_ALREADY_EXISTS` | Registro con un email ya usado | `POST /jugadores` |
 | 409 | `PISTA_OCUPADA` | Solape con otra reserva confirmada | `POST /reservas` |
 | 409 | `PLAN_DOWNGRADE_CONFLICT` | Bajar de plan superando sus límites | 5 pistas al pasar a Básico |

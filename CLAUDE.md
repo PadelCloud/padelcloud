@@ -133,7 +133,7 @@ Perfiles de jugador, nivel/ELO y emisión del JWT.
 | GET | `/api/v1/jugadores?nivel=&ciudad=` | 200 |
 | GET | `/api/v1/jugadores/{id}` | 200 · 404 |
 | PUT | `/api/v1/jugadores/{id}` | 200 · 400 · 403 · 404 |
-| DELETE | `/api/v1/jugadores/{id}` | 204 · 403 · 404 |
+| DELETE | `/api/v1/jugadores/{id}` | 204 · 403 · 404 · 409 (gestiona un club) |
 
 **Modelo `Jugador`**: `nombre`, `email` (único), `passwordHash`, `nivel` (1.0–7.0), `elo`, `posicion` (`drive | reves | indiferente`), `ciudad`, `disponibilidad: Franja[]`, `rol` (`jugador | admin_club`), `clubId?` (solo `admin_club`).
 

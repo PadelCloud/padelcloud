@@ -39,6 +39,7 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p1--jugadores). Resume aquí lo qu
 | 2026-12-07 | El contador del límite vive en memoria del proceso | Redis | Jugadores se despliega con **una sola réplica** en Kubero (decisión de P1), así que el contador es único |
 | 2026-12-07 | `TRUST_PROXY` como en el gateway (**en Kubero: `TRUST_PROXY=loopback, uniquelocal`**) y el gateway reenvía `X-Forwarded-For` (`xfwd`) | Limitar por la IP de la conexión | Detrás del gateway todas las peticiones llegan desde su IP: sin esto, todos los usuarios compartirían los 5 intentos |
 | 2026-12-07 | `openapi.yaml` en la raíz del servicio, servido con Swagger UI en `/api/v1/docs` y en JSON en `/api/v1/docs/openapi.json`. Un test comprueba que documenta exactamente los endpoints implementados | Generarlo desde el código | El contrato se lee y se revisa como un documento; el test evita que se desfase |
+| 2026-12-30 | Un `admin_club` no puede borrar su cuenta mientras gestione un club: `DELETE /jugadores/{id}` devuelve `409 CONFLICT` si `clubId` no es `null`; primero tiene que dar de baja su club. **Limitación conocida:** si borra la cuenta entre el alta del club y la llegada del evento `club.creado`, el club se queda sin gestor | Borrar la cuenta y dejar el club sin gestor | Evita dejar un club huérfano sin nadie que pueda gestionarlo o darlo de baja. El filtro `clubId: null` va en el propio `findOneAndDelete` para evitar la carrera si el club se asigna entre medias |
 
 ## Claves y tokens de desarrollo (para todas las parejas)
 
@@ -79,3 +80,5 @@ Cambios que afectan a otras parejas (API, eventos, pricing): qué cambia, con qu
 **2026-12-08 · Cuentas `admin_club` sin datos de juego** (afecta a P4): `GET /api/v1/jugadores` solo devuelve cuentas `jugador`, y un `admin_club` no tiene `nivel`, `elo`, `posicion`, `ciudad` ni `disponibilidad`. Los eventos `jugador.*` solo se publican para cuentas `jugador`. P4 lo tiene en cuenta desde el 2026-12-10 ([docs/partidos](../partidos/README.md)).
 
 **2026-12-28 · `canceladaPor` en `reserva.cancelada`** (acordado con P3, #119): campo opcional, sin subir `version`, con el id de quien canceló cuando `motivo` es `usuario`. Jugadores no le envía el email.
+
+**2026-12-30 · `409 CONFLICT` al borrar un gestor con club** (afecta a P2): `DELETE /api/v1/jugadores/{id}` rechaza con `409 CONFLICT` el borrado de una cuenta `admin_club` que tiene `clubId` asignado. El gestor debe dar de baja primero su club desde el panel del club (P2, `DELETE /api/v1/clubes/{id}`), cuyo evento `club.eliminado` limpia `clubId` en Jugadores.
