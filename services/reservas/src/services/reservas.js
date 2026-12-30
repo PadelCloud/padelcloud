@@ -126,13 +126,16 @@ const datosDeCreada = (r) => ({
 async function crear(datos, user, pista) {
   comprobarInicioFuturo(datos.inicio);
   comprobarHorario(pista, datos);
-  await comprobarPistaLibre(datos);
   const jugadores = jugadoresDe(user, datos.jugadores);
+  const precio = precioDe(pista.precioHora, datos.inicio, datos.fin);
+  const nueva = new Reserva({ ...datos, jugadorId: user.id, jugadores, precio });
+  // Las reglas del modelo (fin > inicio, 0–4 jugadores…) antes que los solapes y el consumo:
+  // una reserva que no es válida da 400 sin llamar a SPACE.
+  await nueva.validate();
+  await comprobarPistaLibre(datos);
   await comprobarJugadoresLibres(jugadores, datos);
 
-  const precio = precioDe(pista.precioHora, datos.inicio, datos.fin);
-  const reserva = await conConsumo(String(pista.clubId), limites.reservasMes, () =>
-    Reserva.create({ ...datos, jugadorId: user.id, jugadores, precio }));
+  const reserva = await conConsumo(String(pista.clubId), limites.reservasMes, () => nueva.save());
   // Sin esperar: la reserva ya está guardada y el publicador nunca lanza.
   publicar('reserva.creada', datosDeCreada(reserva));
   return reserva;

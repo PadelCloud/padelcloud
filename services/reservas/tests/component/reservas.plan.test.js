@@ -92,6 +92,17 @@ describe('POST /api/v1/reservas · reservas al mes', () => {
     expect(space.consumir).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['fin no es posterior a inicio', { fin: enDias(2, '09:00') }, 'fin'],
+    ['hay más de 4 jugadores', { jugadores: [IDS.PABLO, IDS.ANA, '6751a0c2e4b0a1b2c3d4e604', '6751a0c2e4b0a1b2c3d4e605'] }, 'jugadores'],
+  ])('si %s (regla del modelo) da 400 sin consumir cupo', async (_, cambios, campo) => {
+    const res = await crear({ ...enDiasDe(2), ...cambios });
+
+    expect(res.status).toBe(400);
+    expect(res.body.details.map((d) => d.field)).toEqual([campo]);
+    expect(space.consumir).not.toHaveBeenCalled();
+  });
+
   it('devuelve 503 y no guarda si SPACE no responde al consumir', async () => {
     space.consumir.mockRejectedValue(new Error('SPACE respondió 500'));
 
@@ -102,7 +113,7 @@ describe('POST /api/v1/reservas · reservas al mes', () => {
   });
 
   it('revierte el consumo si falla al guardar', async () => {
-    jest.spyOn(Reserva, 'create').mockRejectedValue(new Error('Mongo caído'));
+    jest.spyOn(Reserva.prototype, 'save').mockRejectedValue(new Error('Mongo caído'));
 
     const res = await crear(enDiasDe(2));
 
@@ -111,7 +122,7 @@ describe('POST /api/v1/reservas · reservas al mes', () => {
   });
 
   it('si tampoco se puede revertir, responde con el error original', async () => {
-    jest.spyOn(Reserva, 'create').mockRejectedValue(new Error('Mongo caído'));
+    jest.spyOn(Reserva.prototype, 'save').mockRejectedValue(new Error('Mongo caído'));
     space.revertir.mockRejectedValue(new Error('SPACE respondió 503'));
 
     const res = await crear(enDiasDe(2));
