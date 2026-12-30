@@ -252,6 +252,22 @@ Es la regla habitual de los clubes, para poder registrar un partido aunque se ac
 - **`elo.actualizado` aún no llega a la cola:** falta que P3 lo enlace a `partidos.events` (pedido el 27 dic). El código y los tests ya están.
 - Tests: [`tests/component/eventos.test.js`](../../services/partidos/tests/component/eventos.test.js) (con Mongo en memoria y un canal falso) y [`tests/unit/broker.test.js`](../../services/partidos/tests/unit/broker.test.js). Probado además contra el RabbitMQ de `infra/rabbitmq`: un `jugador.creado` publicado en el exchange crea la ficha, el mismo `id` repetido se ignora y un mensaje que no es JSON acaba en `padelcloud.dlq`. Con Mongo parado y cerrando las conexiones de RabbitMQ durante los reintentos, Partidos sigue vivo y procesa el evento cuando Mongo vuelve.
 
+### Métricas (T50)
+
+`GET /metrics` ([middleware](../../services/partidos/src/middlewares/metrics.js)) publica, además de las métricas HTTP comunes (`http_requests_total`, `http_request_duration_seconds`) y las de eventos (`eventos_publicados_total`, `eventos_consumidos_total`), estas propias. Las series que se conocen de antemano nacen a 0 al arrancar: si una serie nace en 1, `increase()` de Prometheus no ve ese primer valor.
+
+| Métrica | Etiquetas | Qué cuenta | Dónde |
+|---|---|---|---|
+| `dependencia_llamadas_total` | `dependencia` (`reservas`, `ranking`, `space`) · `resultado` | Cada llamada, ya con sus reintentos: `ok`, `error_cliente` (4xx), `caida` (5xx, timeout o sin conexión) o `rechazada` (breaker abierto, no llega a salir) | [`clients/http.js`](../../services/partidos/src/clients/http.js) |
+| `dependencia_duracion_segundos` | `dependencia` | Duración de **cada intento** HTTP (histograma de 50 ms a 5 s, el timeout de Ranking). Las llamadas a Ranking son las llamadas a la Lambda | [`clients/http.js`](../../services/partidos/src/clients/http.js) |
+| `circuito_estado` | `dependencia` | Circuit breaker: 0 cerrado, 1 semiabierto, 2 abierto | [`clients/http.js`](../../services/partidos/src/clients/http.js) |
+| `torneos_saga_total` | `resultado` | Cómo acaba cada saga: `confirmado`, `rechazado` (Reservas rechaza una reserva), `sin_plan` (403 de SPACE), `borrado` (409: el torneo se borró a mitad) o `error` (503/500). Un cuerpo inválido (400) no cuenta | [`services/torneoSaga.js`](../../services/partidos/src/services/torneoSaga.js) |
+| `elo_calculos_total` | `origen` (`resultado`, `reintento`) · `resultado` (`calculado`, `pendiente`) | ELO al registrar un resultado (`PUT`) y en el job de pendientes | [`services/partidoElo.js`](../../services/partidos/src/services/partidoElo.js) |
+
+- Los nombres de las tres primeras son los mismos que en Clubes (docs/clubes §2, 17 dic), para que el panel general enseñe las dependencias de los dos servicios igual.
+- Tests: bloque «métricas» de [`tests/unit/httpClient.test.js`](../../services/partidos/tests/unit/httpClient.test.js) (las tres por dependencia, también el paso a semiabierto y cerrado), de [`tests/component/torneoSaga.test.js`](../../services/partidos/tests/component/torneoSaga.test.js) (un caso por resultado) y de [`tests/component/partidosPut.test.js`](../../services/partidos/tests/component/partidosPut.test.js) (ELO), y [`tests/component/app.test.js`](../../services/partidos/tests/component/app.test.js) (`/metrics` las publica desde el arranque).
+- El panel de Grafana que las usa es T51.
+
 ## 4. Cambios en contratos compartidos
 
 Cambios que afectan a otras parejas (API, eventos, pricing): qué cambia, con quién se acordó y cuándo. Recuerda actualizar también CLAUDE.md.

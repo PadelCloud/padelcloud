@@ -8,6 +8,7 @@ const space = require('../../src/clients/space');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
 const { tokenAdmin, newId } = require('../helpers/tokens');
 const { nuevoTorneo, partidoDelCuadro } = require('../helpers/torneos');
+const { register } = require('../../src/middlewares/metrics');
 
 // Saga «crear torneo» (comunicacion.md §10, docs/partidos «Crear torneo (saga)»). Reservas y SPACE, mockeados.
 jest.mock('../../src/clients/reservas');
@@ -292,5 +293,50 @@ describe('Saga crear torneo · el torneo se borra mientras se reservan sus pista
     expect(res.body.error).toBe('CONFLICT');
     expect(reservasBorradas().sort()).toEqual((await reservasCreadas()).sort());
     expect(space.revertir).toHaveBeenCalledWith(clubId, 'torneos', 'consumo-1', expect.any(Object));
+  });
+});
+
+describe('Saga crear torneo · métricas', () => {
+  const sagas = async (resultado) => {
+    const { values } = await register.getSingleMetric('torneos_saga_total').get();
+    return values.find((v) => v.labels.resultado === resultado)?.value;
+  };
+
+  /** Cuánto sube cada resultado de `torneos_saga_total` con una petición. */
+  async function cuentaCon(peticion) {
+    const resultados = ['confirmado', 'rechazado', 'sin_plan', 'borrado', 'error'];
+    const antes = await Promise.all(resultados.map(sagas));
+    await peticion();
+    const despues = await Promise.all(resultados.map(sagas));
+    return Object.fromEntries(resultados.map((r, i) => [r, despues[i] - antes[i]]).filter(([, n]) => n !== 0));
+  }
+
+  test('las series existen a 0 desde el arranque', async () => {
+    for (const resultado of ['confirmado', 'rechazado', 'sin_plan', 'borrado', 'error']) {
+      expect(await sagas(resultado)).toEqual(expect.any(Number));
+    }
+  });
+
+  test.each([
+    ['confirmado', () => {}],
+    ['rechazado', () => reservasQueFallan({ 2: pistaOcupada })],
+    ['error', () => reservasQueFallan({ 2: reservasCaido })],
+    ['sin_plan', () => space.consumir.mockResolvedValue({ cabe: false, limite: 0, consumptionId: null })],
+    [
+      'borrado',
+      () =>
+        reservas.crear.mockImplementation(async (reserva) => {
+          await Torneo.deleteMany({});
+          return { id: newId(), ...reserva };
+        }),
+    ],
+  ])('cuenta una saga %s', async (resultado, preparar) => {
+    preparar();
+
+    expect(await cuentaCon(() => crear())).toEqual({ [resultado]: 1 });
+  });
+
+  test('unos datos inválidos no cuentan como saga', async () => {
+    expect(await cuentaCon(() => crear(nuevoTorneo({ partidos: [] })))).toEqual({});
   });
 });
