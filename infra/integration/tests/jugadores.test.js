@@ -3,6 +3,7 @@ const { api, expectApi, registrarJugador, registrarAdmin, PASSWORD } = require('
 const { waitFor } = require('../helpers/waitFor');
 
 const JUGADORES_URL = process.env.JUGADORES_URL || 'http://localhost:3000';
+const PARTIDOS_URL = process.env.PARTIDOS_URL || 'http://localhost:3004';
 const HORA_MS = 3_600_000;
 
 describe('registro → login → perfil a través del gateway', () => {
@@ -100,5 +101,10 @@ describe('reserva.cancelada → Jugadores', () => {
 });
 
 describe('jugador.creado → Partidos', () => {
-  test.todo('el jugador nuevo aparece en JugadorMV (falta Partidos en el compose global, #158)');
+  test('Partidos guarda en JugadorMV al jugador nuevo', async () => {
+    const antes = await procesados(PARTIDOS_URL, 'jugador.creado');
+    await registrarJugador();
+    // «procesado» se cuenta después de guardar la ficha en JugadorMV.
+    await waitFor(async () => (await procesados(PARTIDOS_URL, 'jugador.creado')) > antes, 'Partidos procesa jugador.creado');
+  });
 });

@@ -8,7 +8,7 @@
   },
   "scripts": {
     "compose": "docker compose -p padelcloud-integration -f ../docker-compose.yml -f docker-compose.yml",
-    "up": "npm run compose -- up --build --wait --wait-timeout 180 gateway clubes reservas space-mock geocoding-stub",
+    "up": "npm run compose -- up --build --wait --wait-timeout 180 gateway clubes reservas partidos space-mock geocoding-stub",
     "logs": "npm run compose -- logs --no-color",
     "down": "npm run compose -- down -v",
     "lint": "eslint .",
