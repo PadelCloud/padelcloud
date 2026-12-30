@@ -62,21 +62,26 @@ function manana() {
   return { inicio: inicio.toISOString(), fin: new Date(inicio.getTime() + HORA_MS).toISOString() };
 }
 
-// En los tests SendGrid no tiene clave: cada aviso se cuenta como «desactivado» en vez de enviarse.
-async function avisosPorEmail() {
-  const text = await (await fetch(`${JUGADORES_URL}/metrics`)).text();
-  return Number(/^emails_total\{resultado="desactivado"\} (\d+)/m.exec(text)?.[1] ?? 0);
+// Valor de una serie en el /metrics de un servicio; 0 si todavía no existe.
+async function metrica(url, serie) {
+  const text = await (await fetch(`${url}/metrics`)).text();
+  const linea = text.split('\n').find((l) => l.startsWith(`${serie} `));
+  return linea ? Number(linea.slice(serie.length + 1)) : 0;
 }
 
+const procesados = (url, type) => metrica(url, `eventos_consumidos_total{type="${type}",resultado="procesado"}`);
+// En los tests SendGrid no tiene clave: cada aviso se cuenta como «desactivado» en vez de enviarse.
+const avisosPorEmail = () => metrica(JUGADORES_URL, 'emails_total{resultado="desactivado"}');
+
 describe('reserva.cancelada → Jugadores', () => {
-  test('cancelar una reserva lanza el aviso por email a su jugador', async () => {
-    const [jugador, pista] = [await registrarJugador(), await crearPista()];
+  test('al cancelar una reserva se avisa por email al otro jugador, no a quien la cancela', async () => {
+    const [jugador, otro, pista] = [await registrarJugador(), await registrarJugador(), await crearPista()];
     const horas = manana();
     const reserva = await expectApi(201, 'POST', '/api/v1/reservas', {
       token: jugador.token,
-      body: { clubId: pista.clubId, pistaId: pista.id, ...horas },
+      body: { clubId: pista.clubId, pistaId: pista.id, ...horas, jugadores: [otro.id] },
     });
-    const antes = await avisosPorEmail();
+    const [emailsAntes, eventosAntes] = [await avisosPorEmail(), await procesados(JUGADORES_URL, 'reserva.cancelada')];
 
     const cancelada = await api('PUT', `/api/v1/reservas/${reserva.id}`, {
       token: jugador.token,
@@ -85,7 +90,12 @@ describe('reserva.cancelada → Jugadores', () => {
     expect(cancelada.status).toBe(200);
     expect(cancelada.body.estado).toBe('cancelada');
 
-    await waitFor(async () => (await avisosPorEmail()) === antes + 1, 'Jugadores avisa de la cancelación');
+    // El evento cuenta como procesado después de los avisos: entonces ya no puede llegar otro.
+    await waitFor(
+      async () => (await procesados(JUGADORES_URL, 'reserva.cancelada')) > eventosAntes,
+      'Jugadores procesa reserva.cancelada'
+    );
+    expect(await avisosPorEmail()).toBe(emailsAntes + 1);
   });
 });
 
