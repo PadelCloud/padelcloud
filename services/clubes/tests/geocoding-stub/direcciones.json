@@ -1,0 +1,5 @@
+{
+  "sevilla": { "direccion": "Avenida de Eduardo Dato 22, Sevilla", "lat": 37.3861, "lng": -5.9723 },
+  "malaga": { "direccion": "Calle Larios 5, Málaga", "lat": 36.7196, "lng": -4.4214 },
+  "caida": { "direccion": "Calle del Geocoding Caído 1, Sevilla", "status": 503 }
+}

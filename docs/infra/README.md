@@ -33,6 +33,7 @@ Desde la raíz: `docker compose -f infra/docker-compose.yml up --build`
 | Frontend (nginx: SPA + `/api` → gateway) | http://localhost:8081 |
 | Gateway | http://localhost:8080 |
 | Jugadores | http://localhost:3000 |
+| Partidos (solo para leer su `/metrics`: el resto, por el gateway) | http://localhost:3004 |
 | Prometheus (Status → Targets) | http://localhost:9090 |
 | Grafana (admin / admin) | http://localhost:3001 |
 
@@ -94,6 +95,8 @@ jobs:
 ```
 
 Requisitos del servicio: `package-lock.json`, los scripts `lint` y `test` y su `Dockerfile` en la carpeta del servicio con rutas desde la raíz (sección anterior): la CI ejecuta `docker build -f <carpeta>/Dockerfile .` desde la raíz.
+
+**Tests out-of-process (opcional)**: con `outofprocess: true`, `service.yml` levanta además el `docker-compose.yml` del servicio (`up --wait`, sin `.env`) y ejecuta `npm run test:outofprocess`. En `extra-paths` van las otras carpetas que usa ese compose, para que también se ejecute si cambian. Ejemplo: [jugadores.yml](../../.github/workflows/jugadores.yml).
 
 Añadid también el `name` de vuestro workflow a la lista `workflows` de [deploy.yml](../../.github/workflows/deploy.yml) (por PR; `clubes` y `reservas` ya están), para que el despliegue espere a vuestra CI.
 

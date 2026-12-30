@@ -136,6 +136,64 @@ async function sincronizarJugadores(partido, idsAntes, ctx) {
   return cambiarJugadores(reserva.id, { quitar, anadir }, ctx);
 }
 
+/** `false` si Reservas no le deja verla (403): solo la ven sus jugadores, el creador y el club. */
+async function estaEnReserva(reservaId, jugadorId, ctx) {
+  try {
+    const reserva = await reservas.obtener(reservaId, ctx);
+    return reserva.jugadores.map(String).includes(jugadorId);
+  } catch (err) {
+    if (esError(err, 403)) return false;
+    throw err;
+  }
+}
+
+/** Si otra petición suya (doble clic) ya lo ha metido en el partido, no se le quita de la reserva. */
+async function deshacerUnion(reservaId, jugadorId, ctx) {
+  const yaJuega = await Partido.exists({ reservaId, jugadores: jugadorId }).catch(() => null);
+  if (yaJuega) return;
+  await intentar(`quitar a ${jugadorId} de la reserva ${reservaId}`, () => reservas.quitarJugador(reservaId, jugadorId, ctx), ctx);
+}
+
+/**
+ * Une a un jugador a la reserva con su JWT y la clave interna. Devuelve la función que lo deshace.
+ * - 409 CONFLICT: puede ser que ya estuviera dentro (un intento anterior que se cortó). Entonces cuenta como hecho,
+ *   y no se deshace, porque el alta no es de esta petición.
+ * - 503: con un timeout, Reservas puede haberlo guardado; se deshace para que no ocupe una plaza sin jugar el partido.
+ */
+async function unirAReserva(reservaId, jugadorId, ctx) {
+  const deshacer = () => deshacerUnion(reservaId, jugadorId, ctx);
+  try {
+    await reservas.unirJugador(reservaId, jugadorId, ctx);
+    return deshacer;
+  } catch (err) {
+    if (esError(err, 503)) await deshacer();
+    if (esError(err, 409, 'CONFLICT') && (await estaEnReserva(reservaId, jugadorId, ctx))) return sinEfectos;
+    throw err;
+  }
+}
+
+/**
+ * Nadie se sale de un partido que ya ha empezado: volvería a `abierto` y no se podría registrar el resultado.
+ * Si la reserva ya no existe (404), o quien se sale ya no está en ella (403, un intento anterior que se cortó),
+ * no hay nada que comprobar.
+ */
+async function comprobarSinEmpezar(reservaId, ctx) {
+  try {
+    const reserva = await reservas.obtener(reservaId, ctx);
+    if (estaCancelada(reserva) || !yaEmpezada(reserva)) return;
+  } catch (err) {
+    if (esError(err, 403) || esError(err, 404)) return;
+    throw err;
+  }
+  throw new AppError(409, 'INVALID_STATE', 'El partido ya ha empezado: nadie se puede salir');
+}
+
+/** Saca a un jugador de la reserva. La de un partido aplazado ya está cancelada: no hace falta mirar si ha empezado. */
+async function sacarDeReserva({ estado, reservaId }, jugadorId, ctx) {
+  if (estado !== 'aplazado') await comprobarSinEmpezar(reservaId, ctx);
+  await reservas.quitarJugador(reservaId, jugadorId, ctx);
+}
+
 /** La reserva nueva es del mismo club y no trae a nadie que no juegue el partido (ocuparía una plaza). */
 function comprobarReservaNueva(reserva, partido, usuario) {
   comprobarReserva(reserva, usuario.id);
@@ -187,5 +245,7 @@ module.exports = {
   cancelarReserva,
   comprobarEmpezada,
   sincronizarJugadores,
+  unirAReserva,
+  sacarDeReserva,
   moverAReservaNueva,
 };

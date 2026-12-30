@@ -18,12 +18,15 @@ jobs:
       working-directory: services/clubes
       image: clubes
 
-  # Levanta el compose del servicio (clubes + Mongo + RabbitMQ + mock de SPACE) y lanza los tests
-  # out-of-process contra el contenedor. Con el prefijo, como `clubes / build`, para distinguir el check.
+  # Levanta el compose del servicio (clubes + Mongo + RabbitMQ + mock de SPACE) con un geocoding de
+  # mentira (docker-compose.test.yml) y lanza los tests out-of-process contra el contenedor.
+  # Con el prefijo, como `clubes / build`, para distinguir el check.
   outofprocess:
     name: clubes / outofprocess
     needs: clubes
     runs-on: ubuntu-latest
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.test.yml
     defaults:
       run:
         working-directory: services/clubes
@@ -31,6 +34,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # services/jugadores/.env.example: los tests firman los tokens con la clave de desarrollo de P1.
       - name: Cambios en clubes o en lo que levanta su compose
         id: changes
         working-directory: .
@@ -39,7 +43,7 @@ jobs:
         run: |
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
-          elif git diff --quiet "$BASE" HEAD -- services/clubes infra/rabbitmq infra/pricing .github/workflows; then
+          elif git diff --quiet "$BASE" HEAD -- services/clubes services/jugadores/.env.example infra/rabbitmq infra/pricing .github/workflows; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "Sin cambios: se omiten los tests out-of-process."
           else

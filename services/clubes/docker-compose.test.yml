@@ -1,0 +1,18 @@
+# Para los tests out-of-process: el compose del servicio con Nominatim y R2 de mentira.
+#   docker compose -f docker-compose.yml -f docker-compose.test.yml up --build --wait
+#   npm run test:outofprocess
+include:
+  - tests/geocoding-stub/docker-compose.yml
+  - tests/r2-stub/docker-compose.yml
+
+services:
+  clubes:
+    environment:
+      GEOCODING_URL: http://geocoding-stub:8088
+      GEOCODING_MIN_INTERVAL_MS: 1
+      S3_ENDPOINT: http://r2-stub:9000
+    depends_on:
+      geocoding-stub:
+        condition: service_healthy
+      r2-stub:
+        condition: service_healthy

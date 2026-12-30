@@ -4,6 +4,7 @@ const { ESTADOS, puedePasar, esFinal } = require('../models/partidoEstados');
 const { obtener, puedeGestionar } = require('./partidos');
 const { registrarResultado } = require('./partidoElo');
 const { prohibido } = require('./permisos');
+const { repetirSiCambia } = require('./concurrencia');
 const {
   conflicto,
   sinEfectos,
@@ -104,13 +105,6 @@ async function aplicar(id, datos, usuario, ctx) {
  * PUT /partidos/{id}: reemplazo completo e idempotente. Si otra petición cambia el partido a la vez, se repite una vez
  * con los datos nuevos: así dos PUT iguales simultáneos dan 200 y los efectos ocurren una sola vez.
  */
-async function reemplazar(...args) {
-  try {
-    return await aplicar(...args);
-  } catch (err) {
-    if (!(err instanceof MongooseError.VersionError)) throw err;
-    return aplicar(...args);
-  }
-}
+const reemplazar = (...args) => repetirSiCambia(() => aplicar(...args), 2);
 
 module.exports = { reemplazar };
