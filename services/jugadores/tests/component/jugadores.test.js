@@ -3,6 +3,7 @@ const app = require('../../src/app');
 const Jugador = require('../../src/models/jugador');
 const { signToken } = require('../../src/services/token');
 const { verifyPassword } = require('../../src/services/password');
+const { quitarClub } = require('../../src/services/jugadores');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
 
 const BASE = '/api/v1/jugadores';
@@ -437,5 +438,25 @@ describe('DELETE /api/v1/jugadores/{id}', () => {
   test('401 sin token', async () => {
     const res = await request(app).delete(`${BASE}/${UNKNOWN_ID}`);
     expect(res.status).toBe(401);
+  });
+
+  test('409 CONFLICT si gestiona un club; tras darlo de baja, 204', async () => {
+    const admin = await registrar({ rol: 'admin_club' });
+    await Jugador.updateOne({ _id: admin.id }, { clubId: UNKNOWN_ID });
+    const borrar = () => request(app).delete(`${BASE}/${admin.id}`).set(admin.auth);
+
+    const res = await borrar();
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('CONFLICT');
+    expect(await Jugador.exists({ _id: admin.id })).toBeTruthy();
+
+    await quitarClub({ adminId: admin.id, clubId: UNKNOWN_ID });
+    expect((await borrar()).status).toBe(204);
+  });
+
+  test('204 si es un gestor sin club', async () => {
+    const admin = await registrar({ rol: 'admin_club' });
+    const res = await request(app).delete(`${BASE}/${admin.id}`).set(admin.auth);
+    expect(res.status).toBe(204);
   });
 });
