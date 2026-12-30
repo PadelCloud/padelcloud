@@ -15,6 +15,9 @@
 # gateway en http://localhost:8080. Cuentas de prueba (contraseña padel1234): las jugadoras
 # lucia@ y ana@padelcloud.test, y los admins carmen@ y pablo@padelcloud.test.
 
+include:
+  - ../../infra/rabbitmq/docker-compose.yml   # RabbitMQ con el exchange, las colas y la DLQ ya creados
+
 services:
   reservas:
     build:
@@ -49,17 +52,6 @@ services:
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
       interval: 5s
-      timeout: 5s
-      retries: 10
-
-  rabbitmq:
-    image: rabbitmq:4-management
-    ports:
-      - "5672:5672"     # AMQP
-      - "15672:15672"   # panel web
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
       timeout: 5s
       retries: 10
 
