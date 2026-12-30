@@ -4,8 +4,10 @@
 //   - Login: firma un JWT RS256 real con la clave de desarrollo de P1, para que Reservas lo valide.
 //   - Jugadores: listado y ficha, solo lectura (para añadir jugadores a una reserva).
 //   - Clubes y pistas: solo lectura, con los datos fijos de fixtures/.
+//   - SPACE: lluvia, antelación (pricing token) y consumo de reservasMes, según el plan del club.
 // Cualquier otra ruta responde 404 con el formato de error común.
 const express = require('express');
+const { randomUUID } = require('node:crypto');
 const jwt = require('jsonwebtoken');
 const cuentas = require('./fixtures/cuentas.json');
 const clubes = require('./fixtures/clubes.json');
@@ -77,7 +79,8 @@ app.get('/api/v1/clubes/:id/pistas', (req, res) => {
 app.get('/api/v1/clubes/:id/pistas/:pistaId', (req, res) => {
   const pista = pistasDe(req.params.id).find((p) => p.id === req.params.pistaId);
   if (!pista) return fail(res, 404, 'NOT_FOUND', 'La pista no existe');
-  res.json({ ...pista, geo: findClub(pista.clubId).geo });
+  const { geo, horario } = findClub(pista.clubId);
+  res.json({ ...pista, geo, horario });
 });
 
 app.get('/api/v1/clubes/:id/suscripcion', (req, res) => {
@@ -91,6 +94,53 @@ app.post('/api/v1/features/:clubId/padelcloud-cancelacionLluvia', (req, res) => 
   const club = findClub(req.params.clubId);
   if (!club) return fail(res, 404, 'NOT_FOUND', 'El club no tiene contrato');
   res.json({ eval: club.plan !== 'basico', limit: null, used: null, error: null });
+});
+
+/* ---------- SPACE: antelación y reservas al mes (infra/pricing/README.md §3.2 y §3.3) ---------- */
+const PLANES = {
+  basico: { reservasMes: 100, antelacionDias: 3 },
+  pro: { reservasMes: 1000, antelacionDias: 7 },
+  premium: { reservasMes: 1_000_000, antelacionDias: 14 },
+};
+const RESERVAS_POR_PACK = 500;
+// `limitesDePrueba` (solo en el mock) cambia un límite de un club para probarlo en local,
+// p. ej. el club de pruebas con 3 reservas al mes.
+const limitesDe = (club) => {
+  const plan = { ...PLANES[club.plan], ...club.limitesDePrueba };
+  return {
+    'padelcloud-reservasMes': plan.reservasMes + RESERVAS_POR_PACK * (club.addOns?.packReservas || 0),
+    'padelcloud-antelacionDias': plan.antelacionDias,
+  };
+};
+const usadas = new Map(); // clubId → reservas del mes (se pierden al reiniciar el mock)
+const consumos = new Map(); // consumptionId → clubId
+
+// Sin firma: Reservas solo decodifica el payload.
+app.post('/api/v1/features/:clubId/pricing-token', (req, res) => {
+  const club = findClub(req.params.clubId);
+  if (!club) return fail(res, 404, 'NOT_FOUND', 'El club no tiene contrato');
+  const payload = Buffer.from(JSON.stringify({ pricingContext: { usageLimits: limitesDe(club) } })).toString('base64url');
+  res.json({ pricingToken: `e30.${payload}.mock` });
+});
+
+app.post('/api/v1/features/:clubId/padelcloud-reservasOnline', (req, res) => {
+  const club = findClub(req.params.clubId);
+  if (!club) return fail(res, 404, 'NOT_FOUND', 'El club no tiene contrato');
+  if (req.query.revert === 'true') {
+    if (!consumos.delete(req.query.consumptionId)) return fail(res, 404, 'NOT_FOUND', 'Consumo desconocido');
+    usadas.set(club.id, usadas.get(club.id) - 1);
+    return res.status(204).end();
+  }
+  const limite = limitesDe(club)['padelcloud-reservasMes'];
+  const tras = (usadas.get(club.id) || 0) + (req.body?.['padelcloud-reservasMes'] || 0);
+  const cabe = tras <= limite;
+  const respuesta = { eval: cabe, limit: { 'padelcloud-reservasMes': limite }, used: { 'padelcloud-reservasMes': tras }, error: null };
+  if (cabe && tras > (usadas.get(club.id) || 0)) {
+    usadas.set(club.id, tras);
+    respuesta.consumptionId = randomUUID();
+    consumos.set(respuesta.consumptionId, club.id);
+  }
+  res.json(respuesta);
 });
 
 /* ---------- Lo que no está simulado ---------- */

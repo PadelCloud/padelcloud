@@ -13,6 +13,9 @@ export const reservasApi = {
   /** Horas ocupadas de las pistas de un club en un intervalo: [{ pistaId, inicio, fin, tuya }] */
   ocupacion: ({ clubId, desde, hasta }) => api.get('/reservas/ocupacion', { query: { clubId, desde, hasta } }),
 
+  /** Lo que el plan del club permite al reservar, leído de SPACE por el backend: { antelacionDias, cancelacionLluvia } */
+  condiciones: (clubId) => api.get('/reservas/condiciones', { query: { clubId } }),
+
   create: ({ clubId, pistaId, inicio, fin, jugadores }) => api.post('/reservas', { clubId, pistaId, inicio, fin, jugadores }),
 
   /** Añade un jugador a la reserva (solo el creador): devuelve la reserva actualizada */

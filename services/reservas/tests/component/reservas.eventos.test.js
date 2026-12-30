@@ -1,11 +1,12 @@
 jest.mock('../../src/events/publisher', () => ({ publicar: jest.fn().mockResolvedValue(true) }));
+jest.mock('../../src/clients/space', () => require('../helpers/space').planHolgado());
 
 const { publicar } = require('../../src/events/publisher');
 const { createApp } = require('../../src/app');
 const { Reserva } = require('../../src/models/Reserva');
 const { reintentarAvisos } = require('../../src/services/cancelaciones');
 const { tokenFor, USERS } = require('../helpers/auth');
-const { IDS, cuerpo, insertar, cliente } = require('../helpers/reservas');
+const { IDS, cuerpo, insertar, cliente, guardarPistas } = require('../helpers/reservas');
 const db = require('../helpers/db');
 
 const { crear, actualizar, eliminar } = cliente(createApp());
@@ -14,11 +15,21 @@ const cancelar = (r, token) =>
   actualizar(r.id, { inicio: r.inicio.toISOString(), fin: r.fin.toISOString(), estado: 'cancelada', abierta: false }, token);
 // Espera a que terminen los avisos que la API lanza sin esperar.
 const sinPendientes = () => new Promise((resolve) => setImmediate(resolve));
+// El aviso de un PUT se lanza sin esperar: publica y después borra avisoPendiente en Mongo, que
+// puede tardar más de un ciclo. Se espera a que se cumpla la condición (como mucho 1 s).
+async function hastaQue(condicion) {
+  for (let intento = 0; intento < 50; intento++) {
+    if (await condicion()) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error('La condición no se ha cumplido a tiempo');
+}
 const eventos = (type) => publicar.mock.calls.filter(([t]) => t === type).map(([, data]) => data);
 
 beforeAll(db.connect);
 afterAll(db.disconnect);
 beforeEach(() => publicar.mockReset().mockResolvedValue(true));
+beforeEach(guardarPistas);
 afterEach(db.clear);
 
 describe('reserva.creada', () => {
@@ -51,7 +62,7 @@ describe('reserva.cancelada · motivo usuario (PUT)', () => {
 
   it('se publica con canceladaPor = quien la cancela y se borra el aviso pendiente', async () => {
     const res = await cancelar(reserva);
-    await sinPendientes();
+    await hastaQue(async () => !(await Reserva.findById(reserva.id)).avisoPendiente);
 
     expect(eventos('reserva.cancelada')).toEqual([{
       reservaId: reserva.id, pistaId: PISTA, clubId: CLUB, jugadores: [LUCIA, PABLO], inicio: reserva.inicio.toISOString(), motivo: 'usuario', canceladaPor: LUCIA,

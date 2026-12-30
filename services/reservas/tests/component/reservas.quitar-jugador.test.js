@@ -1,7 +1,8 @@
+jest.mock('../../src/clients/space', () => require('../helpers/space').planHolgado());
 const { createApp } = require('../../src/app');
 const { Reserva } = require('../../src/models/Reserva');
 const { tokenFor } = require('../helpers/auth');
-const { IDS, insertar, cliente } = require('../helpers/reservas');
+const { IDS, insertar, cliente, guardarPistas } = require('../helpers/reservas');
 const db = require('../helpers/db');
 
 const { quitarJugador } = cliente(createApp());
@@ -10,6 +11,7 @@ const como = (sub) => tokenFor('jugador', { sub });
 const jugadoresDe = async (id) => (await Reserva.findById(id)).jugadores.map(String);
 
 beforeAll(db.connect);
+beforeEach(guardarPistas);
 afterEach(db.clear);
 afterAll(db.disconnect);
 
