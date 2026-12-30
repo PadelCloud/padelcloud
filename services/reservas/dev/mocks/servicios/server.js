@@ -103,10 +103,15 @@ const PLANES = {
   premium: { reservasMes: 1_000_000, antelacionDias: 14 },
 };
 const RESERVAS_POR_PACK = 500;
-const limitesDe = (club) => ({
-  'padelcloud-reservasMes': PLANES[club.plan].reservasMes + RESERVAS_POR_PACK * (club.addOns?.packReservas || 0),
-  'padelcloud-antelacionDias': PLANES[club.plan].antelacionDias,
-});
+// `limitesDePrueba` (solo en el mock) cambia un límite de un club para probarlo en local,
+// p. ej. el club de pruebas con 3 reservas al mes.
+const limitesDe = (club) => {
+  const plan = { ...PLANES[club.plan], ...club.limitesDePrueba };
+  return {
+    'padelcloud-reservasMes': plan.reservasMes + RESERVAS_POR_PACK * (club.addOns?.packReservas || 0),
+    'padelcloud-antelacionDias': plan.antelacionDias,
+  };
+};
 const usadas = new Map(); // clubId → reservas del mes (se pierden al reiniciar el mock)
 const consumos = new Map(); // consumptionId → clubId
 
