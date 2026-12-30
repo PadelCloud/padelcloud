@@ -9,13 +9,15 @@ export default function ErrorNotice({ error, onRetry, className }) {
   const { isAdmin } = useAuth();
   if (!error) return null;
   const plan = error.isPlanError;
+  // El 503 dice qué servicio ha fallado: es un dato interno, no para el usuario.
+  const details = (error.details ?? []).filter((d) => d.field !== 'dependency');
   const down = error.status === 0 || error.status === 503;
   return (
     <Notice kind={plan ? 'warn' : 'bad'} icon={plan ? Lock : down ? CloudOff : TriangleAlert} className={className}>
       <b>{error.message}</b>
-      {error.details?.length > 0 && !plan && (
+      {details.length > 0 && !plan && (
         <ul>
-          {error.details.map((d) => (
+          {details.map((d) => (
             <li key={d.field + d.message}>{d.message}</li>
           ))}
         </ul>
