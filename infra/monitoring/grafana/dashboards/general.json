@@ -774,15 +774,6 @@
           },
           "expr": "max by (service) (sendgrid_circuito_estado)",
           "legendFormat": "{{service}} → sendgrid"
-        },
-        {
-          "refId": "C",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max by (service) (openweather_circuito_estado)",
-          "legendFormat": "{{service}} → openweather"
         }
       ],
       "fieldConfig": {

@@ -82,7 +82,7 @@ Los datos de Grafana (usuarios, preferencias) se pueden guardar en un volumen en
 | Jugadores (P1) | [`jugadores.json`](grafana/dashboards/jugadores.json) | El de Jugadores |
 | Partidos (P4) | [`partidos.json`](grafana/dashboards/partidos.json) | API, saga de torneos, ELO con la Lambda de Ranking, Reservas y SPACE, eventos y proceso ([docs/partidos «Métricas (T50)»](../../docs/partidos/README.md#métricas-t50)) |
 
-El general lee las métricas comunes (`http_*`, `eventos_*`, `dependencia_*`, `circuito_estado`) de todos los servicios, así que una pareja que las use aparece en él sin tocarlo. Las métricas por dependencia van con los nombres que estrenó Clubes: `dependencia_llamadas_total { dependencia, resultado }` (`caida` y `rechazada` son los fallos que enseña), `dependencia_duracion_segundos { dependencia }` y `circuito_estado { dependencia }` (0 cerrado, 1 semiabierto, 2 abierto). `sendgrid_circuito_estado` y `openweather_circuito_estado` también salen en los circuit breakers.
+El general lee las métricas comunes (`http_*`, `eventos_*`, `dependencia_*`, `circuito_estado`) de todos los servicios, así que una pareja que las use aparece en él sin tocarlo. Las métricas por dependencia van con los nombres que estrenó Clubes: `dependencia_llamadas_total { dependencia, resultado }` (`caida` y `rechazada` son los fallos que enseña), `dependencia_duracion_segundos { dependencia }` y `circuito_estado { dependencia }` (0 cerrado, 1 semiabierto, 2 abierto). `sendgrid_circuito_estado` (Jugadores) también sale en los circuit breakers.
 
 ## Para cada pareja
 
