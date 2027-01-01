@@ -16,6 +16,8 @@ function parseRequest(event) {
   return {
     method: event.requestContext?.http?.method,
     path: (event.rawPath || '/').replace(/(.)\/+$/, '$1'),
+    // De la query sin procesar: en `queryStringParameters` la Function URL junta los repetidos con comas.
+    query: Object.fromEntries(new URLSearchParams(event.rawQueryString)),
     headers,
     requestId: headers['x-request-id'] || event.requestContext?.requestId || randomUUID(),
     body: rawBody(event),
@@ -31,10 +33,10 @@ function readJson(req) {
   }
 }
 
-function json(status, body, requestId) {
+function json(status, body, requestId, headers = {}) {
   return {
     statusCode: status,
-    headers: { 'content-type': 'application/json', 'x-request-id': requestId },
+    headers: { 'content-type': 'application/json', 'x-request-id': requestId, ...headers },
     body: JSON.stringify(body),
   };
 }
@@ -46,7 +48,7 @@ function errorResponse(err, requestId) {
     console.error(`[${requestId}] Error no previsto:`, err);
     appError = new AppError(500, 'INTERNAL_ERROR', 'Error interno del servidor');
   } else if (appError.status >= 500) {
-    console.error(`[${requestId}] ${appError.code}: ${err.message}`);
+    console.error(`[${requestId}] ${appError.code}: ${appError.message}`, appError.cause?.message ?? '');
   }
   const { status, code, message, details } = appError;
   return json(status, { error: code, message, ...(details && { details }), requestId }, requestId);
