@@ -97,7 +97,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
   - (1) `abierta` y `/reservas/{id}/jugadores`. Acordado el 11 dic ([#16](https://github.com/PadelCloud/padelcloud/pull/16)). ✅ [PR #163](https://github.com/PadelCloud/padelcloud/pull/163).
   - (2) Reservas **sin jugadores** si las crea un `admin_club`, para los partidos de la saga. Detectado en la revisión de la [#153](https://github.com/PadelCloud/padelcloud/pull/153). ✅ [PR #163](https://github.com/PadelCloud/padelcloud/pull/163).
   - (3) Enlazar `elo.actualizado` a `partidos.events` (T41). ⏳ Hecho en la [#165](https://github.com/PadelCloud/padelcloud/pull/165), aprobada por Jesús; falta otra revisión y fusionarla (a 29 dic).
-- [x] **T49** Que `GET /partidos?abiertos=true` no enseñe partidos cuya hora ya ha pasado: el partido no guarda la fecha de su reserva, así que uno `abierto` sigue saliendo aunque ya nadie pueda unirse. Antes de T53. · **B** · **Juan**
+- [x] **T49** Que `GET /partidos?abiertos=true` no enseñe partidos cuya hora ya ha pasado: el partido no guarda la fecha de su reserva, así que uno `abierto` sigue saliendo aunque ya nadie pueda unirse. Antes de T53. · **B** · **Juan** · [PR #192](https://github.com/PadelCloud/padelcloud/pull/192)
 
 ## Hito 2 · Avanzadas, frontend y despliegue · 17 dic → 8 ene
 
