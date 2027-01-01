@@ -97,7 +97,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
   - (1) `abierta` y `/reservas/{id}/jugadores`. Acordado el 11 dic ([#16](https://github.com/PadelCloud/padelcloud/pull/16)). ✅ [PR #163](https://github.com/PadelCloud/padelcloud/pull/163).
   - (2) Reservas **sin jugadores** si las crea un `admin_club`, para los partidos de la saga. Detectado en la revisión de la [#153](https://github.com/PadelCloud/padelcloud/pull/153). ✅ [PR #163](https://github.com/PadelCloud/padelcloud/pull/163).
   - (3) Enlazar `elo.actualizado` a `partidos.events` (T41). ⏳ Hecho en la [#165](https://github.com/PadelCloud/padelcloud/pull/165), aprobada por Jesús; falta otra revisión y fusionarla (a 29 dic).
-- [ ] **T49** Que `GET /partidos?abiertos=true` no enseñe partidos cuya hora ya ha pasado: el partido no guarda la fecha de su reserva, así que uno `abierto` sigue saliendo aunque ya nadie pueda unirse. Antes de T53. · **B** · **Juan**
+- [x] **T49** Que `GET /partidos?abiertos=true` no enseñe partidos cuya hora ya ha pasado: el partido no guarda la fecha de su reserva, así que uno `abierto` sigue saliendo aunque ya nadie pueda unirse. Antes de T53. · **B** · **Juan**
 
 ## Hito 2 · Avanzadas, frontend y despliegue · 17 dic → 8 ene
 
@@ -127,7 +127,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 | Claves RS256 de desarrollo y script de tokens | P1 | 4 dic | ✅ En `dev` (PR #2): claves en `services/jugadores/.env.example` y `npm run token` en jugadores | En los tests, par de claves generado en `tests/setup.js` (T04) |
 | Nombres de features en `infra/pricing/` y mock de SPACE | P2 | 4 dic | ✅ En `dev`: especificación, documentación y mock en `infra/pricing/` | — (se usa en T14 y T21) |
 | RabbitMQ en el compose | P3 | 4 dic | ✅ En `dev` (PR #3) | Canal mockeado en tests |
-| API de `/reservas` (CRUD, `abierta` y `/reservas/{id}/jugadores`) | P3 | 9 dic | ✅ En `dev` ([PR #163](https://github.com/PadelCloud/padelcloud/pull/163)). Al crear una reserva todavía no comprueba la pista ni los límites del plan en SPACE (`TODO` en su `services/reservas.js`): afecta a la saga | Mock del cliente en los tests de componente |
+| API de `/reservas` (CRUD, `abierta` y `/reservas/{id}/jugadores`) | P3 | 9 dic | ✅ En `dev` ([PR #163](https://github.com/PadelCloud/padelcloud/pull/163)). Al crear una reserva comprueba la pista, el horario del club y los límites del plan en SPACE (antelación y `reservasMes`), también en las de la saga ([PR #178](https://github.com/PadelCloud/padelcloud/pull/178)) | Mock del cliente en los tests de componente |
 | Gateway enrutando `/api/v1/partidos`, `/torneos`, `/ranking` | P1 | 9 dic | ✅ En `dev` (PR #4): `PARTIDOS_URL` para `/partidos` y `/torneos`, `RANKING_URL` para `/ranking` (`GET` público) | — |
 
 ## Reparto: criterio
