@@ -10,7 +10,7 @@ const { publicar } = require('../../src/events/publisher');
 const { reintentarPendientes } = require('../../src/services/partidoElo');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
 const { tokenJugador, tokenAdmin, newId } = require('../helpers/tokens');
-const { reservaDe, guardarPartido, reservasCaido, spaceCaido } = require('../helpers/partidos');
+const { reservaDe, guardarPartido, guardarPartidoSinFecha, reservasCaido, spaceCaido } = require('../helpers/partidos');
 
 jest.mock('../../src/clients/reservas');
 jest.mock('../../src/clients/ranking');
@@ -187,13 +187,19 @@ describe('PUT /partidos/{id} · reemplazo', () => {
     expect(res.body).not.toHaveProperty('nivelObjetivo');
   });
 
-  test('ignora lo que pone el servidor: club, organizador, torneo y ELO pendiente', async () => {
+  test('ignora lo que pone el servidor: club, organizador, torneo, inicio y ELO pendiente', async () => {
     const partido = await guardarPartido({ organizadorId });
 
     const res = await put(
       token,
       partido.id,
-      cuerpo(partido, { clubId: newId(), organizadorId: newId(), torneoId: newId(), eloPendiente: true }),
+      cuerpo(partido, {
+        clubId: newId(),
+        organizadorId: newId(),
+        torneoId: newId(),
+        inicio: HACE_UN_MINUTO(),
+        eloPendiente: true,
+      }),
     );
 
     expect(res.status).toBe(200);
@@ -553,6 +559,16 @@ describe('PUT /partidos/{id} · cancelar', () => {
     expect(reservas.obtener).not.toHaveBeenCalled();
   });
 
+  test('200 también en uno guardado sin inicio (anterior a T49)', async () => {
+    const partido = await guardarPartidoSinFecha({ organizadorId });
+    reservas.obtener.mockResolvedValue(reservaDel(partido));
+
+    const res = await cancelar(partido);
+
+    expect(res.status).toBe(200);
+    expect(res.body.estado).toBe('cancelado');
+  });
+
   test.each(['completo', 'jugado', 'aplazado'])('409 INVALID_STATE: un cancelado no puede pasar a %s', async (estado) => {
     const partido = await completo({ estado: 'cancelado' });
 
@@ -592,15 +608,16 @@ describe('PUT /partidos/{id} · reprogramar un aplazado', () => {
     expect((await enBd(partido.id)).jugadoresReserva.map(String)).toEqual([organizadorId, amigo]);
   });
 
-  test('200 abierto si aún faltaban jugadores', async () => {
-    const partido = await guardarPartido({ organizadorId, estado: 'aplazado' });
+  test('200 abierto si aún faltaban jugadores, con el inicio de la reserva nueva', async () => {
+    const partido = await guardarPartido({ organizadorId, estado: 'aplazado', inicio: HACE_UN_MINUTO() });
     const nueva = nuevaPara(partido);
     reservas.obtener.mockResolvedValue(nueva);
 
     const res = await reprogramar(partido, nueva.id, { estado: 'abierto' });
 
     expect(res.status).toBe(200);
-    expect(res.body.estado).toBe('abierto');
+    expect(res.body).toMatchObject({ estado: 'abierto', inicio: nueva.inicio });
+    expect((await enBd(partido.id)).inicio.toISOString()).toBe(nueva.inicio);
   });
 
   test('200 en un torneo: lo hace el admin y la reserva no se abre', async () => {
@@ -613,6 +630,7 @@ describe('PUT /partidos/{id} · reprogramar un aplazado', () => {
     const res = await put(admin, partido.id, cuerpo(partido, { reservaId: nueva.id, estado: 'completo' }));
 
     expect(res.status).toBe(200);
+    expect(res.body.inicio).toBe(nueva.inicio);
     expect(reservas.anadirJugador).toHaveBeenCalledTimes(4);
     expect(reservas.actualizar).not.toHaveBeenCalled();
   });
@@ -666,7 +684,8 @@ describe('PUT /partidos/{id} · reprogramar un aplazado', () => {
   });
 
   test('si un jugador no puede a esa hora (409), se quita a los ya añadidos y el partido sigue aplazado', async () => {
-    const partido = await completo({ estado: 'aplazado' });
+    const inicio = HACE_UN_MINUTO();
+    const partido = await completo({ estado: 'aplazado', inicio });
     const nueva = nuevaPara(partido);
     reservas.obtener.mockResolvedValue(nueva);
     reservas.anadirJugador
@@ -677,7 +696,7 @@ describe('PUT /partidos/{id} · reprogramar un aplazado', () => {
 
     expect(res.status).toBe(409);
     expect(reservas.quitarJugador.mock.calls.map(([, jugador]) => jugador)).toEqual([amigo]);
-    expect((await enBd(partido.id)).estado).toBe('aplazado');
+    expect(await enBd(partido.id)).toMatchObject({ estado: 'aplazado', inicio: new Date(inicio) });
   });
 
   test('si falla el guardado, cierra la reserva nueva y quita a los añadidos', async () => {

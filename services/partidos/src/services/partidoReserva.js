@@ -220,6 +220,7 @@ async function moverAReservaNueva(partido, usuario, ctx) {
   const anadir = partido.jugadores.map(String).filter((id) => !enReserva.includes(id));
   const deshacerAltas = await cambiarJugadores(reserva.id, { anadir }, ctx);
   partido.jugadoresReserva = enReserva;
+  partido.inicio = reserva.inicio;
   if (partido.torneoId) return deshacerAltas;
 
   const deshacer = async () => {

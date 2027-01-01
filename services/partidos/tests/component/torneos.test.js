@@ -32,6 +32,7 @@ function guardarPartidoDeTorneo(torneo, cambios = {}) {
   return Partido.create({
     reservaId: newId(),
     clubId: torneo.clubId,
+    inicio: torneo.partidos[0].inicio,
     organizadorId: newId(),
     torneoId: torneo.id,
     jugadores: [],

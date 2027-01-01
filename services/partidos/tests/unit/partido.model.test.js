@@ -9,6 +9,7 @@ const resultado = [{ pareja1: 6, pareja2: 4 }, { pareja1: 7, pareja2: 5 }];
 const datosValidos = (cambios = {}) => ({
   reservaId: id(),
   clubId: id(),
+  inicio: new Date('2027-01-08T18:00:00Z'),
   organizadorId: id(),
   jugadores: jugadores(2),
   nivelObjetivo: 3.5,
@@ -40,10 +41,14 @@ describe('Modelo Partido', () => {
       expect(await erroresDe(datosValidos({ nivelObjetivo: undefined }))).toEqual({});
     });
 
-    test('exige reservaId, clubId y organizadorId', async () => {
+    test('exige reservaId, clubId, inicio y organizadorId', async () => {
       const errores = await erroresDe({ jugadores: [] });
 
-      expect(Object.keys(errores).sort()).toEqual(['clubId', 'organizadorId', 'reservaId']);
+      expect(Object.keys(errores).sort()).toEqual(['clubId', 'inicio', 'organizadorId', 'reservaId']);
+    });
+
+    test('rechaza un inicio que no es una fecha', async () => {
+      expect(await erroresDe(datosValidos({ inicio: 'mañana' }))).toHaveProperty('inicio');
     });
 
     test('rechaza un id que no es ObjectId', async () => {
@@ -194,6 +199,14 @@ describe('Modelo Partido', () => {
       await Partido.create(datosValidos({ reservaId }));
 
       await expect(Partido.create(datosValidos({ reservaId }))).rejects.toMatchObject({ code: 11000 });
+    });
+
+    test('uno ya guardado sin inicio (anterior a T49) se puede seguir modificando', async () => {
+      const { id: partidoId } = await Partido.create(datosValidos());
+      await Partido.updateOne({ _id: partidoId }, { $unset: { inicio: 1 } });
+      const partido = await Partido.findById(partidoId);
+
+      await expect(partido.set('estado', 'cancelado').save()).resolves.toMatchObject({ estado: 'cancelado' });
     });
 
     test('sin pareja ganadora no se guarda como jugado: sigue completo', async () => {

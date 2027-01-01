@@ -106,7 +106,14 @@ async function reservarPartidos(torneo, ctx) {
 /** Paso 4 (todo bien): los partidos del torneo, sin jugadores (los pone el admin con PUT, T12), y `confirmado`. */
 async function confirmar(torneo, organizadorId) {
   await Partido.insertMany(
-    torneo.partidos.map(({ reservaId }) => ({ reservaId, clubId: torneo.clubId, organizadorId, torneoId: torneo._id, jugadores: [] })),
+    torneo.partidos.map(({ reservaId, inicio }) => ({
+      reservaId,
+      inicio,
+      clubId: torneo.clubId,
+      organizadorId,
+      torneoId: torneo._id,
+      jugadores: [],
+    })),
   );
   const confirmado = await Torneo.findOneAndUpdate(
     { _id: torneo._id, estado: 'pendiente' },
