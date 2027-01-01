@@ -110,13 +110,14 @@ async function deleteClub(club) {
   if (deletedCount === 0) throw notFound();
 }
 
-// El club se borra el último: si falla SPACE, R2 o Mongo a mitad, el club sigue ahí y la baja se puede
-// repetir (deleteContract, deleteAllOfClub y deleteAllFromClub no repiten lo hecho). club.eliminado
-// sale después de todos los pista.eliminada (comunicacion.md §8).
+// El club se borra el último: si falla R2, SPACE o Mongo a mitad, el club sigue ahí y la baja se puede
+// repetir (deleteAllFromClub, deleteContract y deleteAllOfClub no repiten lo hecho). Las fotos van
+// primero: con R2 caído no se toca nada, y el club no se queda sin contrato en SPACE mientras tanto.
+// club.eliminado sale después de todos los pista.eliminada (comunicacion.md §8).
 async function remove(club, options = {}) {
+  await s3.deleteAllFromClub(club.id, options);
   await space.deleteContract(club.id, options);
   await pistasService.deleteAllOfClub(club);
-  await s3.deleteAllFromClub(club.id, options);
   await deleteClub(club);
   invalidateClubesCache();
   metrics.clubesEliminados.inc();

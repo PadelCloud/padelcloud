@@ -738,15 +738,18 @@ describe('baja del club: cascada de pistas, contrato y club.eliminado (A7)', () 
     expect(s3.deleteAllFromClub).toHaveBeenCalledWith(club.id, { requestId: REQUEST_ID });
   });
 
-  test('si R2 no responde, el club sigue ahí sin club.eliminado y la baja se puede repetir', async () => {
+  // Las fotos van primero (revisión de la #145): con R2 caído, el club no se queda sin contrato en SPACE.
+  test('si R2 no responde, no toca el contrato ni las pistas, y la baja se puede repetir', async () => {
     s3.deleteAllFromClub.mockRejectedValueOnce(
       new AppError(503, 'SERVICE_UNAVAILABLE', 'R2 no responde', [{ field: 'dependency', message: 'r2' }]),
     );
     const { club } = await clubConPistas();
 
     expectError(await deleteClub(club.id), 503, 'SERVICE_UNAVAILABLE');
+    expect(space.deleteContract).not.toHaveBeenCalled();
     expect(await Club.exists({ _id: club.id })).toBeTruthy();
-    expect(await eventos('club.eliminado')).toEqual([]);
+    expect(await Pista.countDocuments({ clubId: club.id })).toBe(2);
+    expect(await tipos()).toEqual([]);
 
     expect((await deleteClub(club.id)).status).toBe(204);
     expect(await tipos()).toEqual(['pista.eliminada', 'pista.eliminada', 'club.eliminado']);
