@@ -128,9 +128,7 @@ Para verlo en local: `docker compose -f infra/docker-compose.yml up --build` y, 
 |---|---|---|
 | Unitarios y de componente ([unit](../../services/clubes/tests/unit/), [component](../../services/clubes/tests/component/)) | `npm test` | Nada: Mongo en memoria y clientes externos con mock |
 | Out-of-process ([outofprocess](../../services/clubes/tests/outofprocess/)): alta, listado `?cerca=`, edición, baja y eventos en RabbitMQ | `npm run test:outofprocess` | `docker compose -f docker-compose.yml -f docker-compose.test.yml up --build --wait`. Los ejecuta la CI (check `clubes / outofprocess`) |
-| Integración ([integration](../../services/clubes/tests/integration/)): `club.creado` y `club.eliminado` ponen y quitan el `clubId` del admin en Jugadores | `npm run test:integration` | El compose global con [este añadido](../../services/clubes/tests/integration/docker-compose.yml), que lleva el comando. Todavía no los ejecuta la CI: falta el `integration.yml` de P1 (#118) |
-
-Pendiente: el escenario «baja de un club → Reservas cancela las reservas futuras» está como `test.todo` hasta que Reservas tenga `POST /reservas` y consuma `pista.*`. De momento se comprueba que cada `pista.eliminada` llega a la cola `reservas.events`.
+| Integración ([integration](../../services/clubes/tests/integration/)): `club.creado` y `club.eliminado` ponen y quitan el `clubId` del admin en Jugadores, y la baja de un club cancela en Reservas las reservas futuras de sus pistas (`motivo: pista_eliminada`) | `npm run test:integration` | El compose global con [este añadido](../../services/clubes/tests/integration/docker-compose.yml), que lleva el comando. Todavía no los ejecuta la CI: falta el `integration.yml` de P1 (#118) |
 
 Datos de prueba para trabajar sin backend: [mocks.js](../../frontend/src/features/clubes/mocks.js) (imita códigos de estado, paginación, límites del plan y `409 PLAN_DOWNGRADE_CONFLICT`). Con backend: `docker compose -f infra/docker-compose.yml up --build frontend clubes space-mock` y la app en `http://localhost:8081`.
 

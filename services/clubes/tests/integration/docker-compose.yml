@@ -1,6 +1,6 @@
 # Para los escenarios de integración: el compose global con Nominatim y R2 de mentira. Desde la raíz:
 #   docker compose -f infra/docker-compose.yml -f services/clubes/tests/integration/docker-compose.yml \
-#     up --build --wait gateway jugadores clubes space-mock
+#     up --build --wait gateway jugadores clubes reservas space-mock
 #   npm --prefix services/clubes run test:integration
 # Docker resuelve las rutas de este fichero desde la carpeta del primero (infra/).
 include:
