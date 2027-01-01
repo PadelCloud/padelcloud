@@ -5,14 +5,16 @@ const JugadorMV = require('../../src/models/jugadorMV');
 const AppError = require('../../src/errors/AppError');
 const reservas = require('../../src/clients/reservas');
 const ranking = require('../../src/clients/ranking');
+const space = require('../../src/clients/space');
 const { publicar } = require('../../src/events/publisher');
 const { reintentarPendientes } = require('../../src/services/partidoElo');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
 const { tokenJugador, tokenAdmin, newId } = require('../helpers/tokens');
-const { reservaDe, guardarPartido, reservasCaido } = require('../helpers/partidos');
+const { reservaDe, guardarPartido, reservasCaido, spaceCaido } = require('../helpers/partidos');
 
 jest.mock('../../src/clients/reservas');
 jest.mock('../../src/clients/ranking');
+jest.mock('../../src/clients/space');
 jest.mock('../../src/events/publisher');
 
 const API = '/api/v1/partidos';
@@ -60,6 +62,7 @@ afterAll(disconnectDb);
 beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
   reservas.actualizar.mockImplementation(async (id, reserva) => reserva);
+  space.tieneFuncionalidad.mockResolvedValue(true);
   ranking.calcularElo.mockImplementation(async ({ partidoId, parejas }) => ({
     partidoId,
     calculadoEn: CALCULADO_EN,
@@ -70,6 +73,96 @@ afterEach(async () => {
   jest.resetAllMocks();
   jest.restoreAllMocks();
   await Promise.all([Partido.deleteMany({}), JugadorMV.deleteMany({})]);
+});
+
+describe('PUT /partidos/{id} · matchmaking según el plan del club', () => {
+  const conNivel = (cambios = {}) => guardarPartido({ organizadorId, nivelObjetivo: 3, ...cambios });
+
+  test.each([
+    ['cambiar el nivel', 3],
+    ['poner nivel a un partido que no lo tenía', undefined],
+  ])('200 al %s si el plan lo incluye: pregunta por el club del partido', async (_caso, nivelObjetivo) => {
+    const partido = await conNivel({ nivelObjetivo });
+
+    const res = await put(token, partido.id, cuerpo(partido, { nivelObjetivo: 4 }));
+
+    expect(res.status).toBe(200);
+    expect(space.tieneFuncionalidad).toHaveBeenCalledTimes(1);
+    expect(space.tieneFuncionalidad).toHaveBeenCalledWith(String(partido.clubId), 'matchmaking', expect.any(Object));
+  });
+
+  test('403 FEATURE_NOT_IN_PLAN si el plan no lo incluye, y el partido no cambia', async () => {
+    space.tieneFuncionalidad.mockResolvedValue(false);
+    const partido = await conNivel();
+
+    const res = await put(token, partido.id, cuerpo(partido, { nivelObjetivo: 4 }));
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe('FEATURE_NOT_IN_PLAN');
+    expect((await enBd(partido.id)).nivelObjetivo).toBe(3);
+  });
+
+  test('503 si SPACE no responde: no cambia el partido ni su reserva', async () => {
+    space.tieneFuncionalidad.mockRejectedValue(spaceCaido());
+    const partido = await conNivel();
+
+    const res = await put(token, partido.id, cuerpo(partido, { nivelObjetivo: 4, estado: 'cancelado' }));
+
+    expect(res.status).toBe(503);
+    expect(await enBd(partido.id)).toMatchObject({ nivelObjetivo: 3, estado: 'abierto' });
+    expect(reservas.obtener).not.toHaveBeenCalled();
+    expect(reservas.actualizar).not.toHaveBeenCalled();
+  });
+
+  describe('sin consultar SPACE, aunque el club haya bajado de plan o SPACE esté caído', () => {
+    beforeEach(() => space.tieneFuncionalidad.mockRejectedValue(spaceCaido()));
+    afterEach(() => expect(space.tieneFuncionalidad).not.toHaveBeenCalled());
+
+    test('200 al repetir el mismo PUT', async () => {
+      const partido = await conNivel();
+
+      expect((await put(token, partido.id, cuerpo(partido))).status).toBe(200);
+    });
+
+    test('200 al quitar el nivel', async () => {
+      const partido = await conNivel();
+
+      const res = await put(token, partido.id, cuerpo(partido, { nivelObjetivo: null }));
+
+      expect(res.status).toBe(200);
+      expect((await enBd(partido.id)).nivelObjetivo ?? null).toBeNull();
+    });
+
+    test('200 al cancelar un partido con nivel', async () => {
+      const partido = await conNivel();
+      reservas.obtener.mockResolvedValue(reservaDel(partido));
+
+      const res = await put(token, partido.id, cuerpo(partido, { estado: 'cancelado' }));
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ estado: 'cancelado', nivelObjetivo: 3 });
+    });
+
+    test('200 al registrar el resultado de un partido con nivel', async () => {
+      const partido = await completo({ nivelObjetivo: 3 });
+      reservaEmpezada();
+      await guardarFichas();
+
+      const res = await put(token, partido.id, cuerpo(partido, { estado: 'jugado', resultado: RESULTADO }));
+
+      expect(res.status).toBe(200);
+      expect(res.body.estado).toBe('jugado');
+    });
+
+    test('409 al cambiar el nivel de un partido cancelado', async () => {
+      const partido = await conNivel({ estado: 'cancelado' });
+
+      const res = await put(token, partido.id, cuerpo(partido, { nivelObjetivo: 4 }));
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe('INVALID_STATE');
+    });
+  });
 });
 
 describe('PUT /partidos/{id} · reemplazo', () => {

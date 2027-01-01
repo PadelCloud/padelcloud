@@ -1,4 +1,4 @@
-const { encajaNivel } = require('../../src/models/partidoNivel');
+const { encajaNivel, rangoNivel } = require('../../src/models/partidoNivel');
 
 describe('encajaNivel · nivelObjetivo ± 0,5, con los extremos incluidos', () => {
   test.each([
@@ -19,5 +19,12 @@ describe('encajaNivel · nivelObjetivo ± 0,5, con los extremos incluidos', () =
     [1, 7],
   ])('objetivo %d y jugador %d: no encaja', (objetivo, nivel) => {
     expect(encajaNivel(objetivo, nivel)).toBe(false);
+  });
+});
+
+describe('rangoNivel · los niveles objetivo que encajan con un jugador, para buscarlos en Mongo', () => {
+  test('sin errores de coma flotante en los extremos', () => {
+    expect(rangoNivel(3.5)).toEqual({ min: 3, max: 4 });
+    expect(rangoNivel(2.2)).toEqual({ min: 1.7, max: 2.7 }); // 2.2 - 0.5 = 1.7000000000000002
   });
 });

@@ -115,6 +115,19 @@ describe('POST /partidos/{id}/jugadores · unirse', () => {
     expect(reservas.unirJugador).not.toHaveBeenCalled();
   });
 
+  test.each([[42], [true], [{ id: 'x' }], [['a', 'b']]])(
+    '400 VALIDATION_ERROR si el jugadorId del cuerpo no es texto (%j), sin llamar a Reservas',
+    async (noEsTexto) => {
+      const partido = await partidoCon();
+
+      const res = await unirse(token, partido.id, { jugadorId: noEsTexto });
+
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ error: 'VALIDATION_ERROR', details: [expect.objectContaining({ field: 'jugadorId' })] });
+      expect(reservas.unirJugador).not.toHaveBeenCalled();
+    },
+  );
+
   test('201 si el cuerpo trae su propio jugadorId y 403 si trae el de otro', async () => {
     const partido = await partidoCon();
 

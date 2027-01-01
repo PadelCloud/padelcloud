@@ -3,12 +3,14 @@ const app = require('../../src/app');
 const Partido = require('../../src/models/partido');
 const AppError = require('../../src/errors/AppError');
 const reservas = require('../../src/clients/reservas');
+const space = require('../../src/clients/space');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
 const { tokenJugador, tokenAdmin, newId } = require('../helpers/tokens');
-const { reservaDe, guardarPartido, reservasCaido } = require('../helpers/partidos');
+const { reservaDe, guardarPartido, reservasCaido, spaceCaido, clubSinContrato } = require('../helpers/partidos');
 
-// Reservas se mockea entero: aquí se prueba la lógica de Partidos, no el cliente HTTP (eso va en tests/unit).
+// Reservas y SPACE se mockean enteros: aquí se prueba la lógica de Partidos, no los clientes HTTP (eso va en tests/unit).
 jest.mock('../../src/clients/reservas');
+jest.mock('../../src/clients/space');
 
 const API = '/api/v1/partidos';
 
@@ -26,6 +28,7 @@ beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
   reservas.actualizar.mockImplementation(async (id, reserva) => reserva);
   reservas.quitarJugador.mockResolvedValue(undefined);
+  space.tieneFuncionalidad.mockResolvedValue(true);
 });
 afterEach(async () => {
   jest.resetAllMocks();
@@ -186,6 +189,81 @@ describe('POST /partidos · abrir un partido desde una reserva', () => {
   });
 });
 
+describe('POST /partidos · matchmaking según el plan del club', () => {
+  const organizadorId = newId();
+  const token = tokenJugador(organizadorId);
+  let reserva;
+
+  beforeEach(() => {
+    reserva = reservaDe(organizadorId);
+    reservas.obtener.mockResolvedValue(reserva);
+  });
+
+  test('201 con nivel si el plan lo incluye: pregunta por el club de la reserva', async () => {
+    const res = await abrir(token, { reservaId: reserva.id, nivelObjetivo: 3.5 });
+
+    expect(res.status).toBe(201);
+    expect(space.tieneFuncionalidad).toHaveBeenCalledTimes(1);
+    expect(space.tieneFuncionalidad).toHaveBeenCalledWith(reserva.clubId, 'matchmaking', expect.any(Object));
+  });
+
+  test('403 FEATURE_NOT_IN_PLAN si el plan no lo incluye: ni abre la reserva ni crea el partido', async () => {
+    space.tieneFuncionalidad.mockResolvedValue(false);
+
+    const res = await abrir(token, { reservaId: reserva.id, nivelObjetivo: 3.5 });
+
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({
+      error: 'FEATURE_NOT_IN_PLAN',
+      details: [expect.objectContaining({ field: 'nivelObjetivo' })],
+    });
+    expect(reservas.actualizar).not.toHaveBeenCalled();
+    expect(await Partido.countDocuments()).toBe(0);
+  });
+
+  test('503 si SPACE no responde: ni abre la reserva ni crea el partido', async () => {
+    space.tieneFuncionalidad.mockRejectedValue(spaceCaido());
+
+    const res = await abrir(token, { reservaId: reserva.id, nivelObjetivo: 3.5 });
+
+    expect(res.status).toBe(503);
+    expect(res.body).toMatchObject({ error: 'SERVICE_UNAVAILABLE', details: [{ field: 'dependency', message: 'space' }] });
+    expect(reservas.actualizar).not.toHaveBeenCalled();
+    expect(await Partido.countDocuments()).toBe(0);
+  });
+
+  test('500 si el club no tiene contrato en SPACE', async () => {
+    space.tieneFuncionalidad.mockRejectedValue(clubSinContrato());
+
+    const res = await abrir(token, { reservaId: reserva.id, nivelObjetivo: 3.5 });
+
+    expect(res.status).toBe(500);
+    expect(res.body.error).toBe('INTERNAL_ERROR');
+    expect(reservas.actualizar).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['sin nivelObjetivo', {}],
+    ['con nivelObjetivo null', { nivelObjetivo: null }],
+  ])('201 %s sin consultar SPACE, aunque esté caído', async (_caso, body) => {
+    space.tieneFuncionalidad.mockRejectedValue(spaceCaido());
+
+    const res = await abrir(token, { reservaId: reserva.id, ...body });
+
+    expect(res.status).toBe(201);
+    expect(space.tieneFuncionalidad).not.toHaveBeenCalled();
+  });
+
+  test('no se consulta SPACE por la reserva de otro jugador (403 FORBIDDEN)', async () => {
+    reservas.obtener.mockResolvedValue(reservaDe(newId()));
+
+    const res = await abrir(token, { reservaId: reserva.id, nivelObjetivo: 3.5 });
+
+    expect(res.body.error).toBe('FORBIDDEN');
+    expect(space.tieneFuncionalidad).not.toHaveBeenCalled();
+  });
+});
+
 describe('GET /partidos', () => {
   test('200 con la página pedida, del más nuevo al más antiguo, y el total en X-Total-Count', async () => {
     for (let i = 0; i < 3; i += 1) await guardarPartido();
@@ -217,6 +295,133 @@ describe('GET /partidos', () => {
     const res = await request(app).get(API);
 
     expect(res.status).toBe(401);
+  });
+});
+
+describe('GET /partidos?abiertos=true&nivel= · matchmaking', () => {
+  const token = tokenJugador();
+  const ids = (res) => res.body.map((p) => p.id).sort();
+  const deTodos = (...partidos) => partidos.map((p) => p.id).sort();
+  /** SPACE solo da matchmaking a estos clubes. */
+  const conPlan = (...clubes) => space.tieneFuncionalidad.mockImplementation(async (clubId) => clubes.includes(clubId));
+
+  test('?abiertos=true: solo los abiertos, de cualquier club y sin consultar SPACE', async () => {
+    const conNivel = await guardarPartido({ nivelObjetivo: 3.5 });
+    const sinNivel = await guardarPartido();
+    await guardarPartido({ estado: 'cancelado' });
+    await guardarPartido({ jugadores: [newId(), newId(), newId(), newId()], estado: 'completo' });
+
+    const res = await listar(token, '?abiertos=true');
+
+    expect(res.status).toBe(200);
+    expect(ids(res)).toEqual(deTodos(conNivel, sinNivel));
+    expect(res.headers['x-total-count']).toBe('2');
+    expect(space.tieneFuncionalidad).not.toHaveBeenCalled();
+  });
+
+  test('los partidos de torneo no salen: nadie se puede unir a ellos', async () => {
+    await guardarPartido({ torneoId: newId(), jugadores: [], nivelObjetivo: 3.5 });
+
+    expect((await listar(token, '?abiertos=true')).body).toEqual([]);
+    expect((await listar(token, '?abiertos=true&nivel=3.5')).body).toEqual([]);
+    expect((await listar(token)).body).toHaveLength(1);
+  });
+
+  test('con nivel: a 0,5 o menos, con los extremos incluidos, y sin los que no piden nivel', async () => {
+    const clubId = newId();
+    const encajan = [];
+    for (const nivelObjetivo of [3, 3.5, 4]) encajan.push(await guardarPartido({ clubId, nivelObjetivo }));
+    for (const nivelObjetivo of [2.9, 4.1, undefined]) await guardarPartido({ clubId, nivelObjetivo });
+
+    const res = await listar(token, '?abiertos=true&nivel=3.5');
+
+    expect(res.status).toBe(200);
+    expect(ids(res)).toEqual(deTodos(...encajan));
+    expect(res.headers['x-total-count']).toBe('3');
+  });
+
+  test('con nivel: no salen los de clubes sin matchmaking, y el total y las páginas cuadran', async () => {
+    const [pro, premium, basico] = [newId(), newId(), newId()];
+    conPlan(pro, premium);
+    const visibles = [];
+    for (const clubId of [pro, basico, premium, basico, pro]) {
+      const partido = await guardarPartido({ clubId, nivelObjetivo: 3.5 });
+      if (clubId !== basico) visibles.push(partido);
+    }
+
+    const pagina1 = await listar(token, '?abiertos=true&nivel=3.5&limit=2');
+    const pagina2 = await listar(token, '?abiertos=true&nivel=3.5&limit=2&offset=2');
+
+    expect(pagina1.body).toHaveLength(2);
+    expect(pagina2.body).toHaveLength(1);
+    expect(pagina1.headers['x-total-count']).toBe('3');
+    expect([...ids(pagina1), ...ids(pagina2)].sort()).toEqual(deTodos(...visibles));
+    expect((await listar(token, '?abiertos=true')).headers['x-total-count']).toBe('5');
+  });
+
+  test('una consulta a SPACE por club, no por partido, y ninguna más al repetir', async () => {
+    const [a, b, lejos] = [newId(), newId(), newId()];
+    for (const clubId of [a, a, a, b, b]) await guardarPartido({ clubId, nivelObjetivo: 3.5 });
+    await guardarPartido({ clubId: lejos, nivelObjetivo: 6 }); // No encaja: no hace falta su plan.
+
+    await listar(token, '?abiertos=true&nivel=3.5');
+    await listar(token, '?abiertos=true&nivel=3.5');
+
+    expect(space.tieneFuncionalidad.mock.calls.map(([clubId]) => clubId).sort()).toEqual([a, b].sort());
+  });
+
+  test('200 vacío si ningún club tiene matchmaking: el listado nunca da 403', async () => {
+    conPlan();
+    await guardarPartido({ nivelObjetivo: 3.5 });
+
+    const res = await listar(token, '?abiertos=true&nivel=3.5');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+    expect(res.headers['x-total-count']).toBe('0');
+  });
+
+  test('un club sin contrato en SPACE no estropea la lista de los demás', async () => {
+    const [bueno, borrado] = [newId(), newId()];
+    space.tieneFuncionalidad.mockImplementation(async (clubId) => {
+      if (clubId === borrado) throw clubSinContrato();
+      return true;
+    });
+    const visible = await guardarPartido({ clubId: bueno, nivelObjetivo: 3.5 });
+    await guardarPartido({ clubId: borrado, nivelObjetivo: 3.5 });
+
+    const res = await listar(token, '?abiertos=true&nivel=3.5');
+
+    expect(res.status).toBe(200);
+    expect(ids(res)).toEqual([visible.id]);
+  });
+
+  test('503 con nivel si SPACE no responde; sin nivel, la lista funciona', async () => {
+    space.tieneFuncionalidad.mockRejectedValue(spaceCaido());
+    await guardarPartido({ nivelObjetivo: 3.5 });
+
+    const res = await listar(token, '?abiertos=true&nivel=3.5');
+
+    expect(res.status).toBe(503);
+    expect(res.body.details).toEqual([{ field: 'dependency', message: 'space' }]);
+    expect((await listar(token, '?abiertos=true')).body).toHaveLength(1);
+  });
+
+  test.each([
+    ['?abiertos=true&nivel=0.9', 'nivel'],
+    ['?abiertos=true&nivel=7.1', 'nivel'],
+    ['?abiertos=true&nivel=alto', 'nivel'],
+    ['?abiertos=true&nivel=', 'nivel'],
+    ['?abiertos=true&nivel=3&nivel=4', 'nivel'],
+    ['?nivel=3.5', 'nivel'],
+    ['?abiertos=si', 'abiertos'],
+    ['?abiertos=false', 'abiertos'],
+  ])('400 VALIDATION_ERROR con %s', async (query, campo) => {
+    const res = await listar(token, query);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ error: 'VALIDATION_ERROR', details: [expect.objectContaining({ field: campo })] });
+    expect(space.tieneFuncionalidad).not.toHaveBeenCalled();
   });
 });
 

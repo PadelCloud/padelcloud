@@ -36,13 +36,16 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p4--partidostorneos--ranking). Res
 | 2026-12-29 | **Nadie se sale de un partido que ya ha empezado** → 409 `INVALID_STATE` (se mira con `GET` a Reservas) | No comprobarlo | Si no, quien pierde podría salirse: el partido volvería a `abierto` y ya no se podría registrar el resultado |
 | 2026-12-29 | **Si Reservas no responde al unirse** (timeout) → 503 y se intenta deshacer el alta | Solo devolver el 503 | Reservas puede haberla guardado aunque no llegue la respuesta, y el jugador ocuparía una plaza sin estar en el partido |
 | 2026-12-29 | **Cada uno se une a sí mismo:** el jugador sale del JWT y el cuerpo no hace falta. Con el `jugadorId` de otro → 403 | Que el organizador apunte a otros | Nadie entra en un partido sin pedirlo. El organizador puede añadir a sus amigos en la reserva antes de abrir el partido |
+| 2026-12-29 | **Filtrar por nivel no enseña los partidos de clubes sin `matchmaking`**: `GET /partidos?abiertos=true&nivel=` nunca da 403 (ver [Matchmaking según el plan](#matchmaking-según-el-plan)) | 403 si hay algún club sin la funcionalidad · enseñarlos igual | El listado mezcla clubes y quien busca no elige uno. Enseñarlos regalaría la funcionalidad. Siguen en `?abiertos=true`, el «Todos» del mockup |
+| 2026-12-29 | **En el `PUT`, el plan se comprueba solo si `nivelObjetivo` cambia a otro valor.** Reenviar el mismo o quitarlo no consulta SPACE | Comprobarlo en todos los `PUT` con nivel | El `PUT` manda el partido entero: si no, no se podría cancelar ni registrar el resultado cuando el club ha bajado de plan o SPACE está caído |
+| 2026-12-29 | **Si el club baja a Básico, sus partidos conservan el nivel**: dejan de salir al filtrar por nivel, y para unirse se sigue exigiendo | Quitarles el nivel · dejar entrar a cualquiera | El nivel lo puso el organizador cuando el plan lo permitía, y puede quitarlo con `PUT`. Si el club vuelve a subir de plan, salen otra vez sin hacer nada |
 
 ### Abrir un partido
 
 1. El organizador elige una de **sus** reservas y el nivel que busca: `POST /partidos { reservaId, nivelObjetivo }`.
 2. **Una reserva, un partido:** si ya hay un partido con ese `reservaId` → 409 `CONFLICT`, **antes** de llamar a Reservas.
 3. Partidos hace `GET /reservas/{reservaId}` con el JWT del organizador: la reserva tiene que ser suya, estar `confirmada` y no haber empezado. Toma de ahí el `clubId` y los `jugadores`.
-4. Comprueba en SPACE si el club tiene `matchmaking`, si se pide un nivel.
+4. Si se pide un nivel, comprueba en SPACE que el club de la reserva tiene `matchmaking` ([Matchmaking según el plan](#matchmaking-según-el-plan)). Si no lo tiene → 403 `FEATURE_NOT_IN_PLAN`, y si SPACE no responde → 503; en los dos casos la reserva no se abre.
 5. Abre la reserva: `PUT /reservas/{reservaId}` con la reserva y `abierta: true`.
 6. Guarda el partido con `organizadorId` y `jugadores` = los de la reserva: `abierto` si son menos de 4 y **`completo` si ya son 4**. Responde 201 + `Location`.
 
@@ -80,6 +83,27 @@ Errores de Reservas al unirse: 403 si la reserva no está abierta · 409 `INVALI
 **Reglas del `PUT /reservas/{id}`** (acordadas con P3):
 - **`abierta` es obligatorio**: si falta, Reservas responde 400. Partidos lo manda siempre.
 - **Ignora `jugadores`**: los jugadores solo cambian con el subrecurso `/reservas/{id}/jugadores`, así que un `PUT` con una lista antigua no quita a nadie.
+
+### Matchmaking según el plan
+
+El plan es siempre el del **club del partido**, nunca el del jugador. Lo tienen Pro y Premium (`infra/pricing/README.md` §2).
+
+| Petición | ¿Consulta SPACE? | Sin `matchmaking` | SPACE no responde |
+|---|---|---|---|
+| `POST /partidos` con `nivelObjetivo` | Sí | 403 `FEATURE_NOT_IN_PLAN` | 503 |
+| `PUT /partidos/{id}` que pone o cambia `nivelObjetivo` | Sí, antes de tocar Reservas | 403 `FEATURE_NOT_IN_PLAN` | 503, y el partido no cambia |
+| `GET /partidos?abiertos=true&nivel=` | Sí, una vez por club | Sus partidos no salen | 503 |
+| Abrir sin nivel, `PUT` con el mismo nivel o sin él, `GET` sin `nivel`, unirse y salir | No | — | — |
+
+**Listado** (`GET /partidos`):
+- `?abiertos=true`: los partidos `abierto`, menos los de torneo, porque a esos jugadores los pone el club.
+- `?abiertos=true&nivel=3.5`: de esos, los que piden un nivel a 0,5 o menos y son de clubes con `matchmaking`. Los que no piden nivel no salen.
+- 400 `VALIDATION_ERROR` si `nivel` no es un número entre 1 y 7 o viene sin `abiertos=true`, o si `abiertos` no es `true`.
+
+**Consultas a SPACE:**
+- Primero se sacan los clubes de los partidos que encajan y se pregunta **una vez por club**, a la vez. La respuesta se guarda en memoria **60 s**, el máximo de `infra/pricing/README.md` §3.2: un cambio de plan tarda como mucho eso en notarse en el listado. Los fallos no se guardan.
+- Al abrir y en el `PUT` se pregunta siempre, para que una subida de plan valga al momento.
+- Un club **sin contrato** (404 de SPACE, por ejemplo recién borrado) cuenta en el listado como sin `matchmaking`, para no estropear la lista de los demás. Al abrir o en el `PUT` da 500 (`infra/pricing/README.md` §6).
 
 ### Estados de un partido
 
@@ -178,8 +202,7 @@ Qué se ha implementado al final (endpoints, modelos, eventos, características 
 - [`src/routes/v1/partidos.js`](../../services/partidos/src/routes/v1/partidos.js): todas las rutas piden JWT; `POST` solo el rol `jugador`.
 - [`src/controllers/partidos.js`](../../services/partidos/src/controllers/partidos.js) (solo HTTP: 201 + `Location`, `X-Total-Count`, 204) y [`src/controllers/paginacion.js`](../../services/partidos/src/controllers/paginacion.js) (`?limit=` 1–100, 20 por defecto; `?offset=` ≥ 0; fuera de rango → 400).
 - [`src/services/partidos.js`](../../services/partidos/src/services/partidos.js): `abrir` sigue [Abrir un partido](#abrir-un-partido) (la entrada se valida con las reglas del modelo **antes** de llamar a Reservas); `borrar`, lo descrito en [Otros casos](#estados-de-un-partido), y si la reserva ya no existe (404) también se borra el partido. El listado va del más nuevo al más antiguo.
-- La comprobación de `matchmaking` en SPACE al abrir con `nivelObjetivo` llega en T14.
-- Tests: [`tests/component/partidos.test.js`](../../services/partidos/tests/component/partidos.test.js) (36, con Reservas mockeado).
+- Tests: [`tests/component/partidos.test.js`](../../services/partidos/tests/component/partidos.test.js) (59 con los del matchmaking, con Reservas y SPACE mockeados).
 
 ### `PUT /partidos/{id}` (T12)
 
@@ -195,10 +218,17 @@ Qué se ha implementado al final (endpoints, modelos, eventos, características 
 
 - `POST /partidos/{id}/jugadores` (solo el rol `jugador`) y `DELETE /partidos/{id}/jugadores/{jugadorId}`, según [Unirse y salir](#unirse-y-salir).
 - [`src/services/partidoJugadores.js`](../../services/partidos/src/services/partidoJugadores.js): `unirse` y `salir`, con sus comprobaciones. El alta y la baja en Reservas, y cómo se deshace, en [`partidoReserva.js`](../../services/partidos/src/services/partidoReserva.js) (`unirAReserva` y `sacarDeReserva`).
-- [`src/models/partidoNivel.js`](../../services/partidos/src/models/partidoNivel.js): `encajaNivel(nivelObjetivo, nivel)`, el rango de ± 0,5. Servirá también para el matchmaking (T14).
+- [`src/models/partidoNivel.js`](../../services/partidos/src/models/partidoNivel.js): `encajaNivel(nivelObjetivo, nivel)`, el rango de ± 0,5. Lo comparte con el listado a través de `rangoNivel(nivel)`.
 - [`src/services/concurrencia.js`](../../services/partidos/src/services/concurrencia.js): `repetirSiCambia`, el reintento ante un `VersionError`. También lo usa el `PUT`.
 - Quien sale se quita también de `jugadoresReserva`: si vuelve a unirse y el partido se borra, se le quita de la reserva como a los demás.
-- Tests: [`tests/component/partidosJugadores.test.js`](../../services/partidos/tests/component/partidosJugadores.test.js) (55, con Reservas mockeado) y [`tests/unit/partidoNivel.test.js`](../../services/partidos/tests/unit/partidoNivel.test.js). Probado además contra el Reservas real de `dev` el 29 dic: 20 partidos con 6 altas a la vez (entran 3 y las otras 3 dan 409), 20 dobles clics y 20 altas con una baja a la vez, siempre con los mismos jugadores en el partido y en la reserva.
+- Tests: [`tests/component/partidosJugadores.test.js`](../../services/partidos/tests/component/partidosJugadores.test.js) (59, con Reservas mockeado) y [`tests/unit/partidoNivel.test.js`](../../services/partidos/tests/unit/partidoNivel.test.js). Probado además contra el Reservas real de `dev` el 29 dic: 20 partidos con 6 altas a la vez (entran 3 y las otras 3 dan 409), 20 dobles clics y 20 altas con una baja a la vez, siempre con los mismos jugadores en el partido y en la reserva.
+
+### Matchmaking por nivel (T14)
+
+- [`src/services/matchmaking.js`](../../services/partidos/src/services/matchmaking.js): `exigirMatchmaking` (al abrir y en el `PUT`) y `conMatchmaking` (listado, con lo guardado 60 s), según [Matchmaking según el plan](#matchmaking-según-el-plan).
+- [`src/clients/space.js`](../../services/partidos/src/clients/space.js): `tieneFuncionalidad(clubId, funcionalidad)`, que evalúa sin consumir.
+- [`src/controllers/filtrosPartidos.js`](../../services/partidos/src/controllers/filtrosPartidos.js): lee `?abiertos=` y `?nivel=`.
+- Tests: en `partidos.test.js` y `partidosPut.test.js`, y [`tests/unit/matchmaking.test.js`](../../services/partidos/tests/unit/matchmaking.test.js) (los 60 s). Probado además el 29 dic en el compose con el Reservas real y el mock de SPACE: clubes Básico, Pro y Premium, una bajada a Básico y SPACE caído.
 
 ### API de torneos (T20 y T21)
 
