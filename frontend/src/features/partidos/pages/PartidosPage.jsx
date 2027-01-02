@@ -8,7 +8,7 @@ import Segmented from '../../../components/Segmented.jsx';
 import Skeleton from '../../../components/Skeleton.jsx';
 import { useAuth } from '../../../auth/AuthProvider.jsx';
 import useAsync from '../../../hooks/useAsync.js';
-import { datosDe, miNivel, partidosApi } from '../api.js';
+import { clubesDe, miNivel, partidosApi } from '../api.js';
 import ErrorPartido from '../components/ErrorPartido.jsx';
 import PartidoCard from '../components/PartidoCard.jsx';
 import ReglaNivel from '../components/ReglaNivel.jsx';
@@ -34,7 +34,7 @@ const enlace = (to, texto, clase = 'btn-court') => <Link className={`btn ${clase
 async function cargar({ ver, offset, userId }) {
   if (ver === 'mios') {
     const { items } = await partidosApi.mios(userId);
-    return { ver, offset, items, total: items.length, ...(await datosDe(items)) };
+    return { ver, offset, items, total: items.length, clubes: await clubesDe(items) };
   }
   const porNivel = ver === 'nivel';
   const nivel = await miNivel(userId).catch((err) => {
@@ -43,14 +43,14 @@ async function cargar({ ver, offset, userId }) {
   });
   if (porNivel && nivel == null) return { ver, offset, sinNivel: true, items: [], total: 0 };
   const { items, total } = await partidosApi.abiertos({ nivel: porNivel ? nivel : undefined, limit: LIMITE, offset });
-  return { ver, offset, nivel, items, total, ...(await datosDe(items)) };
+  return { ver, offset, nivel, items, total, clubes: await clubesDe(items) };
 }
 
 function Tarjetas({ partidos, data, user, mio }) {
   return (
     <div className="matches stagger">
       {partidos.map((p, i) => (
-        <PartidoCard key={p.id} partido={p} club={data.clubes[p.clubId]} jugadores={data.jugadores} user={user} nivel={data.nivel} mio={mio} index={i} />
+        <PartidoCard key={p.id} partido={p} club={data.clubes[p.clubId]} user={user} nivel={data.nivel} mio={mio} index={i} />
       ))}
     </div>
   );

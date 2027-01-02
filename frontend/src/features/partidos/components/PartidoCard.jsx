@@ -22,7 +22,7 @@ function Ajuste({ partido, userId, nivel }) {
 }
 
 /** Un partido en la lista. Con `mio` enseña el estado y el resultado en vez del nivel. */
-export default function PartidoCard({ partido, club, jugadores, user, nivel, mio = false, index }) {
+export default function PartidoCard({ partido, club, user, nivel, mio = false, index }) {
   const ruta = `/partidos/${partido.id}`;
   const registrar = mio && puedeRegistrarResultado(partido, user);
   return (
@@ -30,7 +30,7 @@ export default function PartidoCard({ partido, club, jugadores, user, nivel, mio
       <Cabecera inicio={partido.inicio} lugar={club?.nombre ?? 'Club'}>
         {mio ? <EstadoChip partido={partido} /> : <NivelChip nivel={partido.nivelObjetivo} />}
       </Cabecera>
-      <Pista partido={partido} jugadores={jugadores} userId={user.sub} />
+      <Pista partido={partido} userId={user.sub} />
       <div className="match-foot">
         {mio ? <span className="fit num">{resultadoTexto(partido.resultado)}</span> : <Ajuste partido={partido} userId={user.sub} nivel={nivel} />}
         <Link className={`btn btn-sm ${registrar ? 'btn-court' : 'btn-ghost'}`} to={registrar ? `${ruta}/resultado` : ruta}>

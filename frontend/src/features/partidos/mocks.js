@@ -81,6 +81,15 @@ async function filtrar(db, user, { abiertos, nivel, jugador }) {
   return items.filter((p) => p.nivelObjetivo != null && !fueraDeNivel(p.nivelObjetivo, Number(nivel)) && hasFeature(planes[p.clubId], 'matchmaking'));
 }
 
+/** El partido como lo devuelve la API: con el nombre y el nivel de sus jugadores, o null si no se conocen */
+async function conDatos(user, partido) {
+  const datosJugadores = await Promise.all(partido.jugadores.map(async (jugadorId) => {
+    const { nombre = null, nivel = null } = await llamar(user, 'GET', `/jugadores/${jugadorId}`).catch(() => ({}));
+    return { jugadorId, nombre, nivel };
+  }));
+  return { ...partido, datosJugadores };
+}
+
 const estadoInvalido = (message) => new MockError(409, 'INVALID_STATE', message);
 
 export default [
@@ -100,7 +109,8 @@ export default [
       requireUser(user);
       const items = (await filtrar(await datos(user), user, query)).sort((a, b) => b.creadoEn.localeCompare(a.creadoEn));
       const offset = Number(query.offset ?? 0);
-      return { body: items.slice(offset, offset + Number(query.limit ?? 20)), headers: { 'X-Total-Count': String(items.length) } };
+      const pagina = items.slice(offset, offset + Number(query.limit ?? 20));
+      return { body: await Promise.all(pagina.map((p) => conDatos(user, p))), headers: { 'X-Total-Count': String(items.length) } };
     },
   },
   {
@@ -116,7 +126,7 @@ export default [
       const p = nuevo({ reservaId: reserva.id, clubId: reserva.clubId, inicio: reserva.inicio, organizadorId: user.sub, jugadores: reserva.jugadores, nivelObjetivo: body.nivelObjetivo });
       db.items.push(p);
       save(db);
-      return { status: 201, body: p, headers: { Location: `/api/v1/partidos/${p.id}` } };
+      return { status: 201, body: await conDatos(user, p), headers: { Location: `/api/v1/partidos/${p.id}` } };
     },
   },
   {
@@ -124,7 +134,7 @@ export default [
     path: '/partidos/:id',
     handler: async ({ params, user }) => {
       requireUser(user);
-      return { body: buscar(await datos(user), params.id) };
+      return { body: await conDatos(user, buscar(await datos(user), params.id)) };
     },
   },
   {
@@ -140,7 +150,7 @@ export default [
       if (body.estado === 'jugado' && (p.estado !== 'completo' || !haEmpezado(p))) throw estadoInvalido('El partido aún no ha empezado');
       Object.assign(p, { jugadores: body.jugadores, estado: body.estado, resultado: body.resultado });
       save(db);
-      return { body: p };
+      return { body: await conDatos(user, p) };
     },
   },
   {
@@ -157,7 +167,7 @@ export default [
       p.jugadores.push(user.sub);
       if (p.jugadores.length === MAX_JUGADORES) p.estado = 'completo';
       save(db);
-      return { status: 201, body: p, headers: { Location: `/api/v1/partidos/${p.id}/jugadores/${user.sub}` } };
+      return { status: 201, body: await conDatos(user, p), headers: { Location: `/api/v1/partidos/${p.id}/jugadores/${user.sub}` } };
     },
   },
   {

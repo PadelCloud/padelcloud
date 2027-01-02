@@ -69,5 +69,12 @@ export function agruparMios(partidos, now = new Date()) {
   return grupos;
 }
 
-/** "Ana y Luis"; a quien no tiene nombre (cuenta borrada) se le llama «Jugador» */
+/** Nombre y nivel de un jugador del partido. `null` en los dos si Partidos no los tiene (cuenta borrada o recién creada). */
+export const datosJugador = (partido, id) =>
+  partido.datosJugadores?.find((j) => j.jugadorId === id) ?? { jugadorId: id, nombre: null, nivel: null };
+
+/** A quien no tiene nombre se le llama «Jugador» */
+export const nombreJugador = (partido, id) => datosJugador(partido, id).nombre ?? 'Jugador';
+
+/** "Ana y Luis" */
 export const nombresPareja = (ids, nombreDe) => ids.map((id) => nombreDe(id).split(' ')[0]).join(' y ');

@@ -2,7 +2,7 @@
 
 > Estado vivo del trabajo de P4 (Jesús Villalba @jesvii · Juan Ramírez @Juanramire). Las **reglas** están en `CLAUDE.md`; aquí solo **qué falta, quién lo hace y para qué cuenta**.
 > Fuente de requisitos: `Proyecto-2027.pdf`. Contratos: `docs/entregas/01-diseno/` (reparto.md, comunicacion.md, pricing.md).
-> Última actualización: 2 ene 2027 · Estado: en `dev`, `PUT` de partidos (T12), saga de torneos (T21), `POST /elo` (T30), `GET /ranking` (T31), publicador (T40) y consumidores (T41) de eventos, unirse y salir (T13), matchmaking (T14), partidos pasados (T49), tests de integración (T45), compose global (T46), métricas (T50), paneles de Grafana (T51) y frontend de partidos (T53). Siguiente de Juan, T52 y T32.
+> Última actualización: 2 ene 2027 · Estado: en `dev`, `PUT` de partidos (T12), saga de torneos (T21), `POST /elo` (T30), `GET /ranking` (T31), publicador (T40) y consumidores (T41) de eventos, unirse y salir (T13), matchmaking (T14), partidos pasados (T49), tests de integración (T45), compose global (T46), métricas (T50), paneles de Grafana (T51) frontend de partidos (T53) y datos de los jugadores en la API (T59). Siguiente de Juan, T52 y T32.
 
 ## Cómo se usa este fichero (para Claude y para nosotros)
 
@@ -116,7 +116,8 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 - [ ] **T57** OpenAPI (`swagger-ui-express` en `/api/v1/docs`) de partidos y torneos; spec del ranking. · **N7 + B (documentación API)** · **Juan**
 - [ ] **T58** Despliegue en Kubero con variables configuradas en la app (nunca en el repo) y comprobación de la URL pública vía gateway. · **B (desplegado en la nube)** · **Jesús**
   - Kubero está en el servidor de Jesús Pons (P1); las apps de P4 las configura Jesús Villalba. Apps `partidos` y `ranking` (Ranking en contenedor, plan B), variables y comprobación en [docs/partidos «Despliegue en Kubero (T58)»](../../docs/partidos/README.md#despliegue-en-kubero-t58).
-- [ ] **T59** Que `GET /partidos` devuelva el nombre y el nivel de cada jugador, que ya están en `JugadorMV`: hoy el frontend los pide uno a uno (hasta 48 peticiones por página) y el gateway corta a las 120 por minuto. Conviene antes de T57. · **B** · **Juan** · [#199](https://github.com/PadelCloud/padelcloud/issues/199)
+- [x] **T59** Que `GET /partidos` devuelva el nombre y el nivel de cada jugador, que ya están en `JugadorMV`: hoy el frontend los pide uno a uno (hasta 48 peticiones por página) y el gateway corta a las 120 por minuto. Conviene antes de T57. · **B** · **Juan** · [#199](https://github.com/PadelCloud/padelcloud/issues/199)
+  - ✅ Campo `datosJugadores`, de solo lectura, en todas las respuestas de un partido; el frontend ya no pide los jugadores uno a uno (`docs/partidos/README.md` §2).
 - [ ] **T65** Que el aviso «Ya tienes otra reserva a esa hora» no dependa del texto de Reservas: pedir a P3 un código propio para ese 409 o, si no, un test de integración que fije el mensaje. · **B** · **Juan** · [#200](https://github.com/PadelCloud/padelcloud/issues/200)
 
 ## Hito 3 · Entrega final · hasta el martes 13 ene
@@ -176,3 +177,4 @@ Cada uno tiene **código propio en backend, frontend y tests** para que quede ev
 | 2 ene | Nueva ruta `GET /health/live` para la sonda de Kubero (T58): no mira Mongo, para que una caída corta de la base de datos no reinicie el pod. Al crear la app `partidos`, poner el *Health Check* en `/health/live` | `docs/partidos/README.md` §2 |
 | 2 ene | Frontend de partidos (T53): cuatro rutas propias, con filtro nuevo `GET /partidos?jugador=` para «Mis partidos». Se une, se sale y se cancela desde el detalle; reprogramar y borrar quedan solo en la API. En el móvil, «Partidos» ocupa la quinta pestaña y «Perfil» pasa a estar solo en Inicio, como en el mockup | `docs/partidos/README.md` §2 · [#80](https://github.com/PadelCloud/padelcloud/issues/80) |
 | 2 ene | Revisión de Jesús en la #198: dos mejoras que no bloqueaban, apuntadas como T59 (datos de los jugadores en la API) y T65 (aviso de otra reserva a esa hora) | [PR #198](https://github.com/PadelCloud/padelcloud/pull/198) |
+| 2 ene | Datos de los jugadores en la API (T59): `datosJugadores` con nombre y nivel, en el orden de `jugadores`, que sigue siendo la lista de ids. Una consulta a `JugadorMV` por respuesta; quien no está o borró su cuenta sale con `null`. **T58:** sin `RABBITMQ_URL`, en Kubero todos saldrían como «Jugador» | `docs/partidos/README.md` §2 · [#199](https://github.com/PadelCloud/padelcloud/issues/199) |

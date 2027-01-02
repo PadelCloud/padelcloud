@@ -9,21 +9,21 @@ import { useToast } from '../../../components/Toaster.jsx';
 import { useAuth } from '../../../auth/AuthProvider.jsx';
 import NotFoundPage from '../../../pages/NotFoundPage.jsx';
 import useAsync from '../../../hooks/useAsync.js';
-import { datosDe, miNivel, partidosApi, pistaDelPartido } from '../api.js';
+import { clubesDe, miNivel, partidosApi, pistaDelPartido } from '../api.js';
 import Cabecera from '../components/Cabecera.jsx';
 import { EstadoChip, NivelChip } from '../components/Chips.jsx';
 import ErrorPartido from '../components/ErrorPartido.jsx';
 import Pista from '../components/Pista.jsx';
 import { errorAlDejarlo, errorAlUnirse } from '../errores.js';
 import { formatNivel, rangoTexto } from '../nivel.js';
-import { esOrganizador, juega, motivoNoUnirse, nombresPareja, puedeCancelar, puedeGestionar, puedeRegistrarResultado, puedeSalir } from '../partido.js';
+import { esOrganizador, juega, motivoNoUnirse, nombreJugador, nombresPareja, puedeCancelar, puedeGestionar, puedeRegistrarResultado, puedeSalir } from '../partido.js';
 import { ganadora, resultadoTexto } from '../resultado.js';
 
-/** El partido con sus nombres. La pista y la hora de fin solo las puede leer quien juega o el club. */
+/** El partido con su club. La pista y la hora de fin solo las puede leer quien juega o el club. */
 async function completar(partido, user) {
   const veReserva = juega(partido, user.sub) || puedeGestionar(partido, user);
-  const [datos, lugar] = await Promise.all([datosDe([partido]), veReserva ? pistaDelPartido(partido) : null]);
-  return { partido, lugar, ...datos };
+  const [clubes, lugar] = await Promise.all([clubesDe([partido]), veReserva ? pistaDelPartido(partido) : null]);
+  return { partido, lugar, clubes };
 }
 
 async function cargar(id, user) {
@@ -39,14 +39,13 @@ function lugarTexto({ partido, clubes, lugar }) {
   return lugar?.pista ? `${club} · ${lugar.pista.nombre}` : club;
 }
 
-function Resultado({ partido, jugadores }) {
+function Resultado({ partido }) {
   if (partido.estado !== 'jugado') return null;
-  const nombreDe = (id) => jugadores[id]?.nombre ?? 'Jugador';
   const pareja = ganadora(partido.resultado) === 0 ? partido.jugadores.slice(0, 2) : partido.jugadores.slice(2);
   return (
     <div className="match-result">
       <div className="display h1 num">{resultadoTexto(partido.resultado)}</div>
-      <p className="small muted">Ganan {nombresPareja(pareja, nombreDe)}</p>
+      <p className="small muted">Ganan {nombresPareja(pareja, (id) => nombreJugador(partido, id))}</p>
       {partido.eloPendiente && (
         <Notice icon={Clock}>El resultado está guardado. El ELO de los jugadores se actualizará en unos minutos.</Notice>
       )}
@@ -107,7 +106,7 @@ export default function PartidoPage() {
     return <ErrorPartido error={error} onRetry={reload} />;
   }
   if (!data) return <Skeleton height={320} />;
-  const { partido, nivel, jugadores } = data;
+  const { partido, nivel } = data;
 
   async function mostrar(nuevo) {
     const completo = await completar(nuevo, user);
@@ -145,9 +144,9 @@ export default function PartidoPage() {
         <Cabecera inicio={partido.inicio} fin={data.lugar?.fin} lugar={lugarTexto(data)}>
           <div className="match-chips"><EstadoChip partido={partido} /><NivelChip nivel={partido.nivelObjetivo} /></div>
         </Cabecera>
-        <Pista partido={partido} jugadores={jugadores} userId={user.sub} />
+        <Pista partido={partido} userId={user.sub} />
         <div className="match-body">
-          <Resultado partido={partido} jugadores={jugadores} />
+          <Resultado partido={partido} />
           {partido.estado === 'aplazado' && (
             <Notice kind="rain" icon={CloudRain}>La reserva de la pista se ha cancelado, por ejemplo por lluvia. El partido queda aplazado.</Notice>
           )}

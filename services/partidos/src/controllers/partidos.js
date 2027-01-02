@@ -1,6 +1,7 @@
 const partidos = require('../services/partidos');
 const { reemplazar: reemplazarPartido } = require('../services/partidoReemplazo');
 const partidoJugadores = require('../services/partidoJugadores');
+const { conDatosJugadores } = require('../services/datosJugadores');
 const AppError = require('../errors/AppError');
 const { contextFrom } = require('../clients/http');
 const { paginacion, enviarPagina } = require('./paginacion');
@@ -8,23 +9,30 @@ const { filtrosPartidos } = require('./filtrosPartidos');
 
 const BASE = '/api/v1/partidos';
 
+/** Responde un partido con los datos de sus jugadores. */
+async function enviarPartido(res, partido) {
+  const [cuerpo] = await conDatosJugadores([partido]);
+  res.json(cuerpo);
+}
+
 async function abrir(req, res) {
   const { reservaId, nivelObjetivo } = req.body ?? {};
   const partido = await partidos.abrir({ reservaId, nivelObjetivo }, req.user, contextFrom(req));
-  res.status(201).location(`${BASE}/${partido.id}`).json(partido);
+  await enviarPartido(res.status(201).location(`${BASE}/${partido.id}`), partido);
 }
 
 async function listar(req, res) {
   const consulta = { ...paginacion(req.query), ...filtrosPartidos(req.query) };
-  enviarPagina(res, await partidos.listar(consulta, contextFrom(req)));
+  const { items, total } = await partidos.listar(consulta, contextFrom(req));
+  enviarPagina(res, { items: await conDatosJugadores(items), total });
 }
 
 async function obtener(req, res) {
-  res.json(await partidos.obtener(req.params.id));
+  await enviarPartido(res, await partidos.obtener(req.params.id));
 }
 
 async function reemplazar(req, res) {
-  res.json(await reemplazarPartido(req.params.id, req.body, req.user, contextFrom(req)));
+  await enviarPartido(res, await reemplazarPartido(req.params.id, req.body, req.user, contextFrom(req)));
 }
 
 async function borrar(req, res) {
@@ -45,7 +53,7 @@ async function unirse(req, res) {
     throw new AppError(403, 'FORBIDDEN', 'Solo puedes unirte tú a un partido');
   }
   const partido = await partidoJugadores.unirse(req.params.id, req.user, contextFrom(req));
-  res.status(201).location(`${BASE}/${partido.id}/jugadores/${jugadorId}`).json(partido);
+  await enviarPartido(res.status(201).location(`${BASE}/${partido.id}/jugadores/${jugadorId}`), partido);
 }
 
 async function salir(req, res) {
