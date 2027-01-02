@@ -47,6 +47,8 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p4--partidostorneos--ranking). Res
 | 2027-01-02 | **`GET /partidos?jugador={id}`** devuelve los partidos que juega ese jugador, en cualquier estado (también los de torneo). Se puede combinar con `abiertos` y `nivel` | Que el frontend pida todos y los filtre · deducirlos de `GET /reservas` | Un partido `completo` deja de salir en `?abiertos=true`, y el organizador tiene que encontrarlo para registrar el resultado (T53). No enseña nada nuevo: `GET /partidos` ya lista todos |
 | 2027-01-02 | **En el frontend, el detalle es el único sitio para unirse, salir y cancelar**; la lista solo enlaza a él (T53, ver [Frontend](#frontend-de-partidos-t53)) | Unirse desde la tarjeta, como en el mockup | Los errores al unirse (se ha llenado, otra reserva a esa hora, nivel) se explican junto al partido ya actualizado, y hay un solo flujo que mantener |
 | 2027-01-02 | **Reprogramar, borrar y quitar a otros jugadores no están en el frontend**: se hacen por la API | Hacer también esas pantallas | Las pantallas cubren lo que pide la T53; cancelar sí está, porque el organizador no puede salirse |
+| 2027-01-02 | **Los partidos llevan `datosJugadores: [{ jugadorId, nombre, nivel }]`**, de solo lectura y en el mismo orden que `jugadores`, en todas las respuestas que devuelven un partido (T59). `jugadores` sigue siendo la lista de ids. Salen de `JugadorMV` con una sola consulta por respuesta | Convertir `jugadores` en una lista de objetos · un mapa por id · que el frontend los siga pidiendo a Jugadores | El `PUT` manda `jugadores` de vuelta y otros ya lo usan. El orden define las parejas. Pedirlos uno a uno eran hasta 48 peticiones por página, y el gateway corta a las 120 por minuto |
+| 2027-01-02 | **Quien no está en `JugadorMV` o ha borrado su cuenta sale con `nombre` y `nivel` a `null`**, sin distinguir un caso del otro | Quitarlo de la lista · dar error · pedirlo a Jugadores | La petición no falla y las parejas no se descuadran. `POST /elo` ya trata igual los dos casos. El frontend le llama «Jugador» |
 
 ### Abrir un partido
 
@@ -210,6 +212,7 @@ Qué se ha implementado al final (endpoints, modelos, eventos, características 
 
 - [`src/routes/v1/partidos.js`](../../services/partidos/src/routes/v1/partidos.js): todas las rutas piden JWT; `POST` solo el rol `jugador`.
 - [`src/controllers/partidos.js`](../../services/partidos/src/controllers/partidos.js) (solo HTTP: 201 + `Location`, `X-Total-Count`, 204) y [`src/controllers/paginacion.js`](../../services/partidos/src/controllers/paginacion.js) (`?limit=` 1–100, 20 por defecto; `?offset=` ≥ 0; fuera de rango → 400).
+- [`src/services/datosJugadores.js`](../../services/partidos/src/services/datosJugadores.js): añade `datosJugadores` a los partidos justo antes de responder (T59). No se guarda en el partido, y el `PUT` lo ignora. Tests en [`partidosDatosJugadores.test.js`](../../services/partidos/tests/component/partidosDatosJugadores.test.js).
 - [`src/services/partidos.js`](../../services/partidos/src/services/partidos.js): `abrir` sigue [Abrir un partido](#abrir-un-partido) (la entrada se valida con las reglas del modelo **antes** de llamar a Reservas); `borrar`, lo descrito en [Otros casos](#estados-de-un-partido), y si la reserva ya no existe (404) también se borra el partido. El listado va del más nuevo al más antiguo.
 - Tests: [`tests/component/partidos.test.js`](../../services/partidos/tests/component/partidos.test.js) (66 con los del matchmaking y los de la hora pasada, con Reservas y SPACE mockeados).
 
@@ -341,7 +344,7 @@ Código en [`frontend/src/features/partidos/`](../../frontend/src/features/parti
 - **Fecha:** sale de `inicio`. La pista y la hora de fin solo se enseñan a quien puede leer la reserva (sus jugadores y el club).
 - **Errores** ([`errores.js`](../../frontend/src/features/partidos/errores.js)): un 409 `CONFLICT` al unirse puede ser por varias cosas, así que se vuelve a leer el partido para decir cuál.
 - **Reglas repetidas en el frontend** (margen de nivel, sets válidos, quién puede hacer qué): sirven para no ofrecer lo que va a fallar; decide el servicio. Si cambian allí, hay que cambiarlas en `nivel.js`, `resultado.js` y `partido.js`.
-- **Peticiones:** 12 partidos por página, y los nombres de clubes y jugadores se guardan en memoria, porque el gateway corta a las 120 por minuto.
+- **Peticiones:** 12 partidos por página. Los nombres de los clubes se guardan en memoria, porque el gateway corta a las 120 por minuto, y los de los jugadores vienen en cada partido (`datosJugadores`, T59). A Jugadores solo se le pide el nivel de quien mira, recién leído porque se puede cambiar en el perfil.
 - **Límite conocido:** «Mis partidos» enseña los 100 últimos.
 
 ### Despliegue en Kubero (T58)
@@ -369,7 +372,7 @@ Los dos leen el puerto de `PORT` (Partidos, 3000 por defecto; Ranking, 3010), as
 | `JWT_PUBLIC_KEY` | La misma que tienen el gateway y el resto de servicios |
 | `INTERNAL_KEY` | **La misma que la app `reservas`**: sin ella, unirse a un partido da `403` en Reservas |
 | `RESERVAS_URL` | `http://reservas-kuberoapp.padelcloud-stage.svc.cluster.local:80` |
-| `RABBITMQ_URL` | La misma que usa Reservas (`amqp://<usuario>:<contraseña>@<rabbitmq interno>:5672`). Sin ella Partidos arranca, pero sin eventos: no aplaza partidos por lluvia ni rellena `JugadorMV` |
+| `RABBITMQ_URL` | La misma que usa Reservas (`amqp://<usuario>:<contraseña>@<rabbitmq interno>:5672`). Sin ella Partidos arranca, pero sin eventos: no aplaza partidos por lluvia ni rellena `JugadorMV`, y los jugadores salen sin nombre (T59) |
 | `RANKING_URL` | `http://ranking-kuberoapp.padelcloud-stage.svc.cluster.local:80` |
 | `RANKING_API_KEY` | Una clave nueva y larga, **la misma en `ranking`** |
 | `SPACE_URL` | `https://space.score.us.es` |
