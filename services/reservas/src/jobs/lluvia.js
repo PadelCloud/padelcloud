@@ -1,6 +1,8 @@
 // Job de lluvia: cancela las reservas de las próximas 24 h en pistas exteriores si el plan del
 // club lo incluye y la probabilidad de lluvia llega al 70 % (customer agreement §7).
 const cron = require('node-cron');
+const client = require('prom-client');
+const { register, iniciarSeries } = require('../middlewares/metrics');
 const { Reserva, ESTADOS } = require('../models/Reserva');
 const pistasMV = require('../services/pistasMV');
 const space = require('../clients/space');
@@ -8,6 +10,20 @@ const { vaALlover } = require('../services/lluvia');
 const { cancelar, reintentarAvisos, MOTIVOS } = require('../services/cancelaciones');
 
 const VENTANA_MS = 24 * 60 * 60 * 1000;
+const RESULTADOS = Object.freeze({ CANCELADA: 'cancelada', MANTENIDA: 'mantenida', ERROR: 'error' });
+
+const revisadas = new client.Counter({
+  name: 'lluvia_reservas_revisadas_total',
+  help: 'Reservas revisadas por el job de lluvia, por resultado (cancelada, mantenida, error)',
+  labelNames: ['resultado'],
+  registers: [register],
+});
+iniciarSeries(revisadas, { resultado: Object.values(RESULTADOS) });
+const ultimaPasada = new client.Gauge({
+  name: 'lluvia_job_ultima_pasada_timestamp_seconds',
+  help: 'Cuándo terminó la última pasada del job de lluvia (0: ninguna desde el arranque)',
+  registers: [register],
+});
 
 // Cada pista y cada plan se consultan una sola vez por pasada, también si la consulta falla.
 function unaVez(consultar) {
@@ -32,8 +48,18 @@ function crearRevision() {
   };
 }
 
-// Devuelve cuántas ha cancelado. Si una falla (Clubes o SPACE caídos), no se cancela y se
-// sigue con las demás: la próxima pasada la vuelve a mirar.
+// Si falla (Clubes o SPACE caídos), la reserva no se cancela: la próxima pasada la vuelve a mirar.
+async function revisar(reserva, hayQueCancelar) {
+  try {
+    const cancelada = (await hayQueCancelar(reserva)) && (await cancelar(reserva, MOTIVOS.LLUVIA));
+    return cancelada ? RESULTADOS.CANCELADA : RESULTADOS.MANTENIDA;
+  } catch (err) {
+    console.error(`[lluvia] reserva ${reserva.id} sin revisar: ${err.message}`);
+    return RESULTADOS.ERROR;
+  }
+}
+
+// Devuelve cuántas ha cancelado.
 async function revisarReservas() {
   await reintentarAvisos();
   const ahora = new Date();
@@ -45,12 +71,11 @@ async function revisarReservas() {
   const hayQueCancelar = crearRevision();
   let canceladas = 0;
   for (const reserva of reservas) {
-    try {
-      if ((await hayQueCancelar(reserva)) && (await cancelar(reserva, MOTIVOS.LLUVIA))) canceladas++;
-    } catch (err) {
-      console.error(`[lluvia] reserva ${reserva.id} sin revisar: ${err.message}`);
-    }
+    const resultado = await revisar(reserva, hayQueCancelar);
+    revisadas.inc({ resultado });
+    if (resultado === RESULTADOS.CANCELADA) canceladas++;
   }
+  ultimaPasada.setToCurrentTime();
   console.log(`[lluvia] ${reservas.length} reservas revisadas, ${canceladas} canceladas`);
   return canceladas;
 }

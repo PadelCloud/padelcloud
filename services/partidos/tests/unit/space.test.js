@@ -73,6 +73,37 @@ describe('Cliente de SPACE', () => {
     });
   });
 
+  describe('tieneFuncionalidad (evalúa sin consumir, infra/pricing §3.1)', () => {
+    const MATCHMAKING = `http://space.test/api/v1/features/${CLUB}/padelcloud-matchmaking`;
+
+    test.each([true, false])('POST sin cuerpo → el `eval` de SPACE (%s)', async (incluida) => {
+      respond(200, { eval: incluida, limit: null, used: null, error: null });
+
+      await expect(space.tieneFuncionalidad(CLUB, 'matchmaking', ctx)).resolves.toBe(incluida);
+      expect(lastCall()).toMatchObject({ url: MATCHMAKING, method: 'POST', body: undefined });
+      expect(lastCall().headers).toMatchObject({ 'x-api-key': 'test-space-key', 'X-Request-Id': 'req-1' });
+      expect(lastCall().headers).not.toHaveProperty('Authorization');
+    });
+
+    test('un nombre que SPACE no conoce (200 con FLAG_NOT_FOUND) es un fallo nuestro → 500', async () => {
+      respond(200, { eval: false, limit: null, used: null, error: { code: 'FLAG_NOT_FOUND', message: 'not found' } });
+
+      await expect(space.tieneFuncionalidad(CLUB, 'matchmakin', ctx)).rejects.toMatchObject({ status: 500, code: 'INTERNAL_ERROR' });
+    });
+
+    test('club sin contrato (404) → 500, con el código original para quien llama', async () => {
+      respond(404, { error: `Contract with userId ${CLUB} not found` });
+
+      await expect(space.tieneFuncionalidad(CLUB, 'matchmaking', ctx)).rejects.toMatchObject({ status: 500, upstreamStatus: 404 });
+    });
+
+    test('SPACE caído → 503', async () => {
+      respond(503);
+
+      await expect(space.tieneFuncionalidad(CLUB, 'matchmaking', ctx)).rejects.toMatchObject({ status: 503 });
+    });
+  });
+
   describe('revertir (deshace un consumo, infra/pricing §3.3)', () => {
     test('POST con revert=true y el consumptionId → 204', async () => {
       respond(204);

@@ -3,6 +3,7 @@ const AppError = require('../errors/AppError');
 const { ESTADOS, puedePasar, esFinal } = require('../models/partidoEstados');
 const { obtener, puedeGestionar } = require('./partidos');
 const { registrarResultado } = require('./partidoElo');
+const { exigirMatchmaking } = require('./matchmaking');
 const { prohibido } = require('./permisos');
 const { repetirSiCambia } = require('./concurrencia');
 const {
@@ -93,6 +94,8 @@ async function aplicar(id, datos, usuario, ctx) {
   await partido.validate();
   if (!partido.isModified()) return partido; // Repetir el mismo PUT no tiene efectos.
   comprobarCambios(partido, antes);
+  // Reenviar el mismo nivel no consulta el plan: así se puede cancelar o jugar aunque el club haya bajado a Básico.
+  if (partido.isModified('nivelObjetivo')) await exigirMatchmaking(partido, ctx);
 
   const seHaJugado = partido.estado === 'jugado';
   partido.eloPendiente = seHaJugado;

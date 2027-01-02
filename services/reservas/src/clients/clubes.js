@@ -1,8 +1,10 @@
 // Clubes (P2): solo para la pista que falta en PistaMV (comunicacion.md §7.3). Ruta pública.
 const config = require('../config');
+const { seguirCircuito } = require('../middlewares/metrics');
 const { createHttpClient, RespuestaError } = require('./http');
 
 const http = createHttpClient({ nombre: 'Clubes', baseUrl: config.clubesUrl });
+seguirCircuito('clubes', http.breaker);
 
 // Devuelve la pista, o null si no existe.
 async function obtenerPista(clubId, pistaId) {

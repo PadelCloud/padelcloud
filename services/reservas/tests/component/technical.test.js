@@ -1,6 +1,10 @@
+jest.mock('../../src/events/publisher', () => ({ publicar: jest.fn().mockResolvedValue(true) }));
+jest.mock('../../src/clients/space', () => require('../helpers/space').planHolgado());
+
 const request = require('supertest');
 const { createApp } = require('../../src/app');
 const db = require('../helpers/db');
+const { cliente, cuerpo, guardarPistas } = require('../helpers/reservas');
 
 const app = createApp();
 
@@ -37,6 +41,27 @@ describe('GET /metrics', () => {
     expect(res.headers['content-type']).toMatch(/text\/plain/);
     expect(res.text).toMatch(/http_requests_total\{method="GET",route="\/health",status="200"\}/);
     expect(res.text).toContain('http_request_duration_seconds_bucket');
+  });
+
+  it('un error lleva la misma ruta que un acierto', async () => {
+    await guardarPistas();
+    const reservas = cliente(app);
+    await reservas.crear(cuerpo()); // 201
+    await reservas.crear(cuerpo()); // 409
+    await reservas.crear({}); // 400
+    await reservas.obtener('6751a0c2e4b0a1b2c3d4e6ff'); // 404
+    await request(app).get('/api/v1/reservas'); // 401, sin token
+    await request(app).get('/no-existe');
+
+    const { text } = await request(app).get('/metrics');
+
+    const peticiones = (method, route, status) => `http_requests_total{method="${method}",route="${route}",status="${status}"} 1`;
+    expect(text).toContain(peticiones('POST', '/api/v1/reservas', 201));
+    expect(text).toContain(peticiones('POST', '/api/v1/reservas', 409));
+    expect(text).toContain(peticiones('POST', '/api/v1/reservas', 400));
+    expect(text).toContain(peticiones('GET', '/api/v1/reservas/:id', 404));
+    expect(text).toContain(peticiones('GET', '/api/v1/reservas', 401));
+    expect(text).toContain('route="unmatched",status="404"');
   });
 });
 

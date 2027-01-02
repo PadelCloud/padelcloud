@@ -11,6 +11,7 @@ COPY services/reservas/package.json services/reservas/package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 COPY services/reservas/src ./src
+COPY services/reservas/openapi.yaml ./
 
 # No ejecutar como root dentro del contenedor.
 USER node

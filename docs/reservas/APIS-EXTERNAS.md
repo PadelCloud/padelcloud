@@ -22,7 +22,7 @@ Datos consultados el 28 de diciembre de 2026 en la documentación oficial.
 - **Circuit breaker:** se abre si falla al menos la mitad de 5 o más peticiones en un minuto y vuelve a probar a los 30 s. Cuentan los fallos de red, el timeout de 5 s, los `429`, los `5xx` y las respuestas no válidas. Un `401` no cuenta: es la clave, y esperar no lo arregla.
 - **Si no hay previsión, no se cancela nada.**
 - **Tramos:** la documentación no dice si `dt` es el principio o el final del tramo. Como la lluvia (`rain.3h`) es la «de las últimas 3 horas», tomamos `dt` como el final. Si la reserva toca varios tramos, cuenta el de mayor probabilidad.
-- **Métricas:** `openweather_consultas_total{resultado}` y `openweather_circuito_estado`.
+- **Métricas:** `openweather_consultas_total{resultado}` y `circuito_estado{dependencia="openweather"}`.
 
 ## Análisis de la suscripción óptima
 

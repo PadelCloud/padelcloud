@@ -5,6 +5,12 @@ const { newId } = require('./tokens');
 const EN_DOS_DIAS = new Date(Date.now() + 2 * 24 * 3600 * 1000);
 
 const reservasCaido = () => new AppError(503, 'SERVICE_UNAVAILABLE', 'El servicio de reservas no está disponible');
+const spaceCaido = () =>
+  new AppError(503, 'SERVICE_UNAVAILABLE', 'El servicio de space no está disponible, inténtalo más tarde', [
+    { field: 'dependency', message: 'space' },
+  ]);
+/** El 404 de SPACE (club sin contrato) como lo devuelve el cliente: un fallo de integración. */
+const clubSinContrato = () => Object.assign(new AppError(500, 'INTERNAL_ERROR', 'Error interno del servidor'), { upstreamStatus: 404 });
 
 /** Reserva como la devuelve Reservas: del organizador, confirmada y sin empezar. */
 function reservaDe(organizadorId, cambios = {}) {
@@ -36,4 +42,4 @@ function guardarPartido(cambios = {}) {
   });
 }
 
-module.exports = { reservaDe, guardarPartido, reservasCaido };
+module.exports = { reservaDe, guardarPartido, reservasCaido, spaceCaido, clubSinContrato };

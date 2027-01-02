@@ -143,12 +143,11 @@ describe('Cliente de OpenWeather', () => {
     });
   });
 
-  it('expone las consultas y el estado del circuito en las métricas', async () => {
+  it('cuenta las consultas en las métricas', async () => {
     await crear(jest.fn().mockResolvedValue(prevision())).prevision(SEVILLA);
 
     const metricas = await register.metrics();
 
     expect(metricas).toMatch(/openweather_consultas_total\{resultado="ok"\} \d+/);
-    expect(metricas).toContain('openweather_circuito_estado 0');
   });
 });

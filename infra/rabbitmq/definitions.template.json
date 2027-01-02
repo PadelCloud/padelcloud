@@ -29,6 +29,7 @@
     { "source": "padelcloud.events", "vhost": "/", "destination": "reservas.events", "destination_type": "queue", "routing_key": "pista.*", "arguments": {} },
     { "source": "padelcloud.events", "vhost": "/", "destination": "partidos.events", "destination_type": "queue", "routing_key": "jugador.*", "arguments": {} },
     { "source": "padelcloud.events", "vhost": "/", "destination": "partidos.events", "destination_type": "queue", "routing_key": "reserva.cancelada", "arguments": {} },
+    { "source": "padelcloud.events", "vhost": "/", "destination": "partidos.events", "destination_type": "queue", "routing_key": "elo.actualizado", "arguments": {} },
     { "source": "padelcloud.dlx", "vhost": "/", "destination": "padelcloud.dlq", "destination_type": "queue", "routing_key": "", "arguments": {} }
   ]
 }
