@@ -43,6 +43,7 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p4--partidostorneos--ranking). Res
 | 2027-01-01 | **`inicio` sale en el JSON del partido** | Que el frontend lo lea de la reserva | Quien busca partido todavía no juega en esa reserva, y Reservas le responde 403 |
 | 2027-01-01 | **Los partidos guardados antes de T49 no se migran:** sin `inicio` no salen en `?abiertos=true`, pero se pueden consultar, modificar y borrar. Por eso `inicio` solo es obligatorio al crear | Rellenarlos con un script · enseñarlos siempre | Un script no puede leer las reservas, porque hace falta el JWT de un usuario. Solo hay datos de prueba: Partidos aún no está en `main` |
 | 2027-01-01 | **Límite conocido:** si se cambia la hora de la reserva con `PUT /reservas/{id}`, el `inicio` del partido no se entera | Pedir a P3 un evento `reserva.actualizada` | El frontend no ofrece cambiar la hora, y Reservas sigue sin dejar unirse a una reserva empezada (409) |
+| 2027-01-02 | **La sonda de Kubero de la app `partidos` va en `GET /health/live`**: 200 mientras el proceso responda, sin mirar Mongo. `GET /health` sigue dando 503 sin Mongo | Sonda en `/health` · dejar la de por defecto (`/`) | Igual que Clubes ([docs/clubes](../clubes/README.md), fila del 2026-12-21): Kubero usa la misma ruta para reiniciar el pod. Con `/`, que da 404, lo reiniciaría sin parar; con `/health`, unos segundos sin Mongo lo reiniciarían sin motivo |
 
 ### Abrir un partido
 

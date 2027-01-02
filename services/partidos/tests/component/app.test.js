@@ -1,6 +1,16 @@
 const request = require('supertest');
 const app = require('../../src/app');
+const { version } = require('../../package.json');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
+
+describe('GET /health/live', () => {
+  test('devuelve 200 aunque Mongo no esté conectado', async () => {
+    const res = await request(app).get('/health/live');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: 'ok', service: 'partidos', version });
+  });
+});
 
 describe('GET /health', () => {
   test('devuelve 503 degraded si Mongo no está conectado', async () => {
