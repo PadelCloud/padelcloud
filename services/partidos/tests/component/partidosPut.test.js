@@ -204,7 +204,7 @@ describe('PUT /partidos/{id} · reemplazo', () => {
     );
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual(cuerpo(partido));
+    expect(res.body).toEqual(cuerpo(partido, { datosJugadores: [{ jugadorId: organizadorId, nombre: null, nivel: null }] }));
   });
 
   test('200: el organizador reordena a los jugadores para definir las parejas', async () => {

@@ -1,6 +1,7 @@
 const request = require('supertest');
 const app = require('../../src/app');
 const AppError = require('../../src/errors/AppError');
+const Partido = require('../../src/models/partido');
 const partidos = require('../../src/services/partidos');
 const { tokenJugador, tokenAdmin, newId } = require('../helpers/tokens');
 
@@ -28,7 +29,7 @@ describe('http_requests_total: la ruta de las peticiones que acaban en error', (
   });
 
   test('un acierto y un error de la misma ruta solo se distinguen por el estado', async () => {
-    jest.spyOn(partidos, 'obtener').mockResolvedValue({ id: newId() });
+    jest.spyOn(partidos, 'obtener').mockResolvedValue(new Partido({ jugadores: [] }));
 
     await request(app).get(`/api/v1/partidos/${newId()}`).set(bearer(tokenJugador()));
 
