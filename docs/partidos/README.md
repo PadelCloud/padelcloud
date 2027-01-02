@@ -323,7 +323,7 @@ Cada test crea su club, su admin (con un login nuevo para que el JWT lleve el `c
 
 ### Despliegue en Kubero (T58)
 
-Partidos y Ranking se despliegan como dos apps más del pipeline `padelcloud` de Kubero, igual que el resto de servicios ([docs/infra «CD con Kubero»](../infra/README.md#cd-con-kubero)). Kubero está en un servidor de Jesús Pons (P1); las apps de P4 las crea y configura Jesús Villalba con esta lista. Ranking va en un contenedor (plan B de [docs/ranking](../ranking/README.md)), no en AWS Lambda.
+Partidos y Ranking se despliegan como dos apps más del pipeline `padelcloud` de Kubero, igual que el resto de servicios ([docs/infra «CD con Kubero»](../infra/README.md#cd-con-kubero)). Kubero está en un servidor de Jesús Pons (P1); las apps de P4 las crea y configura Jesús Villalba con esta lista. Ranking va, **de forma provisional**, en un contenedor (plan B de [docs/ranking](../ranking/README.md)): el destino final es AWS Lambda (T32), porque sin ella no cuenta la avanzada (h) y nos quedamos sin margen para el 10. Su base está en Atlas desde el principio, para que al pasar a Lambda no haya que mover los datos.
 
 El panel de Kubero está en https://kubero.jesuspons.dev (cuenta de la universidad; las credenciales no van al repo).
 
@@ -333,8 +333,8 @@ El panel de Kubero está en https://kubero.jesuspons.dev (cuenta de la universid
 
 | App | Dockerfile | Base de datos | Sonda de salud |
 |---|---|---|---|
-| `partidos` | `services/partidos/Dockerfile` | Add-on MongoDB de Kubero (como Clubes): base y usuario `partidos` | `/health`: solo mira Mongo, así que RabbitMQ caído no reinicia el pod |
-| `ranking` | `services/ranking/Dockerfile` | Un Mongo en **replica set**, porque `POST /elo` usa transacciones y un Mongo suelto las rechaza: el add-on de Kubero si lo admite; si no, una base `ranking` en Atlas | `/health`: abre la conexión a Mongo y da `503` sin ella |
+| `partidos` | `services/partidos/Dockerfile` | Add-on MongoDB de Kubero (como Clubes): base y usuario `partidos` | `/health/live` ([#196](https://github.com/PadelCloud/padelcloud/pull/196)): responde mientras el proceso funcione. Con `/health`, unos segundos sin Mongo reiniciarían el pod, y con `/` (la de por defecto) da 404 y se reinicia sin parar |
+| `ranking` | `services/ranking/Dockerfile` | Base `ranking` en **Atlas** (cluster de P4, con un usuario solo para ella). Es replica set, que hace falta porque `POST /elo` usa transacciones, y la misma base servirá a la Lambda. En Atlas, *Network Access* tiene que dejar entrar al servidor de Kubero | `/health` | `/health`: abre la conexión a Mongo y da `503` sin ella |
 
 Los dos leen el puerto de `PORT` (Partidos, 3000 por defecto; Ranking, 3010), así que vale el que ponga Kubero.
 
@@ -353,7 +353,7 @@ Los dos leen el puerto de `PORT` (Partidos, 3000 por defecto; Ranking, 3010), as
 | `SPACE_API_KEY` | La de la organización, la misma que en el gateway ([infra/pricing](../../infra/pricing/README.md)) |
 | `ELO_REINTENTO_MS` | Opcional; 5 min por defecto |
 
-**Variables de `ranking`:** `MONGO_URL` (la del replica set), `RANKING_API_KEY` (la de `partidos`), `SPACE_URL` y `SPACE_API_KEY` (las mismas que `partidos`; `GET /ranking?club=` mira si el club es Premium) y `ELO_K` (opcional, 32).
+**Variables de `ranking`:** `MONGO_URL` (la de Atlas, `mongodb+srv://…/ranking`), `RANKING_API_KEY` (la de `partidos`), `SPACE_URL` y `SPACE_API_KEY` (las mismas que `partidos`; `GET /ranking?club=` mira si el club es Premium) y `ELO_K` (opcional, 32).
 
 **En otras apps de Kubero:**
 
