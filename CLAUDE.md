@@ -199,7 +199,7 @@ Partidos abiertos por nivel, resultados, torneos y ranking ELO.
 
 | Método | Ruta | Respuestas |
 |---|---|---|
-| GET | `/api/v1/partidos?abiertos=true&nivel=` | 200 |
+| GET | `/api/v1/partidos?abiertos=true&nivel=&jugador=` | 200 |
 | GET | `/api/v1/partidos/{id}` | 200 · 404 |
 | POST | `/api/v1/partidos` | 201 · 400 · 403 · 404 · 409 (la reserva ya tiene partido, o error de Reservas) · 503 si Reservas no responde |
 | PUT | `/api/v1/partidos/{id}` | 200 · 400 · 404 (incluye resultado) |

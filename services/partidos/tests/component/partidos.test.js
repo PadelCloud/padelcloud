@@ -489,6 +489,64 @@ describe('GET /partidos?abiertos=true · partidos cuya hora ya ha pasado', () =>
   });
 });
 
+describe('GET /partidos?jugador= · los partidos de un jugador', () => {
+  const jugadorId = newId();
+  const token = tokenJugador(jugadorId);
+  const ids = (res) => res.body.map((p) => p.id).sort();
+  const deTodos = (...partidos) => partidos.map((p) => p.id).sort();
+
+  test('200 con los que organiza y a los que se ha unido, en cualquier estado, y sin consultar SPACE', async () => {
+    const organizado = await guardarPartido({ organizadorId: jugadorId });
+    const unido = await guardarPartido({ jugadores: [newId(), jugadorId] });
+    const completo = await guardarPartido({ jugadores: [newId(), newId(), newId(), jugadorId], estado: 'completo' });
+    const cancelado = await guardarPartido({ organizadorId: jugadorId, estado: 'cancelado' });
+    const deTorneo = await guardarPartido({ torneoId: newId(), jugadores: [jugadorId] });
+    await guardarPartido();
+
+    const res = await listar(token, `?jugador=${jugadorId}`);
+
+    expect(res.status).toBe(200);
+    expect(ids(res)).toEqual(deTodos(organizado, unido, completo, cancelado, deTorneo));
+    expect(res.headers['x-total-count']).toBe('5');
+    expect(space.tieneFuncionalidad).not.toHaveBeenCalled();
+  });
+
+  test('200 vacío si no juega ninguno', async () => {
+    await guardarPartido();
+
+    const res = await listar(token, `?jugador=${jugadorId}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+    expect(res.headers['x-total-count']).toBe('0');
+  });
+
+  test('se combina con ?abiertos=true&nivel= y con la paginación', async () => {
+    const abierto = await guardarPartido({ organizadorId: jugadorId, nivelObjetivo: 3.5 });
+    await guardarPartido({ organizadorId: jugadorId, nivelObjetivo: 6 });
+    await guardarPartido({ organizadorId: jugadorId, nivelObjetivo: 3.5, estado: 'cancelado' });
+    await guardarPartido({ nivelObjetivo: 3.5 });
+
+    const filtrado = await listar(token, `?jugador=${jugadorId}&abiertos=true&nivel=3.5`);
+    const pagina = await listar(token, `?jugador=${jugadorId}&limit=1`);
+
+    expect(ids(filtrado)).toEqual([abierto.id]);
+    expect(pagina.body).toHaveLength(1);
+    expect(pagina.headers['x-total-count']).toBe('3');
+  });
+
+  test.each([
+    ['no es un id', '?jugador=pepe'],
+    ['está vacío', '?jugador='],
+    ['viene repetido', `?jugador=${newId()}&jugador=${newId()}`],
+  ])('400 VALIDATION_ERROR si %s', async (_caso, query) => {
+    const res = await listar(token, query);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ error: 'VALIDATION_ERROR', details: [{ field: 'jugador' }] });
+  });
+});
+
 describe('GET /partidos/{id}', () => {
   test('200 con el partido', async () => {
     const partido = await guardarPartido({ nivelObjetivo: 4 });

@@ -44,6 +44,7 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p4--partidostorneos--ranking). Res
 | 2027-01-01 | **Los partidos guardados antes de T49 no se migran:** sin `inicio` no salen en `?abiertos=true`, pero se pueden consultar, modificar y borrar. Por eso `inicio` solo es obligatorio al crear | Rellenarlos con un script · enseñarlos siempre | Un script no puede leer las reservas, porque hace falta el JWT de un usuario. Solo hay datos de prueba: Partidos aún no está en `main` |
 | 2027-01-01 | **Límite conocido:** si se cambia la hora de la reserva con `PUT /reservas/{id}`, el `inicio` del partido no se entera | Pedir a P3 un evento `reserva.actualizada` | El frontend no ofrece cambiar la hora, y Reservas sigue sin dejar unirse a una reserva empezada (409) |
 | 2027-01-02 | **La sonda de Kubero de la app `partidos` va en `GET /health/live`**: 200 mientras el proceso responda, sin mirar Mongo. `GET /health` sigue dando 503 sin Mongo | Sonda en `/health` · dejar la de por defecto (`/`) | Igual que Clubes ([docs/clubes](../clubes/README.md), fila del 2026-12-21): Kubero usa la misma ruta para reiniciar el pod. Con `/`, que da 404, lo reiniciaría sin parar; con `/health`, unos segundos sin Mongo lo reiniciarían sin motivo |
+| 2027-01-02 | **`GET /partidos?jugador={id}`** devuelve los partidos que juega ese jugador, en cualquier estado (también los de torneo). Se puede combinar con `abiertos` y `nivel` | Que el frontend pida todos y los filtre · deducirlos de `GET /reservas` | Un partido `completo` deja de salir en `?abiertos=true`, y el organizador tiene que encontrarlo para registrar el resultado (T53). No enseña nada nuevo: `GET /partidos` ya lista todos |
 
 ### Abrir un partido
 
@@ -103,7 +104,8 @@ El plan es siempre el del **club del partido**, nunca el del jugador. Lo tienen 
 **Listado** (`GET /partidos`):
 - `?abiertos=true`: los partidos `abierto` que aún no han empezado (`inicio` posterior a ahora), menos los de torneo, porque a esos jugadores los pone el club.
 - `?abiertos=true&nivel=3.5`: de esos, los que piden un nivel a 0,5 o menos y son de clubes con `matchmaking`. Los que no piden nivel no salen.
-- 400 `VALIDATION_ERROR` si `nivel` no es un número entre 1 y 7 o viene sin `abiertos=true`, o si `abiertos` no es `true`.
+- `?jugador={id}`: los que juega ese jugador, en cualquier estado. Con `abiertos` y `nivel` se aplican todos los filtros.
+- 400 `VALIDATION_ERROR` si `nivel` no es un número entre 1 y 7 o viene sin `abiertos=true`, o si `abiertos` no es `true`, o si `jugador` no es un id.
 
 **Consultas a SPACE:**
 - Primero se sacan los clubes de los partidos que encajan y se pregunta **una vez por club**, a la vez. La respuesta se guarda en memoria **60 s**, el máximo de `infra/pricing/README.md` §3.2: un cambio de plan tarda como mucho eso en notarse en el listado. Los fallos no se guardan.
