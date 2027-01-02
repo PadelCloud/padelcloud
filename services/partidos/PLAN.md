@@ -2,7 +2,7 @@
 
 > Estado vivo del trabajo de P4 (Jesús Villalba @jesvii · Juan Ramírez @Juanramire). Las **reglas** están en `CLAUDE.md`; aquí solo **qué falta, quién lo hace y para qué cuenta**.
 > Fuente de requisitos: `Proyecto-2027.pdf`. Contratos: `docs/entregas/01-diseno/` (reparto.md, comunicacion.md, pricing.md).
-> Última actualización: 2 ene 2027 · Estado: en `dev`, `PUT` de partidos (T12), saga de torneos (T21), `POST /elo` (T30), `GET /ranking` (T31), publicador (T40) y consumidores (T41) de eventos, unirse y salir (T13), matchmaking (T14), partidos pasados (T49), tests de integración (T45), compose global (T46), métricas (T50) y paneles de Grafana (T51). Siguiente de Juan, T53 y T32.
+> Última actualización: 2 ene 2027 · Estado: en `dev`, `PUT` de partidos (T12), saga de torneos (T21), `POST /elo` (T30), `GET /ranking` (T31), publicador (T40) y consumidores (T41) de eventos, unirse y salir (T13), matchmaking (T14), partidos pasados (T49), tests de integración (T45), compose global (T46), métricas (T50), paneles de Grafana (T51) y frontend de partidos (T53). Siguiente de Juan, T52 y T32.
 
 ## Cómo se usa este fichero (para Claude y para nosotros)
 
@@ -23,14 +23,14 @@ Leyenda de lo que cubre cada tarea:
 
 | Avanzadas de microservicio (P4) | Estado |
 |---|---|
-| (a) Frontend con rutas y navegación | ☐ |
+| (a) Frontend con rutas y navegación | ✅ T53: cuatro rutas propias en `frontend/src/features/partidos/`; T54 añadirá torneos y ranking |
 | (b) Vista materializada `JugadorMV` | ✅ T41: la rellenan `jugador.*` y `elo.actualizado` |
 | (f) JWT RS256 | ✅ T04 |
 | (g) Circuit breaker hacia Reservas y Ranking | ✅ T22 |
 | (h) Ranking serverless (Lambda) | ◐ `POST /elo` (T30) y `GET /ranking` (T31), hechos; falta desplegarla en AWS (T32) |
 | (i) Feature toggle de rendimiento | ☐ |
 | (j) Prometheus + panel de Grafana propio | ✅ T50 (métricas propias: dependencias, circuit breakers, saga y ELO) y T51 (panel «Partidos (P4)» y panel general en `infra/monitoring/grafana/dashboards/`) |
-| **Total**: 7 previstas, hacen falta 6 para el 10 → **margen de 1** | 4/7 |
+| **Total**: 7 previstas, hacen falta 6 para el 10 → **margen de 1** | 5/7 |
 
 | Avanzadas de aplicación donde P4 aporta | Estado |
 |---|---|
@@ -106,8 +106,9 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 - [x] **T50** `/metrics` con `prom-client`: latencia HTTP, sagas confirmadas/rechazadas, estado de los circuit breakers, llamadas a la Lambda (`docs/partidos/README.md` «Métricas (T50)»). · **A(j)** · **Jesús**
 - [x] **T51** Panel propio de Grafana de Partidos + panel general de la aplicación (`infra/monitoring/`, README «Paneles»). · **A(j) + compromiso de equipo** · **Jesús**
 - [ ] **T52** Feature toggle **de rendimiento**: si la Lambda supera un umbral de latencia o el breaker está abierto, se apaga el matchmaking y el ELO queda pendiente de recalcular (reintento posterior, sin doble cálculo). Configurable por variable de entorno. · **A(i)** · **Juan**
-- [ ] **T53** Frontend `frontend/src/features/partidos/` con rutas: partidos abiertos, detalle y unirse, registrar resultado. · **B (frontend) + A(a)** · **Juan**
-  - ✅ `GET /partidos?jugador=` para la pestaña «Mis partidos»: un partido `completo` ya no sale en los abiertos, y hay que encontrarlo para registrar el resultado. Falta: las pantallas.
+- [x] **T53** Frontend `frontend/src/features/partidos/` con rutas: partidos abiertos, detalle y unirse, registrar resultado. · **B (frontend) + A(a)** · **Juan**
+  - ✅ `GET /partidos?jugador=` para la pestaña «Mis partidos»: un partido `completo` ya no sale en los abiertos, y hay que encontrarlo para registrar el resultado.
+  - ✅ Las cuatro pantallas (`docs/partidos/README.md` «Frontend de partidos (T53)»).
 - [ ] **T54** Frontend: torneos (crear y ver estado) y ranking (general y de club), ocultando lo que el plan no incluye. · **B + A(a) + App (pricing)** · **Jesús**
 - [ ] **T55** Tests out-of-process contra el contenedor (`tests/outofprocess/`) en el CI. · **B (in- y out-of-process)** · Ambos
 - [ ] **T56** Completar hasta ≥ 30 tests de componente (contar en `ENTREGA.md`). · **N9** · Ambos
@@ -171,3 +172,4 @@ Cada uno tiene **código propio en backend, frontend y tests** para que quede ev
 | 29 dic | Matchmaking (T14): al filtrar por nivel no salen los partidos de clubes sin la funcionalidad (nunca 403); en el `PUT` el plan solo se comprueba si cambia el nivel; si el club baja a Básico, sus partidos conservan el nivel. SPACE se consulta una vez por club y se guarda 60 s. `?abiertos=true` no enseña los partidos de torneo. De la revisión de la #175: un `jugadorId` que no es texto da 400. Nueva tarea T49 (partidos abiertos con la hora pasada) | `docs/partidos/README.md` §2 y «Matchmaking según el plan» · [PR #176](https://github.com/PadelCloud/padelcloud/pull/176) |
 | 1 ene | `GET /ranking` (T31): `posicion` dentro de la lista filtrada, `ciudad` sin distinguir mayúsculas ni tildes, empates por `jugadorId`. En `?club=`, un club sin contrato en SPACE → 404 (no 500) y el plan se guarda 60 s en memoria. `SPACE_URL` y `SPACE_API_KEY`, obligatorias en Ranking. T48 cerrada (#165) y nueva tarea T33 (cuentas borradas) | `docs/ranking/README.md` §2 y «`GET /ranking`» |
 | 2 ene | Nueva ruta `GET /health/live` para la sonda de Kubero (T58): no mira Mongo, para que una caída corta de la base de datos no reinicie el pod. Al crear la app `partidos`, poner el *Health Check* en `/health/live` | `docs/partidos/README.md` §2 |
+| 2 ene | Frontend de partidos (T53): cuatro rutas propias, con filtro nuevo `GET /partidos?jugador=` para «Mis partidos». Se une, se sale y se cancela desde el detalle; reprogramar y borrar quedan solo en la API. En el móvil, «Partidos» ocupa la quinta pestaña y «Perfil» pasa a estar solo en Inicio, como en el mockup | `docs/partidos/README.md` §2 · [#80](https://github.com/PadelCloud/padelcloud/issues/80) |
