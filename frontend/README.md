@@ -55,7 +55,7 @@ src/
     clubes/                # P2 · Clubes/Pistas
     jugadores/             # P1 (por crear)
     reservas/              # P3 (por crear)
-    partidos/              # P4 (por crear: partidos, torneos y ranking)
+    partidos/              # P4 · Partidos (por crear: torneos y ranking)
 ```
 
 ## Cómo añade una pareja sus pantallas

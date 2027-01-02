@@ -45,6 +45,8 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p4--partidostorneos--ranking). Res
 | 2027-01-01 | **Límite conocido:** si se cambia la hora de la reserva con `PUT /reservas/{id}`, el `inicio` del partido no se entera | Pedir a P3 un evento `reserva.actualizada` | El frontend no ofrece cambiar la hora, y Reservas sigue sin dejar unirse a una reserva empezada (409) |
 | 2027-01-02 | **La sonda de Kubero de la app `partidos` va en `GET /health/live`**: 200 mientras el proceso responda, sin mirar Mongo. `GET /health` sigue dando 503 sin Mongo | Sonda en `/health` · dejar la de por defecto (`/`) | Igual que Clubes ([docs/clubes](../clubes/README.md), fila del 2026-12-21): Kubero usa la misma ruta para reiniciar el pod. Con `/`, que da 404, lo reiniciaría sin parar; con `/health`, unos segundos sin Mongo lo reiniciarían sin motivo |
 | 2027-01-02 | **`GET /partidos?jugador={id}`** devuelve los partidos que juega ese jugador, en cualquier estado (también los de torneo). Se puede combinar con `abiertos` y `nivel` | Que el frontend pida todos y los filtre · deducirlos de `GET /reservas` | Un partido `completo` deja de salir en `?abiertos=true`, y el organizador tiene que encontrarlo para registrar el resultado (T53). No enseña nada nuevo: `GET /partidos` ya lista todos |
+| 2027-01-02 | **En el frontend, el detalle es el único sitio para unirse, salir y cancelar**; la lista solo enlaza a él (T53, ver [Frontend](#frontend-de-partidos-t53)) | Unirse desde la tarjeta, como en el mockup | Los errores al unirse (se ha llenado, otra reserva a esa hora, nivel) se explican junto al partido ya actualizado, y hay un solo flujo que mantener |
+| 2027-01-02 | **Reprogramar, borrar y quitar a otros jugadores no están en el frontend**: se hacen por la API | Hacer también esas pantallas | Las pantallas cubren lo que pide la T53; cancelar sí está, porque el organizador no puede salirse |
 
 ### Abrir un partido
 
@@ -323,6 +325,24 @@ Cada test crea su club, su admin (con un login nuevo para que el JWT lleve el `c
 - Los nombres de las tres primeras son los mismos que en Clubes (docs/clubes §2, 17 dic), para que el panel general enseñe las dependencias de los dos servicios igual.
 - Tests: bloque «métricas» de [`tests/unit/httpClient.test.js`](../../services/partidos/tests/unit/httpClient.test.js) (las tres por dependencia, también el paso a semiabierto y cerrado), de [`tests/component/torneoSaga.test.js`](../../services/partidos/tests/component/torneoSaga.test.js) (un caso por resultado) y de [`tests/component/partidosPut.test.js`](../../services/partidos/tests/component/partidosPut.test.js) (ELO), y [`tests/component/app.test.js`](../../services/partidos/tests/component/app.test.js) (`/metrics` las publica desde el arranque).
 - **Panel «Partidos (P4)»** (T51, avanzada (j)): [`infra/monitoring/grafana/dashboards/partidos.json`](../../infra/monitoring/grafana/dashboards/partidos.json), con filas de API, saga de torneos, ELO y Lambda (cálculos, latencia y circuito), Reservas y SPACE, eventos y proceso Node.js. Lo carga Grafana solo, en **Dashboards → PadelCloud** (http://localhost:3001 con el compose global). El **panel general** de la aplicación ([`general.json`](../../infra/monitoring/grafana/dashboards/general.json)) también es nuestro, porque la monitorización es de P4 ([infra/monitoring «Paneles»](../../infra/monitoring/README.md#paneles)).
+
+### Frontend de partidos (T53)
+
+Código en [`frontend/src/features/partidos/`](../../frontend/src/features/partidos/). Rutas propias en [`index.jsx`](../../frontend/src/features/partidos/index.jsx):
+
+| Ruta | Pantalla | Quién |
+|---|---|---|
+| `/partidos?ver=nivel\|todos\|mios` | Partidos a mi nivel, todos los abiertos y los míos | `jugador` |
+| `/partidos/nuevo?reservaId=` | Abrir un partido desde una de mis reservas | `jugador` |
+| `/partidos/:id` | Detalle, unirse, salir y cancelar | `jugador` y `admin_club` |
+| `/partidos/:id/resultado` | Registrar el resultado | El organizador y el `admin_club` del club |
+
+- **Filtro por nivel:** usa el nivel del perfil. La pantalla avisa siempre de que faltan los partidos sin nivel y los de clubes sin `matchmaking`, con un enlace a «Todos». Si SPACE no responde, también enlaza a «Todos», que no lo necesita.
+- **Fecha:** sale de `inicio`. La pista y la hora de fin solo se enseñan a quien puede leer la reserva (sus jugadores y el club).
+- **Errores** ([`errores.js`](../../frontend/src/features/partidos/errores.js)): un 409 `CONFLICT` al unirse puede ser por varias cosas, así que se vuelve a leer el partido para decir cuál.
+- **Reglas repetidas en el frontend** (margen de nivel, sets válidos, quién puede hacer qué): sirven para no ofrecer lo que va a fallar; decide el servicio. Si cambian allí, hay que cambiarlas en `nivel.js`, `resultado.js` y `partido.js`.
+- **Peticiones:** 12 partidos por página, y los nombres de clubes y jugadores se guardan en memoria, porque el gateway corta a las 120 por minuto.
+- **Límite conocido:** «Mis partidos» enseña los 100 últimos.
 
 ### Despliegue en Kubero (T58)
 

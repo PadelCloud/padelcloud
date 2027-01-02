@@ -1,0 +1,100 @@
+/* Partidos (P4). Estilos portados del mockup (docs/frontend/mockup/styles.css) que no están en los comunes. */
+
+.enlace { color: var(--court); font-weight: 600; }
+.match-hint { margin-top: 10px; }
+
+/* ---------- Mi nivel sobre la escala ---------- */
+.level-ruler { position: relative; height: 54px; margin: 8px 14px 14px; }
+.level-ruler .track { position: absolute; left: 0; right: 0; top: 22px; height: 8px; border-radius: 99px; background: linear-gradient(90deg, #dfe8fb, #9fb4ef 50%, var(--court)); }
+.level-ruler .range { position: absolute; top: 18px; height: 16px; border-radius: 99px; border: 2px solid var(--ink); background: rgba(221, 242, 71, 0.55); }
+.level-ruler .marker { position: absolute; top: 12px; width: 28px; height: 28px; margin-left: -14px; border-radius: 50%; background: var(--ball); border: 3px solid var(--ink); }
+.level-ruler .ticks { position: absolute; left: 0; right: 0; top: 40px; display: flex; justify-content: space-between; font-size: 11.5px; color: var(--ink-3); }
+.level-ruler .ticks span { width: 0; display: flex; justify-content: center; }
+
+/* ---------- Tarjeta de partido ---------- */
+.matches { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 16px; }
+.match-group + .match-group { margin-top: 30px; }
+.match-group > .h2 { margin-bottom: 14px; }
+.match { display: flex; flex-direction: column; overflow: hidden; }
+.match-top { display: flex; align-items: center; gap: 14px; padding: 18px 18px 14px; }
+.match-when::first-letter { text-transform: uppercase; }
+.match-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.match-date {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-width: 60px; height: 64px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: #fff;
+  font-stretch: 70%;
+  line-height: 1;
+  flex: none;
+}
+.match-date .d { font-size: 26px; font-weight: 760; }
+.match-date .m { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ball); margin-top: 4px; font-stretch: 100%; }
+
+.match-court {
+  --turf: var(--turf-blue);
+  margin: 0 18px;
+  border-radius: 12px;
+  background: var(--turf);
+  padding: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2px minmax(0, 1fr);
+  gap: 14px;
+  color: #fff;
+}
+.match-court.green { --turf: var(--turf-green); }
+.match-court.clay { --turf: var(--turf-clay); }
+.match-court.teal { --turf: var(--turf-teal); }
+.match-court .net { background: rgba(255, 255, 255, 0.7); border-radius: 2px; }
+.match-court .side { display: flex; flex-direction: column; gap: 8px; }
+.match-court .p { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 580; min-height: 34px; }
+.match-court .p .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.match-court .p .nv { opacity: 0.8; }
+/* Borde claro: hay avatares del mismo color que la pista */
+.match-court .p .av { border-color: rgba(255, 255, 255, 0.55); }
+.match-court .p.free { color: rgba(255, 255, 255, 0.85); }
+.match-court .p.free .av { background: transparent; border: 1.5px dashed rgba(255, 255, 255, 0.55); }
+
+.match-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px 18px; margin-top: auto; }
+.match-foot .fit { font-size: 13px; display: flex; align-items: center; gap: 6px; color: var(--ink-2); }
+.match-foot .fit.good { color: var(--ok); font-weight: 600; }
+
+.match-pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.match-pager > span { margin-right: auto; }
+
+/* ---------- Detalle ---------- */
+.match-detail { max-width: 640px; }
+.match-body { display: flex; flex-direction: column; gap: 16px; padding: 18px; }
+.match-result { display: flex; flex-direction: column; gap: 6px; }
+.match-result .notice { margin-top: 8px; }
+.match-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.match-actions:empty { display: none; }
+
+/* ---------- Formularios: abrir partido y resultado ---------- */
+.match-form { max-width: 640px; gap: 24px; }
+.options { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.options legend { padding: 0; margin-bottom: 10px; }
+.option {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 11px;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+.option input { accent-color: var(--court); flex: none; }
+.option b { font-weight: 620; }
+.option .grow > * { display: block; }
+.option:has(input:checked) { border-color: var(--court); background: var(--court-soft); }
+
+.set-row { display: grid; grid-template-columns: 48px minmax(0, 110px) minmax(0, 110px) auto; gap: 10px; align-items: center; justify-content: start; }
+.set-row .input { text-align: center; font-weight: 700; font-size: 17px; }
+.set-head b { text-align: center; }
+.set-error { font-size: 13px; color: var(--bad); margin-top: 6px; }
+.match-winner { display: flex; align-items: center; gap: 8px; font-weight: 620; color: var(--ok); }
+
+@media (max-width: 860px) {
+  .match-detail .match-top { flex-wrap: wrap; }
+  .match-detail .match-chips { justify-content: flex-start; width: 100%; }
+}
