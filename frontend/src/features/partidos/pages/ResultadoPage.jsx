@@ -9,18 +9,13 @@ import { useToast } from '../../../components/Toaster.jsx';
 import { useAuth } from '../../../auth/AuthProvider.jsx';
 import NotFoundPage from '../../../pages/NotFoundPage.jsx';
 import useAsync from '../../../hooks/useAsync.js';
-import { datosDe, partidosApi } from '../api.js';
+import { partidosApi } from '../api.js';
 import ErrorPartido from '../components/ErrorPartido.jsx';
 import { errorAlRegistrar } from '../errores.js';
-import { nombresPareja, puedeGestionar, puedeRegistrarResultado } from '../partido.js';
+import { nombreJugador, nombresPareja, puedeGestionar, puedeRegistrarResultado } from '../partido.js';
 import { leerResultado, MAX_SETS, parejasPosibles, SET_VACIO } from '../resultado.js';
 
 const PAREJAS = ['pareja1', 'pareja2'];
-
-async function cargar(id) {
-  const partido = await partidosApi.get(id);
-  return { partido, ...(await datosDe([partido])) };
-}
 
 function ElegirParejas({ opciones, elegida, nombreDe, onElegir }) {
   return (
@@ -85,8 +80,8 @@ function Marcador({ sets, nombres, errores, onChange }) {
   );
 }
 
-function Formulario({ partido, jugadores, onGuardado }) {
-  const nombreDe = (id) => jugadores[id]?.nombre ?? 'Jugador';
+function Formulario({ partido, onGuardado }) {
+  const nombreDe = (id) => nombreJugador(partido, id);
   const opciones = parejasPosibles(partido.jugadores);
   const [elegida, setElegida] = useState(0);
   const [sets, setSets] = useState([SET_VACIO, SET_VACIO]);
@@ -140,12 +135,12 @@ export default function ResultadoPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
-  const { data, error, reload } = useAsync(() => cargar(id), [id]);
+  const { data: partido, error, reload } = useAsync(() => partidosApi.get(id), [id]);
 
   if (error?.status === 404 || error?.status === 400) return <NotFoundPage />;
 
-  function guardado(partido) {
-    toast('Resultado guardado', partido.eloPendiente ? 'El ELO se actualizará en unos minutos' : 'El ELO de los jugadores ya está calculado', 'ok');
+  function guardado({ eloPendiente }) {
+    toast('Resultado guardado', eloPendiente ? 'El ELO se actualizará en unos minutos' : 'El ELO de los jugadores ya está calculado', 'ok');
     navigate(`/partidos/${id}`, { replace: true });
   }
 
@@ -155,12 +150,12 @@ export default function ResultadoPage() {
       <PageHeader title="Registrar resultado" />
       {error ? (
         <ErrorPartido error={error} onRetry={reload} />
-      ) : !data ? (
+      ) : !partido ? (
         <Skeleton height={320} />
-      ) : puedeRegistrarResultado(data.partido, user) ? (
-        <Formulario partido={data.partido} jugadores={data.jugadores} onGuardado={guardado} />
+      ) : puedeRegistrarResultado(partido, user) ? (
+        <Formulario partido={partido} onGuardado={guardado} />
       ) : (
-        <div className="card"><EmptyState icon={Trophy} title="No se puede registrar el resultado">{motivo(data.partido, user)}</EmptyState></div>
+        <div className="card"><EmptyState icon={Trophy} title="No se puede registrar el resultado">{motivo(partido, user)}</EmptyState></div>
       )}
     </>
   );

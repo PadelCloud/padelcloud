@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 globalThis.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-const { clubesPorId, misReservas, partidosApi, pistaDelPartido } = await import('../src/features/partidos/api.js');
+const { clubesDe, clubesPorId, misReservas, partidosApi, pistaDelPartido } = await import('../src/features/partidos/api.js');
 
 const respuesta = (status, body, headers = {}) => new Response(body === null ? null : JSON.stringify(body), { status, headers });
 const llamadas = () => fetch.mock.calls.map(([url, { method, body }]) => ({ method, url, body: body && JSON.parse(body) }));
-const PARTIDO = { id: 'p1', reservaId: 'r1', clubId: 'c1', organizadorId: 'a', nivelObjetivo: 3.5, jugadores: ['a', 'b', 'c', 'd'], estado: 'completo', resultado: [], inicio: '2027-01-05T10:00:00Z' };
+const PARTIDO = { id: 'p1', reservaId: 'r1', clubId: 'c1', organizadorId: 'a', nivelObjetivo: 3.5, jugadores: ['a', 'b', 'c', 'd'], estado: 'completo', resultado: [], inicio: '2027-01-05T10:00:00Z', datosJugadores: [{ jugadorId: 'a', nombre: 'Ana', nivel: 3.5 }] };
 
 beforeEach(() => vi.stubGlobal('fetch', vi.fn()));
 afterEach(() => vi.unstubAllGlobals());
@@ -50,6 +50,13 @@ describe('partidos · lecturas de otros servicios', () => {
     fetch.mockResolvedValueOnce(respuesta(200, { nombre: 'Dos' }));
     expect(await clubesPorId(['c1', 'c2'])).toMatchObject({ c1: { nombre: 'Uno' }, c2: { nombre: 'Dos' } });
     expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('para pintar una lista solo se piden sus clubes, nunca los jugadores', async () => {
+    fetch.mockImplementation(async () => respuesta(200, { nombre: 'Tres' }));
+
+    expect(await clubesDe([{ ...PARTIDO, clubId: 'c3' }, { ...PARTIDO, clubId: 'c3' }])).toMatchObject({ c3: { nombre: 'Tres' } });
+    expect(llamadas().map((l) => l.url)).toEqual(['/api/v1/clubes/c3']);
   });
 
   it('con más de 100 reservas pide las últimas, que son las futuras', async () => {

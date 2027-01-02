@@ -35,8 +35,8 @@ export const partidosApi = {
 /* ---------- Lecturas de otros servicios ---------- */
 
 /**
- * Guarda en memoria lo que ya se ha pedido: en una lista se repiten clubes y jugadores, y el gateway corta a las
- * 120 peticiones por minuto. Si una petición falla no se guarda, y quien llama recibe null.
+ * Guarda en memoria lo que ya se ha pedido: en una lista se repiten los clubes, y el gateway corta a las 120
+ * peticiones por minuto. Si una petición falla no se guarda, y quien llama recibe null.
  */
 function conMemoria(pedir) {
   const guardados = new Map();
@@ -58,22 +58,11 @@ export const clubesPorId = conMemoria(async (id) => {
   return { nombre, direccion };
 });
 
-export const jugadoresPorId = conMemoria(async (id) => {
-  const { nombre, nivel } = await api.get(`/jugadores/${id}`);
-  return { nombre, nivel };
-});
-
 /** Mi nivel, siempre recién leído porque se puede cambiar en el perfil. undefined si la cuenta no tiene. */
 export const miNivel = async (userId) => (await api.get(`/jugadores/${userId}`)).nivel;
 
-/** Clubes y jugadores de una lista de partidos, para pintar sus tarjetas */
-export async function datosDe(partidos) {
-  const [clubes, jugadores] = await Promise.all([
-    clubesPorId(partidos.map((p) => p.clubId)),
-    jugadoresPorId(partidos.flatMap((p) => p.jugadores)),
-  ]);
-  return { clubes, jugadores };
-}
+/** Los clubes de una lista de partidos. Los nombres de los jugadores ya vienen en cada partido (`datosJugadores`). */
+export const clubesDe = (partidos) => clubesPorId(partidos.map((p) => p.clubId));
 
 /** Mis reservas, de la más antigua a la más nueva. Con más de 100 interesan las últimas, que son las futuras. */
 export async function misReservas() {

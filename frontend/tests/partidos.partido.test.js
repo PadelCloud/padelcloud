@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ajusteNivel, fueraDeNivel, NIVELES, rangoNivel, rangoTexto } from '../src/features/partidos/nivel.js';
-import { agruparMios, motivoNoUnirse, puedeCancelar, puedeRegistrarResultado, puedeSalir, reservasParaAbrir } from '../src/features/partidos/partido.js';
+import { agruparMios, datosJugador, motivoNoUnirse, nombreJugador, nombresPareja, puedeCancelar, puedeRegistrarResultado, puedeSalir, reservasParaAbrir } from '../src/features/partidos/partido.js';
 
 const AHORA = new Date('2027-01-05T12:00:00Z');
 const ANTES = '2027-01-05T10:00:00Z';
@@ -12,6 +12,25 @@ const ADMIN = { sub: 'adm', rol: 'admin_club', clubId: 'c1' };
 const OTRO_ADMIN = { sub: 'adm2', rol: 'admin_club', clubId: 'c2' };
 const partido = (cambios = {}) => ({ id: 'p', clubId: 'c1', organizadorId: 'org', torneoId: null, jugadores: ['org', 'b'], estado: 'abierto', inicio: DESPUES, resultado: [], ...cambios });
 const completo = (cambios) => partido({ jugadores: ['org', 'b', 'c', 'd'], estado: 'completo', ...cambios });
+
+describe('partidos · nombre y nivel de los jugadores', () => {
+  const p = partido({ datosJugadores: [{ jugadorId: 'org', nombre: 'Ana Ruiz', nivel: 3.5 }, { jugadorId: 'b', nombre: null, nivel: null }] });
+
+  it('salen de datosJugadores, sin pedirlos a Jugadores', () => {
+    expect(datosJugador(p, 'org')).toMatchObject({ nombre: 'Ana Ruiz', nivel: 3.5 });
+    expect(nombreJugador(p, 'org')).toBe('Ana Ruiz');
+  });
+
+  it('a quien no tiene nombre se le llama «Jugador»', () => {
+    expect(nombreJugador(p, 'b')).toBe('Jugador');
+    expect(nombresPareja(p.jugadores, (id) => nombreJugador(p, id))).toBe('Ana y Jugador');
+  });
+
+  it('un partido sin datosJugadores o con un id que no está no rompe la pantalla', () => {
+    expect(nombreJugador(partido(), 'org')).toBe('Jugador');
+    expect(datosJugador(p, 'z')).toEqual({ jugadorId: 'z', nombre: null, nivel: null });
+  });
+});
 
 describe('partidos · nivel', () => {
   it('los niveles van de 1 a 7 de medio en medio', () => {
