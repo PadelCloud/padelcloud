@@ -854,7 +854,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (service, dependencia, resultado) (increase(dependencia_llamadas_total{job=\"padelcloud\",resultado=~\"caida|rechazada\"}[$__interval])) > 0",
+          "expr": "sum by (service, dependencia, resultado) (increase(dependencia_llamadas_total{job=\"padelcloud\",resultado=~\"caida|rechazada\"}[$__rate_interval])) > 0",
           "legendFormat": "{{service}} → {{dependencia}} · {{resultado}}"
         }
       ],
@@ -924,7 +924,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (service) (increase(eventos_publicados_total{job=\"padelcloud\"}[$__interval]))",
+          "expr": "sum by (service) (increase(eventos_publicados_total{job=\"padelcloud\"}[$__rate_interval]))",
           "legendFormat": "{{service}}"
         }
       ],
@@ -981,7 +981,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (service, resultado) (increase(eventos_publicados_total{job=\"padelcloud\",resultado=~\"fallido|error\"}[$__interval])) > 0",
+          "expr": "sum by (service, resultado) (increase(eventos_publicados_total{job=\"padelcloud\",resultado=~\"fallido|error\"}[$__rate_interval])) > 0",
           "legendFormat": "{{service}} · publicar {{resultado}}"
         },
         {
@@ -990,7 +990,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (service, resultado) (increase(eventos_consumidos_total{job=\"padelcloud\",resultado=~\"reintento|dlq|error\"}[$__interval])) > 0",
+          "expr": "sum by (service, resultado) (increase(eventos_consumidos_total{job=\"padelcloud\",resultado=~\"reintento|dlq|error\"}[$__rate_interval])) > 0",
           "legendFormat": "{{service}} · consumir {{resultado}}"
         }
       ],

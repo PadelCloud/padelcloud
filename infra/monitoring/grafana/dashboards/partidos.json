@@ -425,7 +425,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (resultado) (increase(torneos_saga_total{service=\"partidos\"}[$__interval]))",
+          "expr": "sum by (resultado) (increase(torneos_saga_total{service=\"partidos\"}[$__rate_interval]))",
           "legendFormat": "{{resultado}}"
         }
       ],
@@ -545,7 +545,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (origen, resultado) (increase(elo_calculos_total{service=\"partidos\"}[$__interval]))",
+          "expr": "sum by (origen, resultado) (increase(elo_calculos_total{service=\"partidos\"}[$__rate_interval]))",
           "legendFormat": "{{origen}} · {{resultado}}"
         }
       ],
@@ -760,7 +760,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (dependencia, resultado) (increase(dependencia_llamadas_total{service=\"partidos\"}[$__interval]))",
+          "expr": "sum by (dependencia, resultado) (increase(dependencia_llamadas_total{service=\"partidos\"}[$__rate_interval]))",
           "legendFormat": "{{dependencia}} · {{resultado}}"
         }
       ],
@@ -975,7 +975,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (type, resultado) (increase(eventos_publicados_total{service=\"partidos\"}[$__interval]))",
+          "expr": "sum by (type, resultado) (increase(eventos_publicados_total{service=\"partidos\"}[$__rate_interval]))",
           "legendFormat": "{{type}} · {{resultado}}"
         }
       ],
@@ -1028,7 +1028,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (type, resultado) (increase(eventos_consumidos_total{service=\"partidos\"}[$__interval])) > 0",
+          "expr": "sum by (type, resultado) (increase(eventos_consumidos_total{service=\"partidos\"}[$__rate_interval])) > 0",
           "legendFormat": "{{type}} · {{resultado}}"
         }
       ],

@@ -30,7 +30,7 @@ Leyenda de lo que cubre cada tarea:
 | (h) Ranking serverless (Lambda) | ◐ `POST /elo` hecho (T30); faltan `GET /ranking` (T31) y desplegarla en AWS (T32) |
 | (i) Feature toggle de rendimiento | ☐ |
 | (j) Prometheus + panel de Grafana propio | ✅ T50 (métricas propias: dependencias, circuit breakers, saga y ELO) y T51 (panel «Partidos (P4)» y panel general en `infra/monitoring/grafana/dashboards/`) |
-| **Total**: 7 previstas, hacen falta 6 para el 10 → **margen de 1** | 3/7 |
+| **Total**: 7 previstas, hacen falta 6 para el 10 → **margen de 1** | 4/7 |
 
 | Avanzadas de aplicación donde P4 aporta | Estado |
 |---|---|

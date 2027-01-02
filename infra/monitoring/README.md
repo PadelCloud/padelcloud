@@ -80,6 +80,7 @@ Los datos de Grafana (usuarios, preferencias) se pueden guardar en un volumen en
 |---|---|---|
 | **PadelCloud · general** | [`general.json`](grafana/dashboards/general.json) | Si cada servicio responde a Prometheus; peticiones, errores 5xx y latencia p95 por servicio; throttling del gateway (429); los circuit breakers de todos los servicios y las llamadas a dependencias que fallan; eventos publicados, fallidos y en la DLQ, y mensajes en las colas de RabbitMQ; y un resumen de negocio (cancelaciones por lluvia, altas de clubes, torneos y emails) |
 | Jugadores (P1) | [`jugadores.json`](grafana/dashboards/jugadores.json) | El de Jugadores |
+| Reservas (P3) | [`reservas.json`](grafana/dashboards/reservas.json) | El de Reservas |
 | Partidos (P4) | [`partidos.json`](grafana/dashboards/partidos.json) | API, saga de torneos, ELO con la Lambda de Ranking, Reservas y SPACE, eventos y proceso ([docs/partidos «Métricas (T50)»](../../docs/partidos/README.md#métricas-t50)) |
 
 El general lee las métricas comunes (`http_*`, `eventos_*`, `dependencia_*`, `circuito_estado`) de todos los servicios, así que una pareja que las use aparece en él sin tocarlo. Las métricas por dependencia van con los nombres que estrenó Clubes: `dependencia_llamadas_total { dependencia, resultado }` (`caida` y `rechazada` son los fallos que enseña), `dependencia_duracion_segundos { dependencia }` y `circuito_estado { dependencia }` (0 cerrado, 1 semiabierto, 2 abierto). `sendgrid_circuito_estado` (Jugadores) también sale en los circuit breakers.
