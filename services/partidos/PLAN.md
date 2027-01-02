@@ -2,7 +2,7 @@
 
 > Estado vivo del trabajo de P4 (Jesús Villalba @jesvii · Juan Ramírez @Juanramire). Las **reglas** están en `CLAUDE.md`; aquí solo **qué falta, quién lo hace y para qué cuenta**.
 > Fuente de requisitos: `Proyecto-2027.pdf`. Contratos: `docs/entregas/01-diseno/` (reparto.md, comunicacion.md, pricing.md).
-> Última actualización: 1 ene 2027 · Estado: en `dev`, `PUT` de partidos (T12), saga de torneos (T21), `POST /elo` (T30), publicador (T40) y consumidores (T41) de eventos, unirse y salir (T13), matchmaking (T14) y compose global (T46); `GET /ranking` (T31), en revisión. Siguiente de Juan, T49.
+> Última actualización: 2 ene 2027 · Estado: en `dev`, `PUT` de partidos (T12), saga de torneos (T21), `POST /elo` (T30), `GET /ranking` (T31), publicador (T40) y consumidores (T41) de eventos, unirse y salir (T13), matchmaking (T14), partidos pasados (T49), tests de integración (T45), compose global (T46), métricas (T50) y paneles de Grafana (T51). Siguiente de Juan, T53 y T32.
 
 ## Cómo se usa este fichero (para Claude y para nosotros)
 
@@ -78,7 +78,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 ### Ranking Lambda (Juan)
 - [x] **T30** `services/ranking/`: handler `POST /elo` (idempotente por `partidoId`, actualiza `jugadores` y `participaciones`) protegido con `x-api-key`. · **A(h)** · [PR #98](https://github.com/PadelCloud/padelcloud/pull/98)
   - **Plan B (si AWS Lambda no está disponible):** el mismo `handler` se sirve desde un contenedor con un adaptador HTTP mínimo ([`services/ranking/src/local.js`](../ranking/src/local.js), `npm start`), que convierte la petición en el evento de Function URL. Es también lo que se usa en el compose y en los tests out-of-process (T32/T55); su Mongo tiene que ser un replica set (`--replSet`), porque `POST /elo` usa transacciones.
-- [x] **T31** `GET /ranking` general y `?club=` (403 `FEATURE_NOT_IN_PLAN` sin `rankingClub`), filtros `ciudad` y `categoria`, paginación + `X-Total-Count`. Cliente propio de SPACE (`docs/ranking/README.md` «`GET /ranking`»). · **A(h) + App (pricing)** · [#77](https://github.com/PadelCloud/padelcloud/issues/77)
+- [x] **T31** `GET /ranking` general y `?club=` (403 `FEATURE_NOT_IN_PLAN` sin `rankingClub`), filtros `ciudad` y `categoria`, paginación + `X-Total-Count`. Cliente propio de SPACE (`docs/ranking/README.md` «`GET /ranking`»). · **A(h) + App (pricing)** · [#77](https://github.com/PadelCloud/padelcloud/issues/77) · [PR #191](https://github.com/PadelCloud/padelcloud/pull/191)
   - Antes de fusionarla tiene que entrar la [PR #190](https://github.com/PadelCloud/padelcloud/pull/190) (variables de SPACE de Ranking en el compose): sin ellas el contenedor no arranca.
 - [ ] **T32** Tests unitarios de la Lambda (ELO, idempotencia, filtros) y despliegue en AWS (Function URL) con `ranking.yml`. · **A(h), CI**
   - ✅ CI y contenedor: `ranking.yml` (lint, tests e imagen), `Dockerfile` del plan B y `GET /health`. ✅ Tests de los filtros (con T31). Falta: despliegue en AWS (con `SPACE_URL` y `SPACE_API_KEY`, obligatorias desde T31) y pasar la URL a P1.
@@ -99,7 +99,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
   - (1) `abierta` y `/reservas/{id}/jugadores`. Acordado el 11 dic ([#16](https://github.com/PadelCloud/padelcloud/pull/16)). ✅ [PR #163](https://github.com/PadelCloud/padelcloud/pull/163).
   - (2) Reservas **sin jugadores** si las crea un `admin_club`, para los partidos de la saga. Detectado en la revisión de la [#153](https://github.com/PadelCloud/padelcloud/pull/153). ✅ [PR #163](https://github.com/PadelCloud/padelcloud/pull/163).
   - (3) Enlazar `elo.actualizado` a `partidos.events` (T41). ✅ [PR #165](https://github.com/PadelCloud/padelcloud/pull/165).
-- [ ] **T49** Que `GET /partidos?abiertos=true` no enseñe partidos cuya hora ya ha pasado: el partido no guarda la fecha de su reserva, así que uno `abierto` sigue saliendo aunque ya nadie pueda unirse. Antes de T53. · **B** · **Juan** · [#189](https://github.com/PadelCloud/padelcloud/issues/189)
+- [x] **T49** Que `GET /partidos?abiertos=true` no enseñe partidos cuya hora ya ha pasado: el partido no guarda la fecha de su reserva, así que uno `abierto` sigue saliendo aunque ya nadie pueda unirse. Antes de T53. · **B** · **Juan** · [#189](https://github.com/PadelCloud/padelcloud/issues/189) · [PR #192](https://github.com/PadelCloud/padelcloud/pull/192)
 
 ## Hito 2 · Avanzadas, frontend y despliegue · 17 dic → 8 ene
 
@@ -129,7 +129,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 | Claves RS256 de desarrollo y script de tokens | P1 | 4 dic | ✅ En `dev` (PR #2): claves en `services/jugadores/.env.example` y `npm run token` en jugadores | En los tests, par de claves generado en `tests/setup.js` (T04) |
 | Nombres de features en `infra/pricing/` y mock de SPACE | P2 | 4 dic | ✅ En `dev`: especificación, documentación y mock en `infra/pricing/` | — (se usa en T14 y T21) |
 | RabbitMQ en el compose | P3 | 4 dic | ✅ En `dev` (PR #3) | Canal mockeado en tests |
-| API de `/reservas` (CRUD, `abierta` y `/reservas/{id}/jugadores`) | P3 | 9 dic | ✅ En `dev` ([PR #163](https://github.com/PadelCloud/padelcloud/pull/163)). Al crear una reserva todavía no comprueba la pista ni los límites del plan en SPACE (`TODO` en su `services/reservas.js`): afecta a la saga | Mock del cliente en los tests de componente |
+| API de `/reservas` (CRUD, `abierta` y `/reservas/{id}/jugadores`) | P3 | 9 dic | ✅ En `dev` ([PR #163](https://github.com/PadelCloud/padelcloud/pull/163)). Al crear una reserva comprueba la pista, el horario del club y los límites del plan en SPACE (antelación y `reservasMes`), también en las de la saga ([PR #178](https://github.com/PadelCloud/padelcloud/pull/178)) | Mock del cliente en los tests de componente |
 | Gateway enrutando `/api/v1/partidos`, `/torneos`, `/ranking` | P1 | 9 dic | ✅ En `dev` (PR #4): `PARTIDOS_URL` para `/partidos` y `/torneos`, `RANKING_URL` para `/ranking` (`GET` público) | — |
 
 ## Reparto: criterio

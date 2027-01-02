@@ -6,7 +6,7 @@ const reservas = require('../../src/clients/reservas');
 const space = require('../../src/clients/space');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
 const { tokenJugador, tokenAdmin, newId } = require('../helpers/tokens');
-const { reservaDe, guardarPartido, reservasCaido, spaceCaido, clubSinContrato } = require('../helpers/partidos');
+const { reservaDe, guardarPartido, guardarPartidoSinFecha, reservasCaido, spaceCaido, clubSinContrato } = require('../helpers/partidos');
 
 // Reservas y SPACE se mockean enteros: aquí se prueba la lógica de Partidos, no los clientes HTTP (eso va en tests/unit).
 jest.mock('../../src/clients/reservas');
@@ -51,6 +51,7 @@ describe('POST /partidos · abrir un partido desde una reserva', () => {
     expect(res.body).toMatchObject({
       reservaId: reserva.id,
       clubId: reserva.clubId,
+      inicio: reserva.inicio,
       organizadorId,
       jugadores: [organizadorId],
       nivelObjetivo: 3.5,
@@ -421,6 +422,69 @@ describe('GET /partidos?abiertos=true&nivel= · matchmaking', () => {
 
     expect(res.status).toBe(400);
     expect(res.body).toMatchObject({ error: 'VALIDATION_ERROR', details: [expect.objectContaining({ field: campo })] });
+    expect(space.tieneFuncionalidad).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /partidos?abiertos=true · partidos cuya hora ya ha pasado', () => {
+  const token = tokenJugador();
+  const TEMPORIZADORES = [
+    'hrtime', 'nextTick', 'performance', 'queueMicrotask',
+    'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout',
+  ];
+  afterEach(() => jest.useRealTimers());
+
+  const enMinutos = (minutos) => new Date(Date.now() + minutos * 60_000);
+
+  test.each(['?abiertos=true', '?abiertos=true&nivel=3.5'])('%s: solo los que no han empezado, también en el total', async (query) => {
+    const proximo = await guardarPartido({ nivelObjetivo: 3.5, inicio: enMinutos(1) });
+    await guardarPartido({ nivelObjetivo: 3.5, inicio: enMinutos(-1) });
+    await guardarPartido({ nivelObjetivo: 3.5, inicio: enMinutos(-3 * 24 * 60) });
+
+    const res = await listar(token, query);
+
+    expect(res.status).toBe(200);
+    expect(res.body.map((p) => p.id)).toEqual([proximo.id]);
+    expect(res.headers['x-total-count']).toBe('1');
+  });
+
+  test('uno que empieza justo ahora ya no sale: Reservas tampoco deja unirse', async () => {
+    const ahora = enMinutos(0);
+    await guardarPartido({ inicio: ahora });
+    // Solo se congela la fecha: Mongo y Express necesitan los temporizadores de verdad.
+    jest.useFakeTimers({ now: ahora, doNotFake: TEMPORIZADORES });
+
+    const res = await listar(token, '?abiertos=true');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+  });
+
+  test.each(['?abiertos=true', '?abiertos=true&nivel=3.5'])('%s: los guardados sin fecha no salen', async (query) => {
+    await guardarPartidoSinFecha({ nivelObjetivo: 3.5 });
+
+    const res = await listar(token, query);
+
+    expect(res.body).toEqual([]);
+    expect(res.headers['x-total-count']).toBe('0');
+  });
+
+  test('sin el filtro siguen saliendo todos, con su inicio si lo tienen', async () => {
+    const pasado = await guardarPartido({ inicio: enMinutos(-1) });
+    const sinFecha = await guardarPartidoSinFecha();
+
+    const res = await listar(token);
+
+    expect(res.headers['x-total-count']).toBe('2');
+    expect(res.body.find((p) => p.id === pasado.id).inicio).toBe(pasado.inicio.toISOString());
+    expect(res.body.find((p) => p.id === sinFecha.id)).not.toHaveProperty('inicio');
+  });
+
+  test('no se consulta SPACE por un club que solo tiene partidos pasados', async () => {
+    await guardarPartido({ nivelObjetivo: 3.5, inicio: enMinutos(-1) });
+
+    await listar(token, '?abiertos=true&nivel=3.5');
+
     expect(space.tieneFuncionalidad).not.toHaveBeenCalled();
   });
 });

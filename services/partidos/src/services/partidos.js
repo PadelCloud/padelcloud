@@ -19,6 +19,7 @@ function nuevoPartido(reserva, { nivelObjetivo }, organizadorId) {
   return new Partido({
     reservaId: reserva.id,
     clubId: reserva.clubId,
+    inicio: reserva.inicio,
     organizadorId,
     jugadores,
     jugadoresReserva: jugadores,
@@ -51,12 +52,13 @@ async function abrir(datos, usuario, ctx) {
 }
 
 /**
- * Los abiertos son a los que uno se puede unir: los de torneo no, porque a sus jugadores los pone el club.
+ * Los abiertos son a los que uno se puede unir: ni los que ya han empezado (o no tienen fecha, los anteriores a T49)
+ * ni los de torneo, porque a sus jugadores los pone el club.
  * Con `nivel`, solo los que piden un nivel que encaja y son de un club con matchmaking en su plan.
  */
 async function filtroListado({ abiertos, nivel }, ctx) {
   if (!abiertos) return {};
-  const deAbiertos = { estado: 'abierto', torneoId: null };
+  const deAbiertos = { estado: 'abierto', torneoId: null, inicio: { $gt: new Date() } };
   if (nivel === undefined) return deAbiertos;
   const { min, max } = rangoNivel(nivel);
   const deSuNivel = { ...deAbiertos, nivelObjetivo: { $gte: min, $lte: max } };

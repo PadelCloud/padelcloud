@@ -35,6 +35,7 @@ function guardarPartido(cambios = {}) {
   return Partido.create({
     reservaId: newId(),
     clubId: newId(),
+    inicio: EN_DOS_DIAS,
     organizadorId,
     jugadores: [organizadorId],
     jugadoresReserva: [organizadorId],
@@ -42,4 +43,10 @@ function guardarPartido(cambios = {}) {
   });
 }
 
-module.exports = { reservaDe, guardarPartido, reservasCaido, spaceCaido, clubSinContrato };
+/** Partido de antes de T49, cuando no se guardaba la fecha de su reserva. */
+async function guardarPartidoSinFecha(cambios = {}) {
+  const { id } = await guardarPartido(cambios);
+  return Partido.findByIdAndUpdate(id, { $unset: { inicio: 1 } }, { returnDocument: 'after' });
+}
+
+module.exports = { reservaDe, guardarPartido, guardarPartidoSinFecha, reservasCaido, spaceCaido, clubSinContrato };

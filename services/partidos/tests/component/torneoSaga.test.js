@@ -90,6 +90,16 @@ describe('Saga crear torneo · todas las reservas van bien', () => {
     });
   });
 
+  test('cada Partido lleva el inicio de su reserva', async () => {
+    const body = nuevoTorneo();
+
+    const res = await crear(body);
+
+    const partidos = await Partido.find({ torneoId: res.body.id });
+    const inicioPorReserva = Object.fromEntries(partidos.map((p) => [String(p.reservaId), p.inicio.toISOString()]));
+    expect(res.body.partidos.map((p) => inicioPorReserva[p.reservaId])).toEqual(body.partidos.map((p) => p.inicio));
+  });
+
   test('consume 1 de torneosMes en SPACE para el club del admin y no lo devuelve', async () => {
     await crear();
 

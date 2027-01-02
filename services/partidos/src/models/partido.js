@@ -24,12 +24,19 @@ const soloUltimoAMedias = (sets) => sets.slice(0, -1).every(estaTerminado);
 // Sin sets no se comprueba: que falte el resultado depende del estado (validarResultadoSegunEstado).
 const hayGanadora = (sets) => sets.length === 0 || ganadora(sets) !== null;
 
+function esNuevo() {
+  return this.isNew;
+}
+
 const partidoSchema = new Schema(
   {
     reservaId: { type: ObjectId, required: [true, 'Falta la reserva'], unique: true },
     clubId: { type: ObjectId, required: [true, 'Falta el club'] },
     organizadorId: { type: ObjectId, required: [true, 'Falta el organizador'] },
     torneoId: { type: ObjectId, default: null },
+    // Cuándo empieza su reserva. Solo es obligatorio al crear: los partidos anteriores a T49 no lo tienen y se
+    // tienen que poder seguir guardando (docs/partidos §2).
+    inicio: { type: Date, required: [esNuevo, 'Falta la hora de inicio'] },
     // El orden define las parejas del resultado: [0] y [1] son la pareja1; [2] y [3], la pareja2.
     jugadores: {
       type: [ObjectId],

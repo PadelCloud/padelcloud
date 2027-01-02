@@ -10,6 +10,7 @@ const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
 const nuevoPartido = (reservaId = new Types.ObjectId()) => ({
   reservaId,
   clubId: new Types.ObjectId(),
+  inicio: new Date(),
   organizadorId: new Types.ObjectId(),
 });
 
@@ -40,7 +41,7 @@ describe('Traductor de errores (comunicacion.md §4)', () => {
     expect(res.status).toBe(400);
     expect(res.body).toMatchObject({ error: 'VALIDATION_ERROR', message: expect.any(String), requestId: 'req-err' });
     const campos = res.body.details.map((d) => d.field).sort();
-    expect(campos).toEqual(['clubId', 'nivelObjetivo', 'organizadorId', 'reservaId']);
+    expect(campos).toEqual(['clubId', 'inicio', 'nivelObjetivo', 'organizadorId', 'reservaId']);
     expect(res.body.details).toContainEqual({ field: 'nivelObjetivo', message: 'El nivel máximo es 7' });
   });
 
