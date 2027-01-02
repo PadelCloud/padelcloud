@@ -325,6 +325,10 @@ Cada test crea su club, su admin (con un login nuevo para que el JWT lleve el `c
 
 Partidos y Ranking se despliegan como dos apps más del pipeline `padelcloud` de Kubero, igual que el resto de servicios ([docs/infra «CD con Kubero»](../infra/README.md#cd-con-kubero)). Kubero está en un servidor de Jesús Pons (P1); las apps de P4 las crea y configura Jesús Villalba con esta lista. Ranking va en un contenedor (plan B de [docs/ranking](../ranking/README.md)), no en AWS Lambda.
 
+El panel de Kubero está en https://kubero.jesuspons.dev (cuenta de la universidad; las credenciales no van al repo).
+
+> ⚠️ **Kubero cambia la rama a `main` cada vez que se edita una app.** Lo que está desplegado es `stage` con la rama `dev`: después de **cualquier** cambio (variables, add-ons, health check…), volver a poner la rama `dev` antes de guardar. Si no, la app pasa a construir `main`.
+
 **Apps** (fase `stage`, rama `dev`; `production` igual con `main`):
 
 | App | Dockerfile | Base de datos | Sonda de salud |
