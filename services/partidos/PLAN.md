@@ -24,7 +24,7 @@ Leyenda de lo que cubre cada tarea:
 | Avanzadas de microservicio (P4) | Estado |
 |---|---|
 | (a) Frontend con rutas y navegación | ☐ |
-| (b) Vista materializada `JugadorMV` | ✅ T41: la rellenan `jugador.*` y `elo.actualizado` (este, cuando P3 enlace la cola, T48) |
+| (b) Vista materializada `JugadorMV` | ✅ T41: la rellenan `jugador.*` y `elo.actualizado` |
 | (f) JWT RS256 | ✅ T04 |
 | (g) Circuit breaker hacia Reservas y Ranking | ✅ T22 |
 | (h) Ranking serverless (Lambda) | ◐ `POST /elo` hecho (T30); faltan `GET /ranking` (T31) y desplegarla en AWS (T32) |
@@ -34,10 +34,10 @@ Leyenda de lo que cubre cada tarea:
 
 | Avanzadas de aplicación donde P4 aporta | Estado |
 |---|---|
-| Deshacer transacciones distribuidas (saga de torneo) · **P4 responsable** | ◐ Saga hecha (T21), probada con mocks; falta probarla con Reservas real (T45, T48) |
-| Límites de uso en el pricing (`torneosMes`) | ◐ Hecho en la saga (T21), probado con mocks; falta probarlo con SPACE (T45) |
-| Cola de mensajes (publicar `partido.jugado`, `elo.actualizado`; consumir `jugador.*`, `reserva.cancelada`) | ◐ Publicar (T40) y consumir (T41), hechos; falta que P3 enlace `elo.actualizado` a `partidos.events` (T48) |
-| Tests de integración en CI (escenarios de nuestros flujos para `integration.yml` de P1) | ☐ |
+| Deshacer transacciones distribuidas (saga de torneo) · **P4 responsable** | ✅ Saga hecha (T21), probada con mocks y, en los tests de integración (T45), con Reservas y SPACE reales: confirmado y compensación |
+| Límites de uso en el pricing (`torneosMes`) | ✅ Hecho en la saga (T21), probado con mocks y con el mock de SPACE del compose (T45): un club Pro crea torneos |
+| Cola de mensajes (publicar `partido.jugado`, `elo.actualizado`; consumir `jugador.*`, `reserva.cancelada`) | ✅ Publicar (T40) y consumir (T41); P3 enlazó `elo.actualizado` a `partidos.events` en la [#165](https://github.com/PadelCloud/padelcloud/pull/165) (T48) |
+| Tests de integración en CI (escenarios de nuestros flujos para `integration.yml` de P1) | ✅ T45: abrir partido y unirse, resultado → ELO y saga (confirmado, compensación y club sin torneos), en [`infra/integration/tests/partidos.test.js`](../../infra/integration/tests/partidos.test.js) |
 
 | Otros requisitos de nivel | Nivel | Estado |
 |---|---|---|
@@ -85,18 +85,18 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 ### Eventos (Jesús)
 - [x] **T40** Publicador en `src/events/publisher.js` con la firma `publicar(type, data, { occurredAt } = {})` (acordada con Juan el 27 dic para T12): `partido.jugado` y `elo.actualizado` (los espera P1 el 16 dic). `elo.actualizado` lleva `occurredAt = calculadoEn` de la respuesta de `POST /elo`, nunca la hora de publicar (`docs/ranking/README.md` §2 y §4). T12 lo llama sin `await`: nunca rechaza y no retrasa la respuesta. · **App (cola de mensajes)** · [PR #155](https://github.com/PadelCloud/padelcloud/pull/155)
 - [x] **T41** Consumidor `jugador.*` → `JugadorMV`; consumidor `reserva.cancelada` → partido `aplazado`. Tests con el canal mockeado. El modelo `src/models/jugadorMV.js` ya existe (T12): hasta que se rellene, los ELO quedan pendientes. **También nuestro propio `elo.actualizado` → `elo` de la `JugadorMV`** (P1 no republica `jugador.actualizado`): enlazarlo a `partidos.events`, guardar `eloActualizadoEn` e ignorar el `elo` de `jugador.actualizado` (`docs/ranking/README.md` §4). · **A(b) + App (cola de mensajes)**
-  - ⚠️ **Pedir a P3:** enlazar `elo.actualizado` a la cola `partidos.events` en `infra/rabbitmq/definitions.template.json` (acordado en la #99, pero aún no está: hoy solo recibe `jugador.*` y `reserva.cancelada`).
+  - ✅ P3 enlazó `elo.actualizado` a `partidos.events` en la [PR #165](https://github.com/PadelCloud/padelcloud/pull/165).
 
 ### Integración
-- [ ] **T45** Escenarios de integración de nuestros flujos (crear partido → reserva; resultado → ELO; torneo con compensación) para `integration.yml` de P1. · **App (tests de integración)** · Ambos
+- [x] **T45** Escenarios de integración de nuestros flujos (crear partido → reserva; resultado → ELO; torneo con compensación) para `integration.yml` de P1, en [`infra/integration/tests/partidos.test.js`](../../infra/integration/tests/partidos.test.js). Incluye el de matchmaking de la [#176](https://github.com/PadelCloud/padelcloud/pull/176) (nivel en un club Básico → 403 y la reserva sigue cerrada). · **App (tests de integración)** · Ambos · [#55](https://github.com/PadelCloud/padelcloud/issues/55)
 - [x] **T46** Añadir Partidos y Ranking a `infra/docker-compose.yml`, con el mock de SPACE (`http://space-mock:5403`), RabbitMQ y un Mongo en replica set para Ranking. PR aparte, porque es de P1. Lo necesita T45. · **App (tests de integración)** · **Jesús** · [#158](https://github.com/PadelCloud/padelcloud/issues/158)
   - ✅ [PR #170](https://github.com/PadelCloud/padelcloud/pull/170).
 - [x] **T47** Más `timeout` en el gateway para el servicio `partidos` (`gateway/src/config/index.js`, 3 s por defecto; Ranking ya tiene 5 s). Vale para `/torneos` (la saga hace muchas reservas) y `/partidos` (el `PUT` del resultado espera a la Lambda hasta 5 s). · **B** · **Juan** · [#159](https://github.com/PadelCloud/padelcloud/issues/159)
   - ✅ `timeout: 10_000` en la entrada de `partidos`: [PR #168](https://github.com/PadelCloud/padelcloud/pull/168).
-- [ ] **T48** Lo que falta de P3 para que nuestros flujos funcionen de verdad. Al hacerse cada punto, se marca con el enlace a su PR. · **B + App (saga, cola de mensajes)** · **Juan** · [#160](https://github.com/PadelCloud/padelcloud/issues/160)
+- [x] **T48** Lo que falta de P3 para que nuestros flujos funcionen de verdad. Al hacerse cada punto, se marca con el enlace a su PR. · **B + App (saga, cola de mensajes)** · **Juan** · [#160](https://github.com/PadelCloud/padelcloud/issues/160)
   - (1) `abierta` y `/reservas/{id}/jugadores`. Acordado el 11 dic ([#16](https://github.com/PadelCloud/padelcloud/pull/16)). ✅ [PR #163](https://github.com/PadelCloud/padelcloud/pull/163).
   - (2) Reservas **sin jugadores** si las crea un `admin_club`, para los partidos de la saga. Detectado en la revisión de la [#153](https://github.com/PadelCloud/padelcloud/pull/153). ✅ [PR #163](https://github.com/PadelCloud/padelcloud/pull/163).
-  - (3) Enlazar `elo.actualizado` a `partidos.events` (T41). ⏳ Hecho en la [#165](https://github.com/PadelCloud/padelcloud/pull/165), aprobada por Jesús; falta otra revisión y fusionarla (a 29 dic).
+  - (3) Enlazar `elo.actualizado` a `partidos.events` (T41). ✅ [PR #165](https://github.com/PadelCloud/padelcloud/pull/165).
 - [ ] **T49** Que `GET /partidos?abiertos=true` no enseñe partidos cuya hora ya ha pasado: el partido no guarda la fecha de su reserva, así que uno `abierto` sigue saliendo aunque ya nadie pueda unirse. Antes de T53. · **B** · **Juan**
 
 ## Hito 2 · Avanzadas, frontend y despliegue · 17 dic → 8 ene
