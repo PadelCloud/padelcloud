@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Save, Trash2 } from 'lucide-react';
 import PageHeader from '../../../components/PageHeader.jsx';
 import Button from '../../../components/Button.jsx';
@@ -90,7 +90,7 @@ function PerfilForm({ jugador, onSaved }) {
   );
 }
 
-function BorrarCuenta({ id }) {
+function BorrarCuenta({ id, clubId, onClubPendiente }) {
   const { logout } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState(null);
@@ -103,8 +103,21 @@ function BorrarCuenta({ id }) {
       navigate('/login', { replace: true });
     } catch (err) {
       setError(err);
+      if (err.code === 'CONFLICT') onClubPendiente();
     }
   };
+
+  if (clubId) {
+    return (
+      <section className="card pad form">
+        <h2 className="h2">Borrar la cuenta</h2>
+        <p className="small muted">Antes tienes que dar de baja tu club. Después podrás borrar tu cuenta desde aquí.</p>
+        <div>
+          <Link className="btn btn-ghost btn-sm" to="/club"><span className="lbl">Ir al panel del club</span></Link>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="card pad form">
@@ -134,7 +147,7 @@ export default function PerfilPage() {
       <PageHeader title="Mi perfil">{resumen}</PageHeader>
       <div className="perfil-grid">
         <PerfilForm jugador={data} onSaved={setData} />
-        <BorrarCuenta id={data.id} />
+        <BorrarCuenta id={data.id} clubId={data.clubId} onClubPendiente={reload} />
       </div>
     </>
   );

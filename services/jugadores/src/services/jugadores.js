@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Jugador = require('../models/jugador');
 const { publisher } = require('../events/publisher');
+const { AppError } = require('../middlewares/errors');
 const { hashPassword } = require('./password');
 
 const MIN_PASSWORD = 8;
@@ -61,9 +62,16 @@ async function update(id, data) {
 }
 
 async function remove(id) {
-  const jugador = await Jugador.findOneAndDelete({ _id: id });
-  if (jugador) notify('jugador.eliminado', jugador, { jugadorId: jugador.id });
-  return Boolean(jugador);
+  // El filtro por clubId va en el propio borrado: el club se puede asignar justo entre medias.
+  const jugador = await Jugador.findOneAndDelete({ _id: id, clubId: null });
+  if (jugador) {
+    notify('jugador.eliminado', jugador, { jugadorId: jugador.id });
+    return true;
+  }
+  if (await Jugador.exists({ _id: id })) {
+    throw new AppError(409, 'CONFLICT', 'Da de baja tu club antes de borrar la cuenta');
+  }
+  return false;
 }
 
 function asignarClub({ adminId, clubId }) {
