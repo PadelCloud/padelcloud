@@ -27,6 +27,7 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p4--partidostorneos--ranking). Res
 | 2027-01-01 | **El plan de cada club se guarda 60 s en memoria** (el máximo de `infra/pricing/README.md` §3.2). No se guardan los fallos ni los clubes sin contrato | Preguntar a SPACE en cada petición | La ruta es pública y cada página sería una consulta más. Un cambio de plan tarda como mucho 60 s en notarse. Los ids inventados no llenan la memoria |
 | 2027-01-01 | **`posicion` es el puesto dentro de la lista filtrada**, y a igual ELO se ordena por `jugadorId` | Puesto en el ranking general · compartir puesto en los empates | Es lo que enseña el ejemplo de comunicacion.md §7.5 (`?ciudad=Sevilla` empieza en 1). Sin un desempate fijo, las páginas podrían repetir o saltarse jugadores |
 | 2027-01-01 | **`ciudad` no distingue mayúsculas ni tildes** (`malaga` = `Málaga`), pero tiene que ser el nombre completo | Coincidencia exacta | Igual que el filtro de Jugadores (`GET /jugadores?ciudad=`) |
+| 2027-01-02 | **Ranking se despliega como contenedor en Kubero** (plan B, [`src/local.js`](../../services/ranking/src/local.js)), como una app más del pipeline, con un Mongo en replica set (add-on de Kubero si lo admite; si no, Atlas). Variables y comprobación en [docs/partidos «Despliegue en Kubero (T58)»](../partidos/README.md#despliegue-en-kubero-t58) | AWS Lambda con Function URL (T32) | Se despliega igual que el resto, por la red interna y sin depender de una cuenta de AWS. El `handler` es el mismo, así que pasar a Lambda después no cambia el código |
 
 ## 3. Desarrollo final
 

@@ -321,6 +321,53 @@ Cada test crea su club, su admin (con un login nuevo para que el JWT lleve el `c
 - Tests: bloque «métricas» de [`tests/unit/httpClient.test.js`](../../services/partidos/tests/unit/httpClient.test.js) (las tres por dependencia, también el paso a semiabierto y cerrado), de [`tests/component/torneoSaga.test.js`](../../services/partidos/tests/component/torneoSaga.test.js) (un caso por resultado) y de [`tests/component/partidosPut.test.js`](../../services/partidos/tests/component/partidosPut.test.js) (ELO), y [`tests/component/app.test.js`](../../services/partidos/tests/component/app.test.js) (`/metrics` las publica desde el arranque).
 - **Panel «Partidos (P4)»** (T51, avanzada (j)): [`infra/monitoring/grafana/dashboards/partidos.json`](../../infra/monitoring/grafana/dashboards/partidos.json), con filas de API, saga de torneos, ELO y Lambda (cálculos, latencia y circuito), Reservas y SPACE, eventos y proceso Node.js. Lo carga Grafana solo, en **Dashboards → PadelCloud** (http://localhost:3001 con el compose global). El **panel general** de la aplicación ([`general.json`](../../infra/monitoring/grafana/dashboards/general.json)) también es nuestro, porque la monitorización es de P4 ([infra/monitoring «Paneles»](../../infra/monitoring/README.md#paneles)).
 
+### Despliegue en Kubero (T58)
+
+Partidos y Ranking se despliegan como dos apps más del pipeline `padelcloud` de Kubero, igual que el resto de servicios ([docs/infra «CD con Kubero»](../infra/README.md#cd-con-kubero)). Kubero está en un servidor de Jesús Pons (P1) y solo él tiene acceso, así que las crea y configura él con esta lista. Ranking va en un contenedor (plan B de [docs/ranking](../ranking/README.md)), no en AWS Lambda.
+
+**Apps** (fase `stage`, rama `dev`; `production` igual con `main`):
+
+| App | Dockerfile | Base de datos | Sonda de salud |
+|---|---|---|---|
+| `partidos` | `services/partidos/Dockerfile` | Add-on MongoDB de Kubero (como Clubes): base y usuario `partidos` | `/health`: solo mira Mongo, así que RabbitMQ caído no reinicia el pod |
+| `ranking` | `services/ranking/Dockerfile` | Un Mongo en **replica set**, porque `POST /elo` usa transacciones y un Mongo suelto las rechaza: el add-on de Kubero si lo admite; si no, una base `ranking` en Atlas | `/health`: abre la conexión a Mongo y da `503` sin ella |
+
+Los dos leen el puerto de `PORT` (Partidos, 3000 por defecto; Ranking, 3010), así que vale el que ponga Kubero.
+
+**Variables de `partidos`.** Todas son obligatorias menos `RABBITMQ_URL` y `ELO_REINTENTO_MS`, y si falta una el contenedor no arranca y lo dice en el log. Los secretos que ya existen en Kubero se copian de otra app; nunca van al repo ni al chat.
+
+| Variable | Valor en `stage` |
+|---|---|
+| `MONGO_URL` | La del add-on MongoDB de `partidos` |
+| `JWT_PUBLIC_KEY` | La misma que tienen el gateway y el resto de servicios |
+| `INTERNAL_KEY` | **La misma que la app `reservas`**: sin ella, unirse a un partido da `403` en Reservas |
+| `RESERVAS_URL` | `http://reservas-kuberoapp.padelcloud-stage.svc.cluster.local:80` |
+| `RABBITMQ_URL` | La misma que usa Reservas (`amqp://<usuario>:<contraseña>@<rabbitmq interno>:5672`). Sin ella Partidos arranca, pero sin eventos: no aplaza partidos por lluvia ni rellena `JugadorMV` |
+| `RANKING_URL` | `http://ranking-kuberoapp.padelcloud-stage.svc.cluster.local:80` |
+| `RANKING_API_KEY` | Una clave nueva y larga, **la misma en `ranking`** |
+| `SPACE_URL` | `https://space.score.us.es` |
+| `SPACE_API_KEY` | La de la organización, la misma que en el gateway ([infra/pricing](../../infra/pricing/README.md)) |
+| `ELO_REINTENTO_MS` | Opcional; 5 min por defecto |
+
+**Variables de `ranking`:** `MONGO_URL` (la del replica set), `RANKING_API_KEY` (la de `partidos`), `SPACE_URL` y `SPACE_API_KEY` (las mismas que `partidos`; `GET /ranking?club=` mira si el club es Premium) y `ELO_K` (opcional, 32).
+
+**En otras apps de Kubero:**
+
+| App | Variable | Valor |
+|---|---|---|
+| `gateway` | `PARTIDOS_URL` | `http://partidos-kuberoapp.padelcloud-stage.svc.cluster.local:80` |
+| `gateway` | `RANKING_URL` | `http://ranking-kuberoapp.padelcloud-stage.svc.cluster.local:80` |
+| `prometheus` | `PARTIDOS_TARGET` | `partidos-kuberoapp.padelcloud-stage.svc.cluster.local:80`, sin `http://` ([infra/monitoring](../../infra/monitoring/README.md#en-kubero)) |
+
+RabbitMQ no necesita nada: la cola `partidos.events` y sus enlaces ya están en sus definiciones ([infra/rabbitmq](../../infra/rabbitmq/README.md)).
+
+**Comprobación** desde fuera, a través del gateway (`https://padelclouddev.jesuspons.dev`):
+
+1. `GET /api/v1/partidos` **con token** → `200` y una lista. Sin token no sirve para comprobarlo: el gateway da `401` antes de llamar a Partidos.
+2. `GET /api/v1/ranking?ciudad=Sevilla` → `200` (hoy da `503`: el gateway no tiene `RANKING_URL`).
+3. Flujo completo con la app: abrir un partido desde una reserva, unirse, registrar el resultado y ver el ELO nuevo en el perfil (`elo.actualizado` llega a Jugadores por RabbitMQ).
+4. En Grafana, el panel «Partidos (P4)» con datos y `up{service="partidos"}` a 1.
+
 ## 4. Cambios en contratos compartidos
 
 Cambios que afectan a otras parejas (API, eventos, pricing): qué cambia, con quién se acordó y cuándo. Recuerda actualizar también CLAUDE.md.
