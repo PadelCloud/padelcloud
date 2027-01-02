@@ -113,7 +113,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
   - ✅ Hay 297. Solo falta contarlos en `ENTREGA.md` (T60).
 - [ ] **T57** OpenAPI (`swagger-ui-express` en `/api/v1/docs`) de partidos y torneos; spec del ranking. · **N7 + B (documentación API)** · **Juan**
 - [ ] **T58** Despliegue en Kubero con variables configuradas en la app (nunca en el repo) y comprobación de la URL pública vía gateway. · **B (desplegado en la nube)** · **Jesús**
-  - Kubero lo configura Jesús Pons (P1): está en su servidor y solo él tiene acceso. Apps `partidos` y `ranking` (Ranking en contenedor, plan B), variables y comprobación en [docs/partidos «Despliegue en Kubero (T58)»](../../docs/partidos/README.md#despliegue-en-kubero-t58).
+  - Kubero está en el servidor de Jesús Pons (P1); las apps de P4 las configura Jesús Villalba. Apps `partidos` y `ranking` (Ranking en contenedor, plan B), variables y comprobación en [docs/partidos «Despliegue en Kubero (T58)»](../../docs/partidos/README.md#despliegue-en-kubero-t58).
 
 ## Hito 3 · Entrega final · hasta el martes 13 ene
 

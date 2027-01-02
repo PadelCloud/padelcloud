@@ -323,7 +323,7 @@ Cada test crea su club, su admin (con un login nuevo para que el JWT lleve el `c
 
 ### Despliegue en Kubero (T58)
 
-Partidos y Ranking se despliegan como dos apps más del pipeline `padelcloud` de Kubero, igual que el resto de servicios ([docs/infra «CD con Kubero»](../infra/README.md#cd-con-kubero)). Kubero está en un servidor de Jesús Pons (P1) y solo él tiene acceso, así que las crea y configura él con esta lista. Ranking va en un contenedor (plan B de [docs/ranking](../ranking/README.md)), no en AWS Lambda.
+Partidos y Ranking se despliegan como dos apps más del pipeline `padelcloud` de Kubero, igual que el resto de servicios ([docs/infra «CD con Kubero»](../infra/README.md#cd-con-kubero)). Kubero está en un servidor de Jesús Pons (P1); las apps de P4 las crea y configura Jesús Villalba con esta lista. Ranking va en un contenedor (plan B de [docs/ranking](../ranking/README.md)), no en AWS Lambda.
 
 **Apps** (fase `stage`, rama `dev`; `production` igual con `main`):
 
