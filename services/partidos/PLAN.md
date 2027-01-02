@@ -2,7 +2,7 @@
 
 > Estado vivo del trabajo de P4 (Jesús Villalba @jesvii · Juan Ramírez @Juanramire). Las **reglas** están en `CLAUDE.md`; aquí solo **qué falta, quién lo hace y para qué cuenta**.
 > Fuente de requisitos: `Proyecto-2027.pdf`. Contratos: `docs/entregas/01-diseno/` (reparto.md, comunicacion.md, pricing.md).
-> Última actualización: 1 ene 2027 · Estado: en `dev`, `PUT` de partidos (T12), saga de torneos (T21), `POST /elo` (T30), publicador (T40) y consumidores (T41) de eventos, unirse y salir (T13), matchmaking (T14) y compose global (T46); `GET /ranking` (T31), en revisión. Siguiente de Juan, T49.
+> Última actualización: 2 ene 2027 · Estado: en `dev`, `PUT` de partidos (T12), saga de torneos (T21), `POST /elo` (T30), `GET /ranking` (T31), publicador (T40) y consumidores (T41) de eventos, unirse y salir (T13), matchmaking (T14), partidos pasados (T49), tests de integración (T45), compose global (T46), métricas (T50) y paneles de Grafana (T51). Siguiente de Juan, T53 y T32.
 
 ## Cómo se usa este fichero (para Claude y para nosotros)
 
@@ -78,7 +78,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 ### Ranking Lambda (Juan)
 - [x] **T30** `services/ranking/`: handler `POST /elo` (idempotente por `partidoId`, actualiza `jugadores` y `participaciones`) protegido con `x-api-key`. · **A(h)** · [PR #98](https://github.com/PadelCloud/padelcloud/pull/98)
   - **Plan B (si AWS Lambda no está disponible):** el mismo `handler` se sirve desde un contenedor con un adaptador HTTP mínimo ([`services/ranking/src/local.js`](../ranking/src/local.js), `npm start`), que convierte la petición en el evento de Function URL. Es también lo que se usa en el compose y en los tests out-of-process (T32/T55); su Mongo tiene que ser un replica set (`--replSet`), porque `POST /elo` usa transacciones.
-- [x] **T31** `GET /ranking` general y `?club=` (403 `FEATURE_NOT_IN_PLAN` sin `rankingClub`), filtros `ciudad` y `categoria`, paginación + `X-Total-Count`. Cliente propio de SPACE (`docs/ranking/README.md` «`GET /ranking`»). · **A(h) + App (pricing)** · [#77](https://github.com/PadelCloud/padelcloud/issues/77)
+- [x] **T31** `GET /ranking` general y `?club=` (403 `FEATURE_NOT_IN_PLAN` sin `rankingClub`), filtros `ciudad` y `categoria`, paginación + `X-Total-Count`. Cliente propio de SPACE (`docs/ranking/README.md` «`GET /ranking`»). · **A(h) + App (pricing)** · [#77](https://github.com/PadelCloud/padelcloud/issues/77) · [PR #191](https://github.com/PadelCloud/padelcloud/pull/191)
   - Antes de fusionarla tiene que entrar la [PR #190](https://github.com/PadelCloud/padelcloud/pull/190) (variables de SPACE de Ranking en el compose): sin ellas el contenedor no arranca.
 - [ ] **T32** Tests unitarios de la Lambda (ELO, idempotencia, filtros) y despliegue en AWS (Function URL) con `ranking.yml`. · **A(h), CI**
   - ✅ CI y contenedor: `ranking.yml` (lint, tests e imagen), `Dockerfile` del plan B y `GET /health`. ✅ Tests de los filtros (con T31). Falta: despliegue en AWS (con `SPACE_URL` y `SPACE_API_KEY`, obligatorias desde T31) y pasar la URL a P1.
