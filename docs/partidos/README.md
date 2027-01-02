@@ -334,7 +334,7 @@ El panel de Kubero está en https://kubero.jesuspons.dev (cuenta de la universid
 | App | Dockerfile | Base de datos | Sonda de salud |
 |---|---|---|---|
 | `partidos` | `services/partidos/Dockerfile` | Add-on MongoDB de Kubero (como Clubes): base y usuario `partidos` | `/health/live` ([#196](https://github.com/PadelCloud/padelcloud/pull/196)): responde mientras el proceso funcione. Con `/health`, unos segundos sin Mongo reiniciarían el pod, y con `/` (la de por defecto) da 404 y se reinicia sin parar |
-| `ranking` | `services/ranking/Dockerfile` | Base `ranking` en **Atlas** (cluster de P4, con un usuario solo para ella). Es replica set, que hace falta porque `POST /elo` usa transacciones, y la misma base servirá a la Lambda. En Atlas, *Network Access* tiene que dejar entrar al servidor de Kubero | `/health` | `/health`: abre la conexión a Mongo y da `503` sin ella |
+| `ranking` | `services/ranking/Dockerfile` | Base `ranking` en **Atlas** (cluster de P4, con un usuario solo para ella). Es replica set, que hace falta porque `POST /elo` usa transacciones, y la misma base servirá a la Lambda. En Atlas, *Network Access* tiene que dejar entrar al servidor de Kubero | `/health`: abre la conexión a Mongo y da `503` sin ella |
 
 Los dos leen el puerto de `PORT` (Partidos, 3000 por defecto; Ranking, 3010), así que vale el que ponga Kubero.
 
