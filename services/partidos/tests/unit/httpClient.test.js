@@ -1,5 +1,6 @@
 const http = require('node:http');
 const { createHttpClient } = require('../../src/clients/http');
+const { register } = require('../../src/middlewares/metrics');
 
 // Servidor falso: cada test decide cómo responde y cuenta las peticiones que le llegan.
 let server;
@@ -198,5 +199,83 @@ describe('Cliente HTTP · circuit breaker', () => {
 
     await expect(client.request({ method: 'GET', path: '/r1' })).resolves.toEqual({ id: 'r1' });
     expect(client.circuit.closed).toBe(true);
+  });
+});
+
+describe('Cliente HTTP · métricas', () => {
+  // Cada test usa su propia dependencia, para no mezclar sus series con las de otros clientes.
+  let dependencia = 0;
+  const clienteMedido = (options) => newClient({ name: `dep-${++dependencia}`, ...options });
+
+  async function serie(metrica, labels) {
+    const { values } = await register.getSingleMetric(metrica).get();
+    const coincide = (v) => Object.entries(labels).every(([k, val]) => v.labels[k] === val);
+    return values.find(coincide)?.value;
+  }
+  const llamadas = (client, resultado) =>
+    serie('dependencia_llamadas_total', { dependencia: client.circuit.name, resultado });
+  const intentos = (client) =>
+    serie('dependencia_duracion_segundos', { dependencia: client.circuit.name, le: '+Inf' });
+  const estado = (client) => serie('circuito_estado', { dependencia: client.circuit.name });
+
+  test('al crear el cliente, sus series existen a 0 y el breaker está cerrado', async () => {
+    const client = clienteMedido();
+
+    for (const resultado of ['ok', 'error_cliente', 'caida', 'rechazada']) expect(await llamadas(client, resultado)).toBe(0);
+    expect(await estado(client)).toBe(0);
+  });
+
+  test('una llamada que va bien cuenta como ok y mide su duración', async () => {
+    responder = reply(200, { id: 'r1' });
+    const client = clienteMedido();
+
+    await client.request({ method: 'GET', path: '/r1' });
+
+    expect(await llamadas(client, 'ok')).toBe(1);
+    expect(await intentos(client)).toBe(1);
+  });
+
+  test('un 4xx cuenta como error_cliente', async () => {
+    responder = reply(409, { error: 'CONFLICT' });
+    const client = clienteMedido();
+
+    await expect(client.request({ method: 'POST', body: {} })).rejects.toMatchObject({ status: 409 });
+
+    expect(await llamadas(client, 'error_cliente')).toBe(1);
+  });
+
+  test('un 5xx con sus reintentos cuenta una sola llamada caida y mide cada intento', async () => {
+    responder = reply(500);
+    const client = clienteMedido();
+
+    await expect(client.request({ method: 'GET', path: '/r1' })).rejects.toMatchObject({ status: 503 });
+
+    expect(await llamadas(client, 'caida')).toBe(1);
+    expect(await intentos(client)).toBe(3);
+  });
+
+  test('con el breaker abierto: circuito_estado 2 y la llamada cuenta como rechazada, sin medir intento', async () => {
+    responder = reply(500);
+    const client = clienteMedido();
+    await Promise.allSettled(Array.from({ length: 5 }, () => client.request({ method: 'POST', body: {} })));
+    const medidos = await intentos(client);
+
+    await expect(client.request({ method: 'POST', body: {} })).rejects.toMatchObject({ status: 503 });
+
+    expect(await estado(client)).toBe(2);
+    expect(await llamadas(client, 'rechazada')).toBe(1);
+    expect(await intentos(client)).toBe(medidos);
+  });
+
+  test('semiabierto (1) tras resetTimeout y cerrado (0) cuando el servicio vuelve', async () => {
+    responder = reply(500);
+    const client = clienteMedido({ breaker: { volumeThreshold: 5, errorThresholdPercentage: 50, resetTimeout: 50 } });
+    await Promise.allSettled(Array.from({ length: 5 }, () => client.request({ method: 'POST', body: {} })));
+    await new Promise((resolve) => setTimeout(resolve, 80));
+
+    expect(await estado(client)).toBe(1);
+    responder = reply(200, { id: 'r1' });
+    await client.request({ method: 'GET', path: '/r1' });
+    expect(await estado(client)).toBe(0);
   });
 });

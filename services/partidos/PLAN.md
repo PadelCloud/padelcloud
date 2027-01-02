@@ -29,15 +29,15 @@ Leyenda de lo que cubre cada tarea:
 | (g) Circuit breaker hacia Reservas y Ranking | ✅ T22 |
 | (h) Ranking serverless (Lambda) | ◐ `POST /elo` (T30) y `GET /ranking` (T31), hechos; falta desplegarla en AWS (T32) |
 | (i) Feature toggle de rendimiento | ☐ |
-| (j) Prometheus + panel de Grafana propio | ◐ `/metrics` con las métricas HTTP y de eventos; faltan las propias (T50) y el panel (T51) |
-| **Total**: 7 previstas, hacen falta 6 para el 10 → **margen de 1** | 3/7 |
+| (j) Prometheus + panel de Grafana propio | ✅ T50 (métricas propias: dependencias, circuit breakers, saga y ELO) y T51 (panel «Partidos (P4)» y panel general en `infra/monitoring/grafana/dashboards/`) |
+| **Total**: 7 previstas, hacen falta 6 para el 10 → **margen de 1** | 4/7 |
 
 | Avanzadas de aplicación donde P4 aporta | Estado |
 |---|---|
-| Deshacer transacciones distribuidas (saga de torneo) · **P4 responsable** | ◐ Saga hecha (T21), probada con mocks; falta probarla con Reservas real (T45) |
-| Límites de uso en el pricing (`torneosMes`) | ◐ Hecho en la saga (T21), probado con mocks; falta probarlo con SPACE (T45) |
-| Cola de mensajes (publicar `partido.jugado`, `elo.actualizado`; consumir `jugador.*`, `reserva.cancelada`) | ◐ Publicar (T40) y consumir (T41), hechos, y `elo.actualizado` ya enlazado a `partidos.events` (T48); falta probarlo de punta a punta (T45) |
-| Tests de integración en CI (escenarios de nuestros flujos para `integration.yml` de P1) | ☐ |
+| Deshacer transacciones distribuidas (saga de torneo) · **P4 responsable** | ✅ Saga hecha (T21), probada con mocks y, en los tests de integración (T45), con Reservas y SPACE reales: confirmado y compensación |
+| Límites de uso en el pricing (`torneosMes`) | ✅ Hecho en la saga (T21), probado con mocks y con el mock de SPACE del compose (T45): un club Pro crea torneos |
+| Cola de mensajes (publicar `partido.jugado`, `elo.actualizado`; consumir `jugador.*`, `reserva.cancelada`) | ✅ Publicar (T40) y consumir (T41); P3 enlazó `elo.actualizado` a `partidos.events` en la [#165](https://github.com/PadelCloud/padelcloud/pull/165) (T48) |
+| Tests de integración en CI (escenarios de nuestros flujos para `integration.yml` de P1) | ✅ T45: abrir partido y unirse, resultado → ELO y saga (confirmado, compensación y club sin torneos), en [`infra/integration/tests/partidos.test.js`](../../infra/integration/tests/partidos.test.js) |
 
 | Otros requisitos de nivel | Nivel | Estado |
 |---|---|---|
@@ -87,10 +87,10 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 ### Eventos (Jesús)
 - [x] **T40** Publicador en `src/events/publisher.js` con la firma `publicar(type, data, { occurredAt } = {})` (acordada con Juan el 27 dic para T12): `partido.jugado` y `elo.actualizado` (los espera P1 el 16 dic). `elo.actualizado` lleva `occurredAt = calculadoEn` de la respuesta de `POST /elo`, nunca la hora de publicar (`docs/ranking/README.md` §2 y §4). T12 lo llama sin `await`: nunca rechaza y no retrasa la respuesta. · **App (cola de mensajes)** · [PR #155](https://github.com/PadelCloud/padelcloud/pull/155)
 - [x] **T41** Consumidor `jugador.*` → `JugadorMV`; consumidor `reserva.cancelada` → partido `aplazado`. Tests con el canal mockeado. El modelo `src/models/jugadorMV.js` ya existe (T12): hasta que se rellene, los ELO quedan pendientes. **También nuestro propio `elo.actualizado` → `elo` de la `JugadorMV`** (P1 no republica `jugador.actualizado`): enlazarlo a `partidos.events`, guardar `eloActualizadoEn` e ignorar el `elo` de `jugador.actualizado` (`docs/ranking/README.md` §4). · **A(b) + App (cola de mensajes)**
-  - ✅ `elo.actualizado` enlazado a la cola `partidos.events`: [PR #165](https://github.com/PadelCloud/padelcloud/pull/165).
+  - ✅ P3 enlazó `elo.actualizado` a `partidos.events` en la [PR #165](https://github.com/PadelCloud/padelcloud/pull/165).
 
 ### Integración
-- [ ] **T45** Escenarios de integración de nuestros flujos (crear partido → reserva; resultado → ELO; torneo con compensación) para `integration.yml` de P1. · **App (tests de integración)** · Ambos
+- [x] **T45** Escenarios de integración de nuestros flujos (crear partido → reserva; resultado → ELO; torneo con compensación) para `integration.yml` de P1, en [`infra/integration/tests/partidos.test.js`](../../infra/integration/tests/partidos.test.js). Incluye el de matchmaking de la [#176](https://github.com/PadelCloud/padelcloud/pull/176) (nivel en un club Básico → 403 y la reserva sigue cerrada). · **App (tests de integración)** · Ambos · [#55](https://github.com/PadelCloud/padelcloud/issues/55)
 - [x] **T46** Añadir Partidos y Ranking a `infra/docker-compose.yml`, con el mock de SPACE (`http://space-mock:5403`), RabbitMQ y un Mongo en replica set para Ranking. PR aparte, porque es de P1. Lo necesita T45. · **App (tests de integración)** · **Jesús** · [#158](https://github.com/PadelCloud/padelcloud/issues/158)
   - ✅ [PR #170](https://github.com/PadelCloud/padelcloud/pull/170).
 - [x] **T47** Más `timeout` en el gateway para el servicio `partidos` (`gateway/src/config/index.js`, 3 s por defecto; Ranking ya tiene 5 s). Vale para `/torneos` (la saga hace muchas reservas) y `/partidos` (el `PUT` del resultado espera a la Lambda hasta 5 s). · **B** · **Juan** · [#159](https://github.com/PadelCloud/padelcloud/issues/159)
@@ -103,8 +103,8 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 
 ## Hito 2 · Avanzadas, frontend y despliegue · 17 dic → 8 ene
 
-- [ ] **T50** `/metrics` con `prom-client`: latencia HTTP, sagas confirmadas/rechazadas, estado de los circuit breakers, llamadas a la Lambda. · **A(j)** · **Jesús**
-- [ ] **T51** Panel propio de Grafana de Partidos + panel general de la aplicación (`infra/monitoring/`). · **A(j) + compromiso de equipo** · **Jesús**
+- [x] **T50** `/metrics` con `prom-client`: latencia HTTP, sagas confirmadas/rechazadas, estado de los circuit breakers, llamadas a la Lambda (`docs/partidos/README.md` «Métricas (T50)»). · **A(j)** · **Jesús**
+- [x] **T51** Panel propio de Grafana de Partidos + panel general de la aplicación (`infra/monitoring/`, README «Paneles»). · **A(j) + compromiso de equipo** · **Jesús**
 - [ ] **T52** Feature toggle **de rendimiento**: si la Lambda supera un umbral de latencia o el breaker está abierto, se apaga el matchmaking y el ELO queda pendiente de recalcular (reintento posterior, sin doble cálculo). Configurable por variable de entorno. · **A(i)** · **Juan**
 - [ ] **T53** Frontend `frontend/src/features/partidos/` con rutas: partidos abiertos, detalle y unirse, registrar resultado. · **B (frontend) + A(a)** · **Juan**
 - [ ] **T54** Frontend: torneos (crear y ver estado) y ranking (general y de club), ocultando lo que el plan no incluye. · **B + A(a) + App (pricing)** · **Jesús**
