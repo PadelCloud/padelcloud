@@ -8,6 +8,7 @@ const ranking = require('../../src/clients/ranking');
 const space = require('../../src/clients/space');
 const { publicar } = require('../../src/events/publisher');
 const { reintentarPendientes } = require('../../src/services/partidoElo');
+const { register } = require('../../src/middlewares/metrics');
 const { connectDb, disconnectDb, DB_TIMEOUT } = require('../helpers/db');
 const { tokenJugador, tokenAdmin, newId } = require('../helpers/tokens');
 const { reservaDe, guardarPartido, reservasCaido, spaceCaido } = require('../helpers/partidos');
@@ -453,6 +454,27 @@ describe('ELO pendiente', () => {
 
     expect(res.body.eloPendiente).toBe(true);
     expect(ranking.calcularElo).not.toHaveBeenCalled();
+  });
+
+  test('métricas: el resultado cuenta pendiente si Ranking falla y el job cuenta calculado al reintentar', async () => {
+    const calculos = async () => {
+      const { values } = await register.getSingleMetric('elo_calculos_total').get();
+      return Object.fromEntries(values.map(({ labels, value }) => [`${labels.origen}/${labels.resultado}`, value]));
+    };
+    const partido = await completo();
+    await guardarFichas();
+    ranking.calcularElo.mockRejectedValueOnce(new AppError(503, 'SERVICE_UNAVAILABLE', 'Ranking no disponible'));
+    const antes = await calculos();
+
+    await jugar(partido);
+    await reintentarPendientes();
+
+    const despues = await calculos();
+    const subida = (serie) => despues[serie] - antes[serie];
+    expect(subida('resultado/pendiente')).toBe(1);
+    expect(subida('resultado/calculado')).toBe(0);
+    expect(subida('reintento/calculado')).toBe(1);
+    expect(subida('reintento/pendiente')).toBe(0);
   });
 
   test('el job reintenta del más antiguo al más nuevo, sigue si uno falla y no toca los ya calculados', async () => {

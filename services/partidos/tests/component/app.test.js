@@ -34,6 +34,18 @@ describe('GET /metrics', () => {
     expect(res.text).toMatch(/http_requests_total\{[^}]*method="GET",route="\/health",status="\d{3}"/);
     expect(res.text).toMatch(/http_request_duration_seconds_bucket\{[^}]*route="\/health"/);
   });
+
+  test('expone desde el arranque las métricas propias (T50) para el panel de Grafana', async () => {
+    const res = await request(app).get('/metrics');
+
+    for (const dependencia of ['reservas', 'ranking', 'space']) {
+      expect(res.text).toContain(`dependencia_llamadas_total{dependencia="${dependencia}",resultado="caida"} `);
+      expect(res.text).toContain(`circuito_estado{dependencia="${dependencia}"} 0`);
+    }
+    expect(res.text).toContain('# TYPE dependencia_duracion_segundos histogram');
+    expect(res.text).toContain('torneos_saga_total{resultado="rechazado"} ');
+    expect(res.text).toContain('elo_calculos_total{origen="reintento",resultado="pendiente"} ');
+  });
 });
 
 describe('X-Request-Id', () => {
