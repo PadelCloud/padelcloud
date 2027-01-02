@@ -88,12 +88,14 @@ export default function JugadoresPage() {
 
       {loading && !data ? (
         <Skeleton height={320} />
-      ) : jugadores.length === 0 && !error ? (
-        <div className="card">
-          <EmptyState icon={UserX} title="No hay jugadores que coincidan">
-            {ciudadQuery || nivel ? 'Prueba con otra ciudad o con otro nivel.' : 'Todavía no hay jugadores registrados.'}
-          </EmptyState>
-        </div>
+      ) : jugadores.length === 0 ? (
+        !error && (
+          <div className="card">
+            <EmptyState icon={UserX} title="No hay jugadores que coincidan">
+              {ciudadQuery || nivel ? 'Prueba con otra ciudad o con otro nivel.' : 'Todavía no hay jugadores registrados.'}
+            </EmptyState>
+          </div>
+        )
       ) : (
         <>
           <div className="card list" aria-busy={loading}>

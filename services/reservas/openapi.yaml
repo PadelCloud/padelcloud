@@ -1,0 +1,449 @@
+openapi: 3.0.3
+info:
+  title: PadelCloud · Reservas
+  version: 1.0.0
+  description: |
+    Reservas de pistas con los límites del plan del club (SPACE) y cancelación automática por lluvia.
+
+    - **Cancelar no es borrar**: se cancela con `PUT` y `estado: cancelada` (la reserva sigue existiendo);
+      `DELETE` elimina el recurso (lo usa, por ejemplo, la saga de torneos de Partidos para compensar).
+    - El plan que se aplica es siempre el **del club de la pista**, nunca el del jugador.
+    - Las horas del horario del club son hora de España (`Europe/Madrid`); `inicio` y `fin` van en ISO 8601 con zona.
+    - Al crear, las comprobaciones van en este orden: 400 entrada → 404 pista → 403 permisos → 403 antelación →
+      400 inicio pasado, horario y reglas de la reserva → 409 solapes → 403 cupo de reservas al mes.
+      Una reserva que no es válida o que choca no gasta cupo del plan.
+
+    Contrato común (formato de errores, paginación, autenticación, eventos): `docs/entregas/01-diseno/comunicacion.md`.
+    Decisiones del servicio: `docs/reservas/README.md`.
+servers:
+  - url: /
+security:
+  - bearerAuth: []
+tags:
+  - name: reservas
+    description: Reservas de pistas
+  - name: jugadores de una reserva
+    description: Quién juega una reserva (partidos abiertos de Partidos)
+  - name: consultas para la pantalla
+    description: Ocupación de un club y condiciones de su plan
+
+paths:
+  /api/v1/reservas:
+    get:
+      tags: [reservas]
+      operationId: listarReservas
+      summary: Lista las reservas visibles para quien pregunta
+      description: |
+        Un jugador ve las reservas en las que juega (si manda `jugador`, se ignora).
+        Un `admin_club` ve las de su club y puede filtrar por jugador; sin club asignado no ve ninguna.
+        Ordenadas por `inicio`.
+      parameters:
+        - { name: jugador, in: query, description: Solo para `admin_club`, schema: { $ref: '#/components/schemas/ObjectId' } }
+        - { name: pistaId, in: query, schema: { $ref: '#/components/schemas/ObjectId' } }
+        - name: fecha
+          in: query
+          description: Reservas que empiezan ese día (UTC)
+          schema: { type: string, format: date, example: '2027-01-08' }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Página de reservas
+          headers:
+            X-Total-Count: { description: Total de reservas que cumplen el filtro, schema: { type: integer } }
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Reserva' } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+    post:
+      tags: [reservas]
+      operationId: crearReserva
+      summary: Crea una reserva confirmada
+      description: |
+        - La pista sale de la vista `PistaMV` o, si falta, de Clubes. Tiene que ser de `clubId`.
+        - La reserva tiene que caber en el horario del club y no puede empezar en el pasado ni durar más de 180 minutos.
+        - Un jugador juega su reserva: si no viene en `jugadores`, se añade. Un `admin_club` reserva para otros
+          (por ejemplo, partidos de un torneo), puede hacerlo sin jugadores y solo en su club.
+        - Plan del club: la **antelación** (días de calendario en hora de España) y las **reservas al mes**,
+          que se consumen en SPACE al guardar y se revierten si falla el guardado.
+        - `precio`, `estado`, `abierta` y `jugadorId` los pone el servidor aunque vengan en el cuerpo.
+        - Publica `reserva.creada`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReservaNueva' }
+      responses:
+        '201':
+          description: Reserva creada
+          headers:
+            Location: { description: URL de la reserva, schema: { type: string, example: /api/v1/reservas/6751a0c2e4b0a1b2c3d4e900 } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reserva' }
+        '400':
+          description: |
+            Datos no válidos (`VALIDATION_ERROR`): campos que faltan, `inicio` en el pasado, `fin` no posterior a `inicio`,
+            más de 4 jugadores o repetidos, o el club cerrado a esa hora (`details: [{ field: inicio, message: El club está cerrado a esa hora }]`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: |
+            `FORBIDDEN`: un `admin_club` reserva en otro club.
+            `PLAN_LIMIT_EXCEEDED`: fuera de la antelación del plan (`field: antelacionDias`) o sin cupo de reservas este mes (`field: reservasMes`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                antelacion:
+                  value: { error: PLAN_LIMIT_EXCEEDED, message: El plan del club solo permite reservar con 3 días de antelación, details: [{ field: antelacionDias, message: '3' }], requestId: 0f8b3c1e-... }
+                cupo:
+                  value: { error: PLAN_LIMIT_EXCEEDED, message: El club ha alcanzado el límite de 100 reservas este mes, details: [{ field: reservasMes, message: 100/100 }], requestId: 0f8b3c1e-... }
+        '404':
+          description: La pista no existe, está eliminada o no es de ese club (`NOT_FOUND`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: |
+            `PISTA_OCUPADA`: la pista ya tiene una reserva confirmada que se solapa.
+            `CONFLICT`: alguno de los jugadores ya tiene otra reserva confirmada a esa hora.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/reservas/ocupacion:
+    get:
+      tags: [consultas para la pantalla]
+      operationId: ocupacionDeClub
+      summary: Horas ocupadas de las pistas de un club
+      description: Reservas confirmadas que se solapan con `[desde, hasta)`, sin datos de quién juega. `tuya` dice si juegas en ella.
+      parameters:
+        - { name: clubId, in: query, required: true, schema: { $ref: '#/components/schemas/ObjectId' } }
+        - { name: desde, in: query, required: true, schema: { type: string, format: date-time, example: '2027-01-08T00:00:00+01:00' } }
+        - name: hasta
+          in: query
+          required: true
+          description: Posterior a `desde` y como mucho 31 días después
+          schema: { type: string, format: date-time, example: '2027-01-09T00:00:00+01:00' }
+      responses:
+        '200':
+          description: Huecos ocupados
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    pistaId: { $ref: '#/components/schemas/ObjectId' }
+                    inicio: { type: string, format: date-time }
+                    fin: { type: string, format: date-time }
+                    tuya: { type: boolean }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/reservas/condiciones:
+    get:
+      tags: [consultas para la pantalla]
+      operationId: condicionesDelPlan
+      summary: Lo que el plan del club permite al reservar
+      description: |
+        Leído de SPACE (la antelación, del pricing token con caché de 60 s). La pantalla de Reservar pista lo usa
+        para los días que se pueden elegir y el aviso de lluvia, en vez de una tabla de planes fija.
+      parameters:
+        - { name: clubId, in: query, required: true, schema: { $ref: '#/components/schemas/ObjectId' } }
+      responses:
+        '200':
+          description: Condiciones del plan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Condiciones' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: SPACE no tiene contrato para ese club (`NOT_FOUND`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/reservas/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [reservas]
+      operationId: obtenerReserva
+      summary: Una reserva
+      description: La ven el creador, los jugadores de la reserva y el `admin_club` de su club.
+      responses:
+        '200':
+          description: La reserva
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reserva' }
+        '400': { $ref: '#/components/responses/InvalidId' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+    put:
+      tags: [reservas]
+      operationId: modificarReserva
+      summary: Reemplaza los campos editables (cambiar la hora, abrirla o cerrarla, cancelarla)
+      description: |
+        Solo el creador o el `admin_club` del club, y solo si la reserva sigue confirmada y no ha empezado.
+        - **Cancelar** es `estado: cancelada`: la reserva sigue existiendo y se publica `reserva.cancelada`
+          con `motivo: usuario` y `canceladaPor`.
+        - `abierta` es **obligatorio** (acordado con Partidos): `true` deja que otros jugadores se unan.
+        - Si cambia la hora, se comprueban de nuevo el horario, la antelación del plan y los solapes, y se recalcula el precio.
+          No consume cupo del plan. Si no cambia la hora, no se llama a Clubes ni a SPACE.
+        - `jugadores` se ignora: los jugadores se gestionan en `/reservas/{id}/jugadores`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReservaEdicion' }
+      responses:
+        '200':
+          description: Reserva actualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reserva' }
+        '400':
+          description: Datos no válidos o id mal formado (`VALIDATION_ERROR` / `INVALID_ID`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`FORBIDDEN` (no eres el creador ni el admin del club) o `PLAN_LIMIT_EXCEEDED` (la nueva hora pasa de la antelación del plan)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            `INVALID_STATE`: ya está cancelada, ya ha empezado o su pista ya no existe.
+            `PISTA_OCUPADA` / `CONFLICT`: la nueva hora choca con otra reserva de la pista o de algún jugador.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+    delete:
+      tags: [reservas]
+      operationId: eliminarReserva
+      summary: Borra la reserva de verdad (un GET posterior da 404)
+      description: |
+        Solo el creador o el `admin_club` del club. Lo usa, por ejemplo, la saga de torneos de Partidos para compensar.
+        Publica `reserva.cancelada` con `motivo: eliminada`.
+      responses:
+        '204': { description: Reserva eliminada }
+        '400': { $ref: '#/components/responses/InvalidId' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/reservas/{id}/jugadores:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [jugadores de una reserva]
+      operationId: anadirJugador
+      summary: Añade un jugador a la reserva
+      description: |
+        - El creador añade a quien quiera, esté abierta o no.
+        - Un jugador se añade **a sí mismo** solo si la reserva está `abierta` y la petición trae `x-internal-key`
+          (la manda Partidos, que comprueba el nivel).
+        - Como mucho 4 jugadores; si dos piden el último hueco a la vez, entra uno y el otro recibe 409.
+      parameters:
+        - name: x-internal-key
+          in: header
+          description: Clave compartida con Partidos; solo para unirse uno mismo a una reserva abierta
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jugadorId]
+              properties:
+                jugadorId: { $ref: '#/components/schemas/ObjectId' }
+      responses:
+        '201':
+          description: Jugador añadido; devuelve la reserva actualizada
+          headers:
+            Location: { schema: { type: string, example: /api/v1/reservas/6751a0c2e4b0a1b2c3d4e900/jugadores/6751a0c2e4b0a1b2c3d4e603 } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reserva' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            `INVALID_STATE`: la reserva está cancelada o ya ha empezado.
+            `CONFLICT`: ya está dentro, la reserva tiene 4 jugadores o el jugador tiene otra reserva confirmada a esa hora.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/reservas/{id}/jugadores/{jugadorId}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - name: jugadorId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/ObjectId' }
+    delete:
+      tags: [jugadores de una reserva]
+      operationId: quitarJugador
+      summary: Quita a un jugador de la reserva
+      description: Cada uno puede quitarse a sí mismo; el creador y el `admin_club` del club quitan a otros. El creador no puede salirse.
+      responses:
+        '204': { description: Jugador quitado }
+        '400': { $ref: '#/components/responses/InvalidId' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: La reserva no existe o el jugador no está en ella (`NOT_FOUND`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: El creador no puede salirse de su reserva (`CONFLICT`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT RS256 emitido por Jugadores (`sub`, `rol` y, si es `admin_club`, `clubId`)
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      description: Id de la reserva
+      schema: { $ref: '#/components/schemas/ObjectId' }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+
+  schemas:
+    ObjectId:
+      type: string
+      pattern: '^[0-9a-fA-F]{24}$'
+      example: 6751a0c2e4b0a1b2c3d4e600
+
+    ReservaNueva:
+      type: object
+      required: [clubId, pistaId, inicio, fin]
+      properties:
+        clubId: { $ref: '#/components/schemas/ObjectId' }
+        pistaId: { $ref: '#/components/schemas/ObjectId' }
+        inicio: { type: string, format: date-time, example: '2027-01-08T18:00:00Z' }
+        fin: { type: string, format: date-time, example: '2027-01-08T19:30:00Z' }
+        jugadores:
+          type: array
+          description: Compañeros (como mucho 4 en total, sin repetir)
+          maxItems: 4
+          items: { $ref: '#/components/schemas/ObjectId' }
+
+    ReservaEdicion:
+      type: object
+      required: [inicio, fin, estado, abierta]
+      properties:
+        inicio: { type: string, format: date-time }
+        fin: { type: string, format: date-time }
+        estado: { type: string, enum: [confirmada, cancelada] }
+        abierta: { type: boolean }
+
+    Reserva:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/ObjectId' }
+        clubId: { $ref: '#/components/schemas/ObjectId' }
+        pistaId: { $ref: '#/components/schemas/ObjectId' }
+        jugadorId: { allOf: [{ $ref: '#/components/schemas/ObjectId' }], description: Quién la creó }
+        jugadores: { type: array, maxItems: 4, items: { $ref: '#/components/schemas/ObjectId' } }
+        inicio: { type: string, format: date-time }
+        fin: { type: string, format: date-time }
+        estado: { type: string, enum: [confirmada, cancelada, cancelada_lluvia] }
+        abierta: { type: boolean, description: Si otros jugadores pueden unirse (partidos abiertos) }
+        precio: { type: number, description: 'precioHora de la pista × horas, en euros', example: 24 }
+        creadoEn: { type: string, format: date-time }
+        actualizadoEn: { type: string, format: date-time }
+
+    Condiciones:
+      type: object
+      properties:
+        clubId: { $ref: '#/components/schemas/ObjectId' }
+        antelacionDias: { type: integer, description: Días de calendario (hora de España) hasta los que se puede reservar, example: 7 }
+        cancelacionLluvia: { type: boolean, description: Si el plan cancela solo las reservas exteriores cuando va a llover }
+
+    Error:
+      type: object
+      required: [error, message, requestId]
+      properties:
+        error: { type: string, example: VALIDATION_ERROR }
+        message: { type: string, example: La reserva no es válida }
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string, example: inicio }
+              message: { type: string, example: Debe ser una fecha futura }
+        requestId: { type: string, example: 0f8b3c1e-... }
+
+  responses:
+    ValidationError:
+      description: Datos no válidos (`VALIDATION_ERROR`), con el detalle por campo
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InvalidId:
+      description: Id con formato incorrecto (`INVALID_ID`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Falta el token, firma inválida o caducado (`UNAUTHORIZED`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Sin permiso sobre la reserva (`FORBIDDEN`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: La reserva no existe (`NOT_FOUND`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ServiceUnavailable:
+      description: Clubes o SPACE no responden o tienen el circuito abierto (`SERVICE_UNAVAILABLE`, con la dependencia)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: SERVICE_UNAVAILABLE, message: 'El servicio de space no está disponible, inténtalo más tarde', details: [{ field: dependency, message: space }], requestId: 0f8b3c1e-... }

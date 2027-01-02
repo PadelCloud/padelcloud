@@ -1,4 +1,5 @@
 const config = require('../config');
+const AppError = require('../errors/AppError');
 const { createHttpClient } = require('./http');
 
 /**
@@ -19,6 +20,16 @@ const ILIMITADO = 1_000_000;
 const id = (nombre) => `padelcloud-${nombre}`;
 const soloRequestId = ({ requestId } = {}) => ({ requestId });
 const ruta = (clubId, funcionalidad) => `/${encodeURIComponent(clubId)}/${id(funcionalidad)}`;
+
+/** Si el plan del club incluye la `funcionalidad`: sin cuerpo, SPACE solo evalúa y no consume nada (§3.1). */
+async function tieneFuncionalidad(clubId, funcionalidad, ctx) {
+  const res = await client.request({ method: 'POST', path: ruta(clubId, funcionalidad), ctx: soloRequestId(ctx) });
+  if (res?.error) {
+    console.error(`[${ctx?.requestId ?? '-'}] space: no se ha podido evaluar ${id(funcionalidad)}`, res.error);
+    throw new AppError(500, 'INTERNAL_ERROR', 'Error interno del servidor');
+  }
+  return res?.eval === true;
+}
 
 /**
  * Comprueba si cabe 1 más del `limite` de la `funcionalidad` y, si cabe, lo consume en la misma operación (§3.3).
@@ -51,4 +62,4 @@ async function revertir(clubId, funcionalidad, consumptionId, ctx) {
   }
 }
 
-module.exports = { consumir, revertir, circuit: client.circuit };
+module.exports = { tieneFuncionalidad, consumir, revertir, circuit: client.circuit };

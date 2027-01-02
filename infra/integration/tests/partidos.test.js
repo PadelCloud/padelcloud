@@ -89,6 +89,47 @@ describe('abrir un partido desde una reserva y unirse', () => {
   });
 });
 
+describe('matchmaking por nivel según el plan del club', () => {
+  // Un nivel que no piden los demás escenarios, para encontrar el partido en el listado.
+  const NIVEL = 6.8;
+
+  test('club Pro: el partido con nivel sale al buscar ese nivel', async () => {
+    const { pista } = await crearClub({ plan: 'pro' });
+    const organizador = await registrarJugador();
+    const reserva = await reservar(organizador, pista, manana(12));
+
+    const partido = await expectApi(201, 'POST', '/api/v1/partidos', {
+      token: organizador.token,
+      body: { reservaId: reserva.id, nivelObjetivo: NIVEL },
+    });
+    expect(partido.nivelObjetivo).toBe(NIVEL);
+
+    const deSuNivel = await expectApi(200, 'GET', `/api/v1/partidos?abiertos=true&nivel=${NIVEL}&limit=100`, {
+      token: organizador.token,
+    });
+    expect(deSuNivel.map((p) => p.id)).toContain(partido.id);
+    const deOtroNivel = await expectApi(200, 'GET', '/api/v1/partidos?abiertos=true&nivel=1&limit=100', {
+      token: organizador.token,
+    });
+    expect(deOtroNivel.map((p) => p.id)).not.toContain(partido.id);
+  });
+
+  test('club Básico: pedir un nivel da 403 y la reserva sigue cerrada', async () => {
+    const { pista } = await crearClub();
+    const organizador = await registrarJugador();
+    const reserva = await reservar(organizador, pista, manana(13));
+
+    const res = await api('POST', '/api/v1/partidos', {
+      token: organizador.token,
+      body: { reservaId: reserva.id, nivelObjetivo: NIVEL },
+    });
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe('FEATURE_NOT_IN_PLAN');
+    const cerrada = await expectApi(200, 'GET', `/api/v1/reservas/${reserva.id}`, { token: organizador.token });
+    expect(cerrada.abierta).toBe(false);
+  });
+});
+
 describe('registrar el resultado → Ranking → elo.actualizado → Jugadores', () => {
   test('los ganadores suben y los perdedores bajan, en Partidos y en el perfil', async () => {
     const { pista } = await crearClub();
@@ -99,7 +140,8 @@ describe('registrar el resultado → Ranking → elo.actualizado → Jugadores',
 
     // Solo se registra el resultado de una reserva que ya ha empezado, y Reservas solo crea reservas futuras.
     const inicio = new Date(Date.now() + 6_000);
-    const horas = { inicio: inicio.toISOString(), fin: new Date(inicio.getTime() + HORA_MS).toISOString() };
+    // Basta con 1 minuto: con 1 h no cabría en el horario del club (cierra a las 23:59) entre las 23:00 y las 24:00.
+    const horas = { inicio: inicio.toISOString(), fin: new Date(inicio.getTime() + 60_000).toISOString() };
     const reserva = await reservar(organizador, pista, horas, otros.map((j) => j.id));
     const partido = await expectApi(201, 'POST', '/api/v1/partidos', {
       token: organizador.token,

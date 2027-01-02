@@ -4,7 +4,7 @@
 // de publicar, el job lo reintenta y nadie se queda sin él. El DELETE no puede guardarlo (la
 // reserva ya no existe): se publica con los reintentos del publicador.
 const client = require('prom-client');
-const { register } = require('../middlewares/metrics');
+const { register, iniciarSeries } = require('../middlewares/metrics');
 const { Reserva, ESTADOS } = require('../models/Reserva');
 const { publicar } = require('../events/publisher');
 
@@ -22,7 +22,7 @@ const canceladas = new client.Counter({
   labelNames: ['motivo'],
   registers: [register],
 });
-for (const motivo of Object.values(MOTIVOS)) canceladas.inc({ motivo }, 0);
+iniciarSeries(canceladas, { motivo: Object.values(MOTIVOS) });
 
 const datosDelEvento = (reserva, motivo) => ({
   reservaId: String(reserva._id),

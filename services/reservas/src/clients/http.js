@@ -25,19 +25,26 @@ const seReintenta = (err) => !esRespuestaNormal(err) && err.code !== 'EOPENBREAK
 function createHttpClient({ nombre, baseUrl, headers, ...options }) {
   const opts = { ...DEFAULTS, ...options };
 
-  async function enviar(method, ruta) {
-    const res = await fetch(`${baseUrl}${ruta}`, { method, headers, signal: AbortSignal.timeout(opts.timeoutMs) });
+  // `cuerpo` se manda como JSON. Un 204 no tiene cuerpo: devuelve null.
+  async function enviar(method, ruta, cuerpo) {
+    const conCuerpo = cuerpo !== undefined;
+    const res = await fetch(`${baseUrl}${ruta}`, {
+      method,
+      headers: { ...headers, ...(conCuerpo && { 'Content-Type': 'application/json' }) },
+      ...(conCuerpo && { body: JSON.stringify(cuerpo) }),
+      signal: AbortSignal.timeout(opts.timeoutMs),
+    });
     if (!res.ok) throw new RespuestaError(nombre, res.status);
-    return res.json();
+    return res.status === 204 ? null : res.json();
   }
 
   const breaker = new CircuitBreaker(enviar, { ...opts.breaker, timeout: false, errorFilter: esRespuestaNormal });
 
-  async function pedir(method, ruta) {
+  async function pedir(method, ruta, cuerpo) {
     const esperas = method === 'GET' ? opts.esperasMs : [];
     for (let intento = 0; ; intento++) {
       try {
-        return await breaker.fire(method, ruta);
+        return await breaker.fire(method, ruta, cuerpo);
       } catch (err) {
         if (!seReintenta(err) || intento >= esperas.length) throw err;
         await esperar(esperas[intento]);
@@ -45,7 +52,7 @@ function createHttpClient({ nombre, baseUrl, headers, ...options }) {
     }
   }
 
-  return { get: (ruta) => pedir('GET', ruta), post: (ruta) => pedir('POST', ruta), breaker };
+  return { get: (ruta) => pedir('GET', ruta), post: (ruta, cuerpo) => pedir('POST', ruta, cuerpo), breaker };
 }
 
 module.exports = { createHttpClient, RespuestaError };

@@ -73,3 +73,36 @@ describe('SPACE', () => {
     await expect(space.tieneCancelacionLluvia('c1')).rejects.toThrow('SPACE respondió 401');
   });
 });
+
+describe('Cliente de SPACE · límites y consumo', () => {
+  const token = (usageLimits) => `x.${Buffer.from(JSON.stringify({ pricingContext: { usageLimits } })).toString('base64url')}.y`;
+  const cuerpoDe = (llamada) => JSON.parse(fetchMock.mock.calls[llamada][1].body);
+  beforeEach(() => space.olvidarCache());
+
+  it('lee un límite del pricing token y lo guarda 60 s por club', async () => {
+    fetchMock.mockResolvedValue(respuesta(200, { pricingToken: token({ 'padelcloud-antelacionDias': 7 }) }));
+
+    await expect(space.limite('c1', 'antelacionDias')).resolves.toBe(7);
+    await expect(space.limite('c1', 'antelacionDias')).resolves.toBe(7);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/features\/c1\/pricing-token$/);
+  });
+
+  it('consume mandando la cantidad del límite en el cuerpo', async () => {
+    fetchMock.mockResolvedValue(respuesta(200, {
+      eval: true, limit: { 'padelcloud-reservasMes': 100 }, consumptionId: 'abc',
+    }));
+
+    await expect(space.consumir('c1', 'reservasOnline', 'reservasMes')).resolves
+      .toEqual({ cabe: true, consumptionId: 'abc', limite: 100 });
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/features\/c1\/padelcloud-reservasOnline$/);
+    expect(cuerpoDe(0)).toEqual({ 'padelcloud-reservasMes': 1 });
+  });
+
+  it('revierte con revert=true y el consumptionId (204 sin cuerpo)', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 204, json: async () => { throw new Error('sin cuerpo'); } });
+
+    await expect(space.revertir('c1', 'reservasOnline', 'abc')).resolves.toBeUndefined();
+    expect(fetchMock.mock.calls[0][0]).toMatch(/padelcloud-reservasOnline\?revert=true&consumptionId=abc$/);
+  });
+});

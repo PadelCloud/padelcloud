@@ -1,6 +1,8 @@
 const Partido = require('../models/partido');
 const AppError = require('../errors/AppError');
 const reservas = require('../clients/reservas');
+const { rangoNivel } = require('../models/partidoNivel');
+const { conMatchmaking, exigirMatchmaking } = require('./matchmaking');
 const { esAdminDelClub, prohibido } = require('./permisos');
 const { conflicto, comprobarReserva, cambiarApertura, cerrarTrasFallo, liberarReserva } = require('./partidoReserva');
 
@@ -42,14 +44,32 @@ async function abrir(datos, usuario, ctx) {
   if (await Partido.exists({ reservaId: datos.reservaId })) throw conflicto();
   const reserva = await reservas.obtener(datos.reservaId, ctx);
   comprobarReserva(reserva, usuario.id);
+  const partido = nuevoPartido(reserva, datos, usuario.id);
+  await exigirMatchmaking(partido, ctx);
   await cambiarApertura(reserva, true, ctx);
-  return guardarNuevo(nuevoPartido(reserva, datos, usuario.id), reserva, ctx);
+  return guardarNuevo(partido, reserva, ctx);
 }
 
-async function listar({ limit, offset }) {
+/**
+ * Los abiertos son a los que uno se puede unir: los de torneo no, porque a sus jugadores los pone el club.
+ * Con `nivel`, solo los que piden un nivel que encaja y son de un club con matchmaking en su plan.
+ */
+async function filtroListado({ abiertos, nivel }, ctx) {
+  if (!abiertos) return {};
+  const deAbiertos = { estado: 'abierto', torneoId: null };
+  if (nivel === undefined) return deAbiertos;
+  const { min, max } = rangoNivel(nivel);
+  const deSuNivel = { ...deAbiertos, nivelObjetivo: { $gte: min, $lte: max } };
+  const clubes = await conMatchmaking(await Partido.distinct('clubId', deSuNivel), ctx);
+  return { ...deSuNivel, clubId: { $in: clubes } };
+}
+
+/** GET /partidos. Sin `nivel` no se consulta SPACE. */
+async function listar({ limit, offset, ...filtros }, ctx) {
+  const filtro = await filtroListado(filtros, ctx);
   const [items, total] = await Promise.all([
-    Partido.find().sort({ creadoEn: -1, _id: -1 }).skip(offset).limit(limit),
-    Partido.countDocuments(),
+    Partido.find(filtro).sort({ creadoEn: -1, _id: -1 }).skip(offset).limit(limit),
+    Partido.countDocuments(filtro),
   ]);
   return { items, total };
 }
