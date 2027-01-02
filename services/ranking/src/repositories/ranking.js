@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Jugador = require('../models/jugador');
 const Participacion = require('../models/participacion');
 const PartidoProcesado = require('../models/partidoProcesado');
+const { SIN_TILDES } = require('../models/collation');
 
 /** Ejecuta `fn(session)` en una transacción; el driver la reintenta entera si choca con otra (WriteConflict). */
 const enTransaccion = (fn) => mongoose.connection.transaction(fn);
@@ -41,4 +42,28 @@ function sumarParticipaciones(clubId, jugadores, session) {
   return Participacion.bulkWrite(updates, { session });
 }
 
-module.exports = { enTransaccion, buscarProcesado, registrarProcesado, elosGuardados, guardarJugadores, sumarParticipaciones };
+/** Jugadores que cumplen el `filtro`, por ELO descendente, y cuántos hay. A igual ELO, por id: las páginas no se pisan. */
+async function paginaJugadores(filtro, { limit, offset }) {
+  const [jugadores, total] = await Promise.all([
+    Jugador.find(filtro).collation(SIN_TILDES).sort({ elo: -1, jugadorId: 1 }).skip(offset).limit(limit).lean(),
+    Jugador.countDocuments(filtro).collation(SIN_TILDES),
+  ]);
+  return { jugadores, total };
+}
+
+/** Partidos y victorias en el club de cada jugador que ha jugado allí: `Map<jugadorId, participacion>`. */
+async function participacionesClub(clubId) {
+  const participaciones = await Participacion.find({ clubId }).lean();
+  return new Map(participaciones.map((participacion) => [String(participacion.jugadorId), participacion]));
+}
+
+module.exports = {
+  enTransaccion,
+  buscarProcesado,
+  registrarProcesado,
+  elosGuardados,
+  guardarJugadores,
+  sumarParticipaciones,
+  paginaJugadores,
+  participacionesClub,
+};

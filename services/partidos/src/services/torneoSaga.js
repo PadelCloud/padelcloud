@@ -1,9 +1,11 @@
+const promClient = require('prom-client');
 const Torneo = require('../models/torneo');
 const Partido = require('../models/partido');
 const AppError = require('../errors/AppError');
 const reservas = require('../clients/reservas');
 const space = require('../clients/space');
 const torneos = require('./torneos');
+const { register } = require('../middlewares/metrics');
 
 /**
  * Saga «crear torneo» (comunicacion.md §10, docs/partidos/README.md «Crear torneo (saga)»):
@@ -21,6 +23,16 @@ const LIMITE = 'torneosMes';
 const RECHAZOS_DE_RESERVAS = new Set([400, 403, 404, 409]);
 // Reservas a la vez: un cuadro grande cabe en el timeout del gateway sin cargar de golpe a Reservas.
 const RESERVAS_A_LA_VEZ = 4;
+
+// Cómo acaba cada saga, para el panel (T51). Las series nacen a 0 para que `increase()` vea la primera.
+const RESULTADOS_SAGA = ['confirmado', 'rechazado', 'sin_plan', 'borrado', 'error'];
+const sagas = new promClient.Counter({
+  name: 'torneos_saga_total',
+  help: 'Sagas de crear torneo por resultado: confirmado, rechazado (Reservas rechaza una reserva), sin_plan, borrado o error (503/500)',
+  labelNames: ['resultado'],
+  registers: [register],
+});
+RESULTADOS_SAGA.forEach((resultado) => sagas.inc({ resultado }, 0));
 
 /** El torneo se ha borrado (`DELETE /torneos/{id}`) mientras la saga reservaba sus pistas. */
 class TorneoBorrado extends Error {}
@@ -175,10 +187,34 @@ async function deshacer(torneo, err, consumptionId, ctx) {
   return rechazado;
 }
 
+/** El resultado de una saga que no ha llegado a su estado final: sin cupo en el plan, borrado a mitad o un fallo. */
+function resultadoDeError(err) {
+  if (err.code === 'FEATURE_NOT_IN_PLAN' || err.code === 'PLAN_LIMIT_EXCEEDED') return 'sin_plan';
+  if (err.status === 409 && err.code === 'CONFLICT') return 'borrado';
+  return 'error';
+}
+
+/** Ejecuta la saga y cuenta cómo acaba. */
+async function contarSaga(saga) {
+  try {
+    const torneo = await saga();
+    sagas.inc({ resultado: torneo.estado });
+    return torneo;
+  } catch (err) {
+    sagas.inc({ resultado: resultadoDeError(err) });
+    throw err;
+  }
+}
+
 /** POST /torneos: crea el torneo y responde con su estado final (`confirmado` o `rechazado`). */
 async function crear(datos, usuario, ctx) {
   const torneo = torneos.nuevo(datos, usuario);
   await torneo.validate(); // 400 antes de gastar una consulta a SPACE
+  return contarSaga(() => ejecutar(torneo, usuario, ctx));
+}
+
+/** Los pasos 1 a 4 de la saga, con el torneo ya validado. */
+async function ejecutar(torneo, usuario, ctx) {
   const consumptionId = await consumirCupo(String(torneo.clubId), ctx);
   await guardarPendiente(torneo, consumptionId, ctx);
   try {

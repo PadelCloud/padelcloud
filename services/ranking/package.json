@@ -22,7 +22,8 @@
     ]
   },
   "dependencies": {
-    "mongoose": "^9.13.6"
+    "mongoose": "^9.13.6",
+    "opossum": "^9.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

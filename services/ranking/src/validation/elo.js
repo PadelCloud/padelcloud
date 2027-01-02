@@ -1,10 +1,7 @@
 const { validationError } = require('../errors');
-
-const OBJECT_ID = /^[0-9a-f]{24}$/i;
+const { isObjectId, isText } = require('./reglas');
 
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
-const isObjectId = (value) => typeof value === 'string' && OBJECT_ID.test(value);
-const isText = (value) => typeof value === 'string' && value.trim() !== '';
 const isNumberIn = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
 const isPareja = (pareja) => Array.isArray(pareja) && pareja.length === 2;
 
