@@ -29,8 +29,8 @@ Leyenda de lo que cubre cada tarea:
 | (g) Circuit breaker hacia Reservas y Ranking | ✅ T22 |
 | (h) Ranking serverless (Lambda) | ◐ `POST /elo` hecho (T30); faltan `GET /ranking` (T31) y desplegarla en AWS (T32) |
 | (i) Feature toggle de rendimiento | ☐ |
-| (j) Prometheus + panel de Grafana propio | ◐ `/metrics` con las métricas HTTP, de eventos y las propias (T50: dependencias, circuit breakers, saga y ELO); falta el panel (T51) |
-| **Total**: 7 previstas, hacen falta 6 para el 10 → **margen de 1** | 3/7 |
+| (j) Prometheus + panel de Grafana propio | ✅ T50 (métricas propias: dependencias, circuit breakers, saga y ELO) y T51 (panel «Partidos (P4)» y panel general en `infra/monitoring/grafana/dashboards/`) |
+| **Total**: 7 previstas, hacen falta 6 para el 10 → **margen de 1** | 4/7 |
 
 | Avanzadas de aplicación donde P4 aporta | Estado |
 |---|---|
@@ -102,7 +102,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 ## Hito 2 · Avanzadas, frontend y despliegue · 17 dic → 8 ene
 
 - [x] **T50** `/metrics` con `prom-client`: latencia HTTP, sagas confirmadas/rechazadas, estado de los circuit breakers, llamadas a la Lambda (`docs/partidos/README.md` «Métricas (T50)»). · **A(j)** · **Jesús**
-- [ ] **T51** Panel propio de Grafana de Partidos + panel general de la aplicación (`infra/monitoring/`). · **A(j) + compromiso de equipo** · **Jesús**
+- [x] **T51** Panel propio de Grafana de Partidos + panel general de la aplicación (`infra/monitoring/`, README «Paneles»). · **A(j) + compromiso de equipo** · **Jesús**
 - [ ] **T52** Feature toggle **de rendimiento**: si la Lambda supera un umbral de latencia o el breaker está abierto, se apaga el matchmaking y el ELO queda pendiente de recalcular (reintento posterior, sin doble cálculo). Configurable por variable de entorno. · **A(i)** · **Juan**
 - [ ] **T53** Frontend `frontend/src/features/partidos/` con rutas: partidos abiertos, detalle y unirse, registrar resultado. · **B (frontend) + A(a)** · **Juan**
 - [ ] **T54** Frontend: torneos (crear y ver estado) y ranking (general y de club), ocultando lo que el plan no incluye. · **B + A(a) + App (pricing)** · **Jesús**

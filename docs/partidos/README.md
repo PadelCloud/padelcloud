@@ -296,7 +296,7 @@ Es la regla habitual de los clubes, para poder registrar un partido aunque se ac
 
 - Los nombres de las tres primeras son los mismos que en Clubes (docs/clubes §2, 17 dic), para que el panel general enseñe las dependencias de los dos servicios igual.
 - Tests: bloque «métricas» de [`tests/unit/httpClient.test.js`](../../services/partidos/tests/unit/httpClient.test.js) (las tres por dependencia, también el paso a semiabierto y cerrado), de [`tests/component/torneoSaga.test.js`](../../services/partidos/tests/component/torneoSaga.test.js) (un caso por resultado) y de [`tests/component/partidosPut.test.js`](../../services/partidos/tests/component/partidosPut.test.js) (ELO), y [`tests/component/app.test.js`](../../services/partidos/tests/component/app.test.js) (`/metrics` las publica desde el arranque).
-- El panel de Grafana que las usa es T51.
+- **Panel «Partidos (P4)»** (T51, avanzada (j)): [`infra/monitoring/grafana/dashboards/partidos.json`](../../infra/monitoring/grafana/dashboards/partidos.json), con filas de API, saga de torneos, ELO y Lambda (cálculos, latencia y circuito), Reservas y SPACE, eventos y proceso Node.js. Lo carga Grafana solo, en **Dashboards → PadelCloud** (http://localhost:3001 con el compose global). El **panel general** de la aplicación ([`general.json`](../../infra/monitoring/grafana/dashboards/general.json)) también es nuestro, porque la monitorización es de P4 ([infra/monitoring «Paneles»](../../infra/monitoring/README.md#paneles)).
 
 ## 4. Cambios en contratos compartidos
 
