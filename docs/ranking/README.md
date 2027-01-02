@@ -23,6 +23,10 @@ Punto de partida: [CLAUDE.md](../../CLAUDE.md#p4--partidostorneos--ranking). Res
 | 2026-12-16 | **Idempotencia y concurrencia en una transacción de Mongo:** `partidosProcesados` (con `partidoId` único) + `jugadores` + `participaciones`. Si el partido ya está, se devuelve lo guardado | Comprobar y escribir sin transacción · `$inc` del ELO | Un mismo partido nunca suma dos veces, ni con dos llamadas a la vez (Partidos reintenta tras un timeout). Dos partidos con un jugador en común tampoco se pisan el ELO: la segunda transacción choca (WriteConflict) y se repite con los datos nuevos. Si la Lambda se corta a mitad, no queda nada a medias. Exige un replica set (Atlas lo es; los tests usan `MongoMemoryReplSet`) |
 | 2026-12-16 | `x-api-key` ausente o incorrecta → **401 `UNAUTHORIZED`** | 403 | Es una credencial que falta o no vale (comunicacion.md §4). Partidos trata cualquier 4xx de la Lambda como fallo de integración (500) |
 | 2026-12-16 | **Plan B: la Lambda en un contenedor.** Si AWS Lambda no está disponible, [`src/local.js`](../../services/ranking/src/local.js) sirve el mismo `handler` por HTTP (convierte la petición en el evento de Function URL). Es también lo que se usa en el compose y en los tests out-of-process | Mantener una versión Express aparte | Un único código para los dos despliegues. El `Dockerfile` y el compose llegan en T32 |
+| 2027-01-01 | **Ranking de un club que SPACE no conoce → 404 `NOT_FOUND`** | 500, como dice `infra/pricing/README.md` §6 · 403 | El id llega en la URL de una ruta pública: uno inventado no es un fallo nuestro. Todo club tiene contrato desde el alta, así que sin contrato no hay club |
+| 2027-01-01 | **El plan de cada club se guarda 60 s en memoria** (el máximo de `infra/pricing/README.md` §3.2). No se guardan los fallos ni los clubes sin contrato | Preguntar a SPACE en cada petición | La ruta es pública y cada página sería una consulta más. Un cambio de plan tarda como mucho 60 s en notarse. Los ids inventados no llenan la memoria |
+| 2027-01-01 | **`posicion` es el puesto dentro de la lista filtrada**, y a igual ELO se ordena por `jugadorId` | Puesto en el ranking general · compartir puesto en los empates | Es lo que enseña el ejemplo de comunicacion.md §7.5 (`?ciudad=Sevilla` empieza en 1). Sin un desempate fijo, las páginas podrían repetir o saltarse jugadores |
+| 2027-01-01 | **`ciudad` no distingue mayúsculas ni tildes** (`malaga` = `Málaga`), pero tiene que ser el nombre completo | Coincidencia exacta | Igual que el filtro de Jugadores (`GET /jugadores?ciudad=`) |
 
 ## 3. Desarrollo final
 
@@ -60,17 +64,43 @@ Código (sin Express: un evento de Function URL entra y una respuesta sale):
 - [`src/controllers/health.js`](../../services/ranking/src/controllers/health.js): `GET /health`, público. Intenta conectar a Mongo (la conexión se abre en la primera petición): `200` con `checks.mongo: ok` o `503` con `degraded`, con el mismo formato que el `/health` de Partidos. Lo usan el `HEALTHCHECK` del contenedor y las sondas de Kubero.
 - **Contenedor del plan B**: [`Dockerfile`](../../services/ranking/Dockerfile) con la raíz del repo como contexto, arranca `src/local.js` en el puerto 3010. Su `MONGO_URL` tiene que ser un replica set.
 - **CI**: [`ranking.yml`](../../.github/workflows/ranking.yml) sobre `service.yml` (lint, tests e imagen Docker), como el resto de servicios. El despliegue en AWS (Function URL) queda pendiente de T32.
-- Variables: `MONGO_URL` (replica set), `RANKING_API_KEY`, `ELO_K` (opcional) y `PORT` (solo el adaptador local). Ver [`.env.example`](../../services/ranking/.env.example).
+- Variables: `MONGO_URL` (replica set), `RANKING_API_KEY`, `SPACE_URL` y `SPACE_API_KEY` (obligatorias desde T31), `ELO_K` (opcional) y `PORT` (solo el adaptador local). Ver [`.env.example`](../../services/ranking/.env.example).
 - Tests en [`tests/unit/`](../../services/ranking/tests/unit/): cálculo y categoría (funciones puras), handler contra `MongoMemoryReplSet` (`x-api-key`, validación, idempotencia, llamadas simultáneas, varios partidos, errores) y adaptador local.
+
+### `GET /ranking` (T31)
+
+Público, sin token (comunicacion.md §7.5). El gateway no cambia la ruta, así que la Lambda atiende `GET /api/v1/ranking`.
+
+| Parámetro | Regla |
+|---|---|
+| `ciudad` | Nombre completo, sin distinguir mayúsculas ni tildes |
+| `categoria` | `1a`, `2a`, `3a`, `4a` o `5a` (tramos de §2) |
+| `club` | ObjectId. Da el ranking de ese club; se combina con los otros dos |
+| `limit`, `offset` | 1–100 (20 por defecto) y ≥ 0 |
+
+| Respuesta | Cuándo |
+|---|---|
+| 200 + `X-Total-Count` | Array por ELO descendente; vacío si no hay nadie. Con `club`, `partidosJugados` y `victorias` son los de ese club y el ELO, el único del jugador |
+| 400 `VALIDATION_ERROR` | Algún parámetro no es válido o viene vacío, con un `details` por cada uno |
+| 403 `FEATURE_NOT_IN_PLAN` | El plan del club no incluye `rankingClub` (solo Premium) |
+| 404 `NOT_FOUND` | SPACE no conoce el club |
+| 503 `SERVICE_UNAVAILABLE` | Mongo no responde, o SPACE con `club` (`dependency`). El ranking general no consulta SPACE |
+
+- [`src/controllers/ranking.js`](../../services/ranking/src/controllers/ranking.js) y [`src/validation/ranking.js`](../../services/ranking/src/validation/ranking.js): entrada y salida.
+- [`src/services/ranking.js`](../../services/ranking/src/services/ranking.js): el del club es la misma consulta que el general, limitada a quienes tienen participaciones allí. SPACE y la conexión a Mongo van a la vez, para no agotar los 5 s del gateway.
+- [`src/services/planClub.js`](../../services/ranking/src/services/planClub.js): el plan del club, guardado 60 s. [`src/clients/space.js`](../../services/ranking/src/clients/space.js): cliente de SPACE con timeout de 3 s y circuit breaker (`opossum`); su estado dura lo que vive cada contenedor de la Lambda.
+- Índice `{ elo: -1, jugadorId: 1 }` en `jugadores`, con la misma collation que la consulta.
+- Tests: [`ranking.test.js`](../../services/ranking/tests/unit/ranking.test.js) (con Mongo en memoria y SPACE mockeado), [`planClub.test.js`](../../services/ranking/tests/unit/planClub.test.js) y [`space.test.js`](../../services/ranking/tests/unit/space.test.js). Probado además en el compose el 1 ene, a través del gateway y con el mock de SPACE: clubes Básico, Pro y Premium, uno que no existe y SPACE caído.
+- **Pendiente:** quien borra su cuenta sigue saliendo en el ranking, porque la Lambda no recibe `jugador.eliminado` (T33).
 
 ## 4. Cambios en contratos compartidos
 
 Cambios que afectan a otras parejas (API, eventos, pricing): qué cambia, con quién se acordó y cuándo. Recuerda actualizar también CLAUDE.md.
 
-- **2026-12-16 · Respuesta de `POST /elo`** (solo P4; cambia comunicacion.md §7.4): de `[{ jugadorId, elo }]` a `{ partidoId, calculadoEn, elos }`. **Pendiente** actualizar comunicacion.md §7.4 en un PR aparte, porque `docs/entregas/` es de todos.
+- **2026-12-16 · Respuesta de `POST /elo`** (solo P4; cambia comunicacion.md §7.4): de `[{ jugadorId, elo }]` a `{ partidoId, calculadoEn, elos }`. ✅ comunicacion.md §7.4 ya lo recoge.
 - **2026-12-16 · `occurredAt` de `elo.actualizado`** (afecta a P1, que lo usa para descartar ELO atrasados): Partidos lo publica con `occurredAt = calculadoEn` de la Lambda, la hora del primer cálculo, nunca la de la publicación. `data` no cambia (`{ partidoId, elos }`). Encaja con lo que P1 ya hace (`eloActualizadoEn`, docs/jugadores §2, 16 dic). Hay que avisar a P1.
-- **2026-12-16 · Partidos consume su propio `elo.actualizado`** (cambia la tabla de colas de comunicacion.md §8): P1 **no republica** `jugador.actualizado` después de aplicar un `elo.actualizado`, así que la `JugadorMV` de Partidos solo se entera del ELO nuevo por nuestro propio evento. Hay que enlazar `elo.actualizado` a la cola `partidos.events` (hoy solo tiene `jugador.*` y `reserva.cancelada`). En la `JugadorMV`:
+- **2026-12-16 · Partidos consume su propio `elo.actualizado`** (cambia la tabla de colas de comunicacion.md §8): P1 **no republica** `jugador.actualizado` después de aplicar un `elo.actualizado`, así que la `JugadorMV` de Partidos solo se entera del ELO nuevo por nuestro propio evento. ✅ `elo.actualizado` está enlazado a la cola `partidos.events` ([#165](https://github.com/PadelCloud/padelcloud/pull/165)). En la `JugadorMV`:
   - el `elo` solo cambia con `elo.actualizado`, y se guarda `eloActualizadoEn` para ignorar los que lleguen atrasados (igual que P1);
   - `jugador.creado` pone el `elo` inicial, y `jugador.actualizado` actualiza nombre, nivel y ciudad pero **no el `elo`**: viene con la hora de otro servicio y podría traer uno anterior al último aplicado.
 
-  Lo implementan T40 (publicar) y T41 (consumir). **Pendiente** actualizar comunicacion.md §8 en el mismo PR que §7.4.
+  Lo implementan T40 (publicar) y T41 (consumir). ✅ comunicacion.md §8 ya lo recoge.

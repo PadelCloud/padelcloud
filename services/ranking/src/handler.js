@@ -1,11 +1,13 @@
 const { parseRequest, errorResponse } = require('./http');
 const { AppError } = require('./errors');
 const { postElo } = require('./controllers/elo');
+const { getRanking } = require('./controllers/ranking');
 const { getHealth } = require('./controllers/health');
 
-/** Rutas de la Lambda por `MÉTODO /ruta`. T31 añade `GET /ranking`. */
+/** Rutas de la Lambda por `MÉTODO /ruta`. El ranking lleva la ruta completa: el gateway la reenvía sin cambiarla. */
 const ROUTES = {
   'POST /elo': postElo,
+  'GET /api/v1/ranking': getRanking,
   'GET /health': getHealth,
 };
 

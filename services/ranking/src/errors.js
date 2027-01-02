@@ -11,6 +11,10 @@ class AppError extends Error {
 
 const validationError = (details) => new AppError(400, 'VALIDATION_ERROR', 'Los datos no son válidos', details);
 
+/** 503 que dice qué dependencia ha fallado; la causa solo va al log. */
+const noDisponible = (dependency, message, cause) =>
+  Object.assign(new AppError(503, 'SERVICE_UNAVAILABLE', message, [{ field: 'dependency', message: dependency }]), { cause });
+
 // Errores del driver que significan «Mongo no responde»: la Lambda contesta 503 y Partidos reintenta más tarde.
 const MONGO_CAIDO = new Set([
   'MongooseServerSelectionError',
@@ -24,11 +28,9 @@ const MONGO_CAIDO = new Set([
 function toAppError(err) {
   if (err instanceof AppError) return err;
   if (MONGO_CAIDO.has(err.name)) {
-    return new AppError(503, 'SERVICE_UNAVAILABLE', 'El ranking no está disponible, inténtalo más tarde', [
-      { field: 'dependency', message: 'mongo' },
-    ]);
+    return noDisponible('mongo', 'El ranking no está disponible, inténtalo más tarde', err);
   }
   return undefined;
 }
 
-module.exports = { AppError, validationError, toAppError };
+module.exports = { AppError, validationError, noDisponible, toAppError };

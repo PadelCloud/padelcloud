@@ -1,5 +1,6 @@
 const { Schema, model } = require('mongoose');
 const { CATEGORIAS } = require('../elo/categoria');
+const { SIN_TILDES } = require('./collation');
 
 /**
  * Jugador del ranking (comunicacion.md §7.5). Un único ELO por jugador; nombre, ciudad y nivel se refrescan con cada
@@ -18,5 +19,7 @@ const jugadorSchema = new Schema(
   },
   { collection: 'jugadores', timestamps: { createdAt: false, updatedAt: 'actualizadoEn' }, versionKey: false },
 );
+// Orden de GET /ranking. Con la misma collation que la consulta: si no, Mongo no usa el índice para ordenar.
+jugadorSchema.index({ elo: -1, jugadorId: 1 }, { collation: SIN_TILDES });
 
 module.exports = model('Jugador', jugadorSchema);
