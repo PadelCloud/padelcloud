@@ -107,6 +107,7 @@ Prometheus/Grafana en el compose debía estar el 9 dic (`reparto.md` §4): es lo
 - [x] **T51** Panel propio de Grafana de Partidos + panel general de la aplicación (`infra/monitoring/`, README «Paneles»). · **A(j) + compromiso de equipo** · **Jesús**
 - [ ] **T52** Feature toggle **de rendimiento**: si la Lambda supera un umbral de latencia o el breaker está abierto, se apaga el matchmaking y el ELO queda pendiente de recalcular (reintento posterior, sin doble cálculo). Configurable por variable de entorno. · **A(i)** · **Juan**
 - [ ] **T53** Frontend `frontend/src/features/partidos/` con rutas: partidos abiertos, detalle y unirse, registrar resultado. · **B (frontend) + A(a)** · **Juan**
+  - ✅ `GET /partidos?jugador=` para la pestaña «Mis partidos»: un partido `completo` ya no sale en los abiertos, y hay que encontrarlo para registrar el resultado. Falta: las pantallas.
 - [ ] **T54** Frontend: torneos (crear y ver estado) y ranking (general y de club), ocultando lo que el plan no incluye. · **B + A(a) + App (pricing)** · **Jesús**
 - [ ] **T55** Tests out-of-process contra el contenedor (`tests/outofprocess/`) en el CI. · **B (in- y out-of-process)** · Ambos
 - [ ] **T56** Completar hasta ≥ 30 tests de componente (contar en `ENTREGA.md`). · **N9** · Ambos
